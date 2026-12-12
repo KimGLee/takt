@@ -107,7 +107,7 @@ func TestWriteStatusOwnJobsFirst(t *testing.T) {
 // and the whole reason with -v.
 func TestWriteStatusTable(t *testing.T) {
 	now := time.Now()
-	reason := "next on build-box (waits for 16 GB and 16 cores to free up there; jobs queued behind it start there only if they leave that free)"
+	reason := "waking build-box (no awake machine has room; it sleeps until a job needs it)"
 	st := model.StatusSummary{
 		Machines: []model.MachineStatus{
 			{Machine: model.Machine{Name: "build-box", Coordinator: true, OS: "linux", Arch: "amd64", Online: true, Cores: 24, MemTotalMB: 63488,
@@ -123,7 +123,7 @@ func TestWriteStatusTable(t *testing.T) {
 	for _, want := range []string{
 		"NAME", "build-box (coordinator)  ready", "29 of 24 *", "54 of 62 GB", "6.5 of 16 GB",
 		"! docker: sudo usermod -aG docker takt", "More cores booked than the machine has",
-		"P1  webapp: full test suite  webapp  next on build-box\n",
+		"P1  webapp: full test suite  webapp  waking build-box\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)

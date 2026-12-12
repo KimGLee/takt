@@ -310,8 +310,8 @@ func waitWords(reason string, verbose bool) string {
 }
 
 // shortReason is the head of a reason: the words before its first
-// parenthesis or semicolon ("next on build-box (waits for 16 GB ...)" is
-// "next on build-box").
+// parenthesis or semicolon ("waking build-box (no awake machine has room)"
+// is "waking build-box").
 func shortReason(r string) string {
 	for _, sep := range []string{" (", "; "} {
 		if i := strings.Index(r, sep); i > 0 {

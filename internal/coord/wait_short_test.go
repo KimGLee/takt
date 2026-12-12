@@ -56,11 +56,9 @@ func TestWaitShortSaysWhyInOneSentence(t *testing.T) {
 	}
 	// The scheduler's own reasons for holding a job.
 	for why, want := range map[string]string{
-		"waking builder (no awake machine has room)":                                                                                                      "Waits for builder to wake",
-		"next on server (waits for 8 GB and 12 cores to free up there; jobs queued behind it)":                                                            "Next on server",
-		"server is kept free for docs build (P1, needs 8 GB and 12 cores), which waits for room there; it starts elsewhere when another machine has room": "Waits while server is kept for an earlier job",
-		"waits up to 5m for server, which has its image ready: building it on workstation would take longer than the job runs":                            "Waits for server, which has its image ready",
-		"going back to the queue: Takt is stopping it on server":                                                                                          "Going back to the queue",
+		"waking builder (no awake machine has room)": "Waits for builder to wake",
+		"waits up to 5m for server, which has its image ready: building it on workstation would take longer than the job runs": "Waits for server, which has its image ready",
+		"going back to the queue: Takt is stopping it on server":                                                               "Going back to the queue",
 	} {
 		if got := short(plain, why); got != want {
 			t.Errorf("held %q: %q, want %q", why, got, want)
@@ -107,8 +105,8 @@ func TestWaitWordsCarryTheSizeTheJobWillReserve(t *testing.T) {
 	if w.n.MemMB != sched.EffectiveNeeds(j, history).MemMB {
 		t.Errorf("reserves %d MB, scheduler sizes it %d MB", w.n.MemMB, sched.EffectiveNeeds(j, history).MemMB)
 	}
-	// A job the scheduler holds ("next on workstation") shows the same size.
-	held := waitWordsFor(j, ms, usage, "next on workstation (waits for 18 GB to free up there)", history, false, time.Now())
+	// A job held for a machine being woken shows the same size.
+	held := waitWordsFor(j, ms, usage, "waking workstation (no awake machine has room)", history, false, time.Now())
 	if held.n.MemMB != w.n.MemMB {
 		t.Errorf("held: reserves %d MB, want %d MB", held.n.MemMB, w.n.MemMB)
 	}

@@ -2588,7 +2588,7 @@ function renderCompact(running, machines, nowMs) {
 }
 
 // The queue. Each job says why it waits in one sentence about the job
-// ("Waits for 6 free cores", "Next on gpu-box"), and its details the full
+// ("Waits for 6 free cores", "Waits for gpu-box to wake"), and its details the full
 // reason, machine by machine. A busy queue is normal, so none of it is red.
 // Jobs that wait for the same room (every machine they could use is full)
 // get one quiet line at the top, with which machine is how full behind a

@@ -19,12 +19,6 @@ func heldSentence(why string) string {
 	case strings.HasPrefix(why, "waking "):
 		on, _, _ := strings.Cut(strings.TrimPrefix(why, "waking "), " (")
 		return "Waits for " + on + " to wake"
-	case strings.HasPrefix(why, "next on "):
-		on, _, _ := strings.Cut(strings.TrimPrefix(why, "next on "), " (")
-		return "Next on " + on
-	case strings.Contains(why, " is kept free for "):
-		on, _, _ := strings.Cut(why, " is kept free for ")
-		return "Waits while " + on + " is kept for an earlier job"
 	case strings.HasPrefix(why, "waits up to ") && strings.Contains(why, ", which has its image ready"):
 		rest := strings.TrimPrefix(why, "waits up to ")
 		_, rest, _ = strings.Cut(rest, " for ")
