@@ -120,7 +120,7 @@ func TestAgentScopeContinuesAfterAnOOMKill(t *testing.T) {
 	t.Cleanup(func() { systemdVersion = old })
 	for version, want := range map[int]bool{252: false, 253: true, 262: true, 0: true} {
 		systemdVersion = func() int { return version }
-		got := strings.Join(startScopeArgs("takt-agent-claude-1.scope", []int{1, 2}), " ")
+		got := strings.Join(startScopeArgs("takt-agent-claude-1.scope", []int{1, 2}, 0, 0), " ")
 		if has := strings.Contains(got, "OOMPolicy s continue"); has != want {
 			t.Errorf("systemd %d: OOMPolicy %v, want %v: %s", version, has, want, got)
 		}
@@ -130,6 +130,20 @@ func TestAgentScopeContinuesAfterAnOOMKill(t *testing.T) {
 		}
 		if !strings.Contains(got, count) || !strings.HasSuffix(got, "PIDs au 2 1 2 0") {
 			t.Errorf("systemd %d: properties miscounted: %s", version, got)
+		}
+	}
+}
+
+// A session takt protect --self moves into its scope is capped like one
+// takt agent starts: MemoryHigh and MemoryMax, in bytes.
+func TestSelfProtectedSessionIsCapped(t *testing.T) {
+	old := systemdVersion
+	t.Cleanup(func() { systemdVersion = old })
+	systemdVersion = func() int { return 262 }
+	got := strings.Join(startScopeArgs("takt-agent-claude-1.scope", []int{7}, 12288, 16384), " ")
+	for _, want := range []string{"fail 6 ", "MemoryHigh t 12884901888", "MemoryMax t 17179869184", "OOMPolicy s continue", "PIDs au 1 7 0"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q: %s", want, got)
 		}
 	}
 }

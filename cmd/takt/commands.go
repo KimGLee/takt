@@ -168,8 +168,8 @@ type agentOptions struct{ name, memHigh, memMax *string }
 func defineAgentFlags(fs *flag.FlagSet) *agentOptions {
 	return &agentOptions{
 		name:    fs.String("name", "", "Name its scope (default: the command's name)"),
-		memHigh: fs.String("mem-high", "", "Slow the session down above this much memory, such as 12G"),
-		memMax:  fs.String("mem-max", "", "Never let the session use more than this much memory, such as 16G"),
+		memHigh: fs.String("mem-high", "", "Slow the session down above this much memory, such as 12G (default: a fifth of the machine's memory, at least 4G)"),
+		memMax:  fs.String("mem-max", "", "Never let the session use more than this much memory, such as 16G (default: a quarter of it, at least 2G more)"),
 	}
 }
 
@@ -491,7 +491,7 @@ var commands = []*command{
 		name: "agent", group: "Agents", passthrough: true,
 		summary:  "Start an agent session that jobs can't starve",
 		about:    "Start a coding agent in a protected session.",
-		details:  "On Linux, the session gets memory that jobs can't take. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is.",
+		details:  "On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is.",
 		examples: []string{"takt agent -- claude", "takt agent --mem-max 16G -- codex"},
 		usage:    []string{"takt agent [options] -- COMMAND..."},
 		flags:    func(fs *flag.FlagSet) { defineAgentFlags(fs) },
@@ -501,7 +501,7 @@ var commands = []*command{
 		name: "protect", group: "Agents",
 		summary: "Protect a running agent session from jobs",
 		about:   "Protect the agent session that runs this command from jobs.",
-		details: "On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take. Takt's skill asks agents to run it at the start of each session.",
+		details: "On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take, capped like a session takt agent starts without --mem-high or --mem-max. Takt's skill asks agents to run it at the start of each session.",
 		usage:   []string{"takt protect --self"},
 		flags:   func(fs *flag.FlagSet) { defineProtectFlags(fs) },
 		options: []optionGroup{{"Which session", []string{"self"}}},

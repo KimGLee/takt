@@ -327,7 +327,8 @@ func ProtectSelf(callerPID int) (Result, error) {
 	}
 
 	// Create transient scope in takt-agents.slice with the agent PID attached.
-	args := startScopeArgs(scopeName, pids)
+	highMB, maxMB := DefaultSessionCaps(readMemTotalMB())
+	args := startScopeArgs(scopeName, pids, highMB, maxMB)
 
 	out, err := exec.Command("busctl", args...).CombinedOutput()
 	if err != nil {
@@ -353,11 +354,17 @@ func ProtectSelf(callerPID int) (Result, error) {
 }
 
 // startScopeArgs is busctl's call that creates an agent session's scope in
-// takt-agents.slice with pids in it.
-func startScopeArgs(scopeName string, pids []int) []string {
+// takt-agents.slice with pids in it, capped at highMB and maxMB (0: none).
+func startScopeArgs(scopeName string, pids []int, highMB, maxMB int) []string {
 	props := [][]string{
 		{"Slice", "s", "takt-agents.slice"},
 		{"CollectMode", "s", "inactive-or-failed"},
+	}
+	if highMB > 0 {
+		props = append(props, []string{"MemoryHigh", "t", strconv.FormatInt(int64(highMB)<<20, 10)})
+	}
+	if maxMB > 0 {
+		props = append(props, []string{"MemoryMax", "t", strconv.FormatInt(int64(maxMB)<<20, 10)})
 	}
 	if agentOOMContinues() {
 		props = append(props, []string{"OOMPolicy", "s", "continue"})
@@ -402,6 +409,15 @@ func RunAgent(name, memHigh, memMax string, cmdArgs []string) error {
 				"--slice=takt-agents.slice",
 				"--unit=" + unit,
 				"--description=Takt agent: " + strings.Join(cmdArgs, " "),
+			}
+			// Without --mem-high or --mem-max, the same caps as a session
+			// takt protect --self moves into its scope.
+			highMB, maxMB := DefaultSessionCaps(readMemTotalMB())
+			if memHigh == "" && highMB > 0 {
+				memHigh = strconv.Itoa(highMB) + "M"
+			}
+			if memMax == "" && maxMB > 0 {
+				memMax = strconv.Itoa(maxMB) + "M"
 			}
 			if memHigh != "" {
 				srArgs = append(srArgs, "-p", "MemoryHigh="+memHigh)

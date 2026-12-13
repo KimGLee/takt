@@ -745,7 +745,7 @@ Global options:
 
 Start a coding agent in a protected session.
 
-On Linux, the session gets memory that jobs can't take. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is.
+On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is.
 
 ```text
 Examples:
@@ -758,9 +758,11 @@ Usage:
 The session:
   --name NAME         Name its scope (default: the command's name)
   --mem-high SIZE     Slow the session down above this much memory, such as
-                      12G
+                      12G (default: a fifth of the machine's memory, at
+                      least 4G)
   --mem-max SIZE      Never let the session use more than this much memory,
-                      such as 16G
+                      such as 16G (default: a quarter of it, at least 2G
+                      more)
 
 Global options:
   -h, --help          Print this help
@@ -771,7 +773,7 @@ Global options:
 
 Protect the agent session that runs this command from jobs.
 
-On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take. Takt's skill asks agents to run it at the start of each session.
+On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take, capped like a session takt agent starts without --mem-high or --mem-max. Takt's skill asks agents to run it at the start of each session.
 
 ```text
 Usage:

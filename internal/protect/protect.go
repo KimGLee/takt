@@ -92,3 +92,17 @@ func DefaultMemoryMax(totalMB int) string {
 	}
 	return fmt.Sprintf("%dG", gb)
 }
+
+// DefaultSessionCaps is the memory an agent session's scope gets when no
+// --mem-high or --mem-max says otherwise, in MB: slowed down above a fifth
+// of the machine's memory (at least 4 GB) and never more than a quarter
+// (at least 2 GB above that), so one runaway session can't take the
+// machine with it. 0 and 0 (no caps) when the total is unknown.
+func DefaultSessionCaps(totalMB int) (highMB, maxMB int) {
+	if totalMB <= 0 {
+		return 0, 0
+	}
+	highMB = max(totalMB/5, 4096)
+	maxMB = max(totalMB/4, highMB+2048)
+	return highMB, maxMB
+}
