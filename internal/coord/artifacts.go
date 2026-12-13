@@ -2,6 +2,7 @@ package coord
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -79,20 +80,22 @@ func (c *Coordinator) keepArtifacts(jobID string, data []byte) ([]string, error)
 // artifactNames are the regular files in an artifacts tarball.
 func artifactNames(data []byte) ([]string, error) {
 	var names []string
-	err := eachArtifact(data, func(rel string, _ []byte) error {
+	err := eachArtifact(bytes.NewReader(data), func(rel string, _ int64, _ io.Reader) error {
 		names = append(names, rel)
 		return nil
 	})
 	return names, err
 }
 
-// eachArtifact calls fn for each regular file in a gzipped tar, with its
-// path cleaned and anything absolute or outside skipped.
-func eachArtifact(data []byte, fn func(rel string, body []byte) error) error {
-	if len(data) == 0 {
-		return nil
+// eachArtifact calls fn for each regular file in a gzipped tar read from r,
+// with its path cleaned and anything absolute or outside skipped. fn reads
+// the file's body from the tar as it streams: nothing is held in memory.
+func eachArtifact(r io.Reader, fn func(rel string, size int64, body io.Reader) error) error {
+	br := bufio.NewReader(r)
+	if _, err := br.Peek(1); err == io.EOF {
+		return nil // no artifacts
 	}
-	gz, err := gzip.NewReader(bytes.NewReader(data))
+	gz, err := gzip.NewReader(br)
 	if err != nil {
 		return err
 	}
@@ -113,11 +116,7 @@ func eachArtifact(data []byte, fn func(rel string, body []byte) error) error {
 		if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		body, err := io.ReadAll(tr)
-		if err != nil {
-			return err
-		}
-		if err := fn(rel, body); err != nil {
+		if err := fn(rel, hdr.Size, tr); err != nil {
 			return err
 		}
 	}
@@ -125,8 +124,14 @@ func eachArtifact(data []byte, fn func(rel string, body []byte) error) error {
 
 // writeArtifacts writes an artifacts tarball's files under destRoot.
 func writeArtifacts(destRoot string, data []byte) ([]string, error) {
+	return writeArtifactsFrom(destRoot, bytes.NewReader(data))
+}
+
+// writeArtifactsFrom writes the files of an artifacts tarball read from r
+// under destRoot, one file at a time as it streams.
+func writeArtifactsFrom(destRoot string, r io.Reader) ([]string, error) {
 	var written []string
-	err := eachArtifact(data, func(rel string, body []byte) error {
+	err := eachArtifact(r, func(rel string, _ int64, body io.Reader) error {
 		if err := writeArtifact(destRoot, rel, body); err != nil {
 			return err
 		}
@@ -150,7 +155,7 @@ func (c *Coordinator) serveArtifacts(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	data, err := os.ReadFile(p)
+	f, err := os.Open(p)
 	if errors.Is(err, os.ErrNotExist) {
 		http.Error(w, "no artifacts kept for "+id, http.StatusNotFound)
 		return
@@ -159,8 +164,9 @@ func (c *Coordinator) serveArtifacts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer f.Close()
 	w.Header().Set("Content-Type", "application/gzip")
-	_, _ = w.Write(data)
+	_, _ = io.Copy(w, f)
 }
 
 // DeliverArtifacts writes the artifacts the coordinator kept for j into
@@ -187,14 +193,12 @@ func (c *Client) DeliverArtifacts(ctx context.Context, j model.Job) ([]string, e
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return nil, fmt.Errorf("fetching %s's artifacts: %s", j.ID, strings.TrimSpace(string(msg)))
 	}
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
 	if st, err := os.Stat(j.WorkDir); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("%s's artifacts go to %s, which isn't a folder here: run takt artifacts %s on the machine that submitted it", j.ID, j.WorkDir, j.ID)
 	}
-	written, err := writeArtifacts(j.WorkDir, data)
+	// Streamed from the coordinator into the files: a job's artifacts can
+	// be gigabytes of screenshots, never held in this process's memory.
+	written, err := writeArtifactsFrom(j.WorkDir, resp.Body)
 	if err != nil {
 		return written, err
 	}

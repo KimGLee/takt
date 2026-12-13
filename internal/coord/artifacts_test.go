@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -112,5 +113,59 @@ func TestArtifactsWrittenByAPerUserCoordinator(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "renders", "demo.mp4")); string(b) != "mp4" {
 		t.Fatalf("%q", b)
+	}
+}
+
+// Artifacts stream from the coordinator into the files: a job's 500 MB of
+// screenshots never sit in the memory of the takt wait that writes them.
+func TestArtifactsStreamIntoFiles(t *testing.T) {
+	const files, size = 4, 32 << 20 // 128 MB in all
+	pr, pw := io.Pipe()
+	go func() {
+		gz := gzip.NewWriter(pw)
+		tw := tar.NewWriter(gz)
+		chunk := make([]byte, 1<<20)
+		for i := range files {
+			if err := tw.WriteHeader(&tar.Header{Name: filepath.Join("shots", string(rune('a'+i))+".png"), Mode: 0o644, Size: size, Typeflag: tar.TypeReg}); err != nil {
+				pw.CloseWithError(err)
+				return
+			}
+			for range size / len(chunk) {
+				if _, err := tw.Write(chunk); err != nil {
+					pw.CloseWithError(err)
+					return
+				}
+			}
+		}
+		tw.Close()
+		gz.Close()
+		pw.Close()
+	}()
+
+	dir := t.TempDir()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	written, err := writeArtifactsFrom(dir, pr)
+	runtime.ReadMemStats(&after)
+	if err != nil || len(written) != files {
+		t.Fatalf("%q %v", written, err)
+	}
+	for _, w := range written {
+		if st, err := os.Stat(filepath.Join(dir, w)); err != nil || st.Size() != size {
+			t.Fatalf("%s: %v %v", w, st, err)
+		}
+	}
+	// The writer above allocates its gzip and tar state and one chunk;
+	// reading the whole stream would allocate 128 MB or more.
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 32<<20 {
+		t.Fatalf("writing 128 MB of artifacts allocated %d MB", alloc>>20)
+	}
+}
+
+// No artifacts kept (an empty body) writes nothing and is no error.
+func TestNoArtifactsInAnEmptyStream(t *testing.T) {
+	written, err := writeArtifactsFrom(t.TempDir(), bytes.NewReader(nil))
+	if err != nil || len(written) != 0 {
+		t.Fatalf("%q %v", written, err)
 	}
 }

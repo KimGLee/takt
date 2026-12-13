@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"path"
 	"path/filepath"
 	"strings"
@@ -68,16 +69,16 @@ func artifactsFromSubmitDir(j model.Job, data []byte) ([]byte, error) {
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	n := 0
-	err := eachArtifact(data, func(rel string, body []byte) error {
+	err := eachArtifact(bytes.NewReader(data), func(rel string, size int64, body io.Reader) error {
 		rel = filepath.ToSlash(rel)
 		if !strings.HasPrefix(rel, sub+"/") {
 			return nil
 		}
 		n++
-		if err := tw.WriteHeader(&tar.Header{Name: strings.TrimPrefix(rel, sub+"/"), Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+		if err := tw.WriteHeader(&tar.Header{Name: strings.TrimPrefix(rel, sub+"/"), Mode: 0o644, Size: size, Typeflag: tar.TypeReg}); err != nil {
 			return err
 		}
-		_, err := tw.Write(body)
+		_, err := io.Copy(tw, body)
 		return err
 	})
 	if err != nil {

@@ -169,11 +169,20 @@ func (c *Coordinator) collectArtifacts(ctx context.Context, m model.Machine, j m
 	return files, false, data, err
 }
 
-// writeArtifact puts an artifact the job made at rel under destRoot.
-func writeArtifact(destRoot, rel string, data []byte) error {
+// writeArtifact puts an artifact the job made at rel under destRoot,
+// copying its body from r.
+func writeArtifact(destRoot, rel string, r io.Reader) error {
 	dst := filepath.Join(destRoot, rel)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(dst, data, 0o644)
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, r); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
