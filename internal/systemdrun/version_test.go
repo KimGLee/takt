@@ -24,3 +24,11 @@ func TestTakesOOMDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestTakesScopeOOMPolicy(t *testing.T) {
+	for version, want := range map[int]bool{0: true, 249: false, 252: false, 253: true, 262: true} {
+		if got := TakesScopeOOMPolicy(version); got != want {
+			t.Errorf("TakesScopeOOMPolicy(%d) = %v, want %v", version, got, want)
+		}
+	}
+}

@@ -111,3 +111,25 @@ func TestJobsSliceOOMDurationNeedsSystemd257(t *testing.T) {
 		}
 	}
 }
+
+// An agent session's scope survives the kernel killing one of its
+// processes at the memory cap (OOMPolicy=continue, from systemd 253): the
+// session lives on when a build or a takt wait it started is the one to go.
+func TestAgentScopeContinuesAfterAnOOMKill(t *testing.T) {
+	old := systemdVersion
+	t.Cleanup(func() { systemdVersion = old })
+	for version, want := range map[int]bool{252: false, 253: true, 262: true, 0: true} {
+		systemdVersion = func() int { return version }
+		got := strings.Join(startScopeArgs("takt-agent-claude-1.scope", []int{1, 2}), " ")
+		if has := strings.Contains(got, "OOMPolicy s continue"); has != want {
+			t.Errorf("systemd %d: OOMPolicy %v, want %v: %s", version, has, want, got)
+		}
+		count := "fail 3 "
+		if want {
+			count = "fail 4 "
+		}
+		if !strings.Contains(got, count) || !strings.HasSuffix(got, "PIDs au 2 1 2 0") {
+			t.Errorf("systemd %d: properties miscounted: %s", version, got)
+		}
+	}
+}

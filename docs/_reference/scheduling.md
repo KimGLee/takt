@@ -55,7 +55,7 @@ Because CPU is compressible, Takt **overcommits** cores: a machine may reserve u
 
 If no machine has the asked cores, the job may get an **elastic grant** of at least half of them on a machine that has that many free.
 
-Those hard limits keep jobs out of your session's memory on every OS. On Linux, sessions also get a guaranteed floor (`MemoryLow` on `takt-agents.slice`), and systemd-oomd stops jobs first. macOS and Windows have no equivalent mechanism, so there the jobs' limits are the protection.
+Those hard limits keep jobs out of your session's memory on every OS. On Linux, sessions also get a guaranteed floor (`MemoryLow` on `takt-agents.slice`), and systemd-oomd stops jobs first. When a session reaches its own memory cap and the kernel kills one of its processes, such as a build or a `takt wait` it started, the session keeps running (`OOMPolicy=continue` on its scope, from systemd 253). macOS and Windows have no equivalent mechanism, so there the jobs' limits are the protection.
 
 ## Placement and scoring
 

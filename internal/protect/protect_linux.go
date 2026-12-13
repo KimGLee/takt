@@ -105,6 +105,14 @@ func userUnitDir() (string, error) {
 // replace it.
 var systemdVersion = systemdrun.Version
 
+// agentOOMContinues says whether an agent session's scope gets
+// OOMPolicy=continue. systemd's default for a scope, stop, ends the whole
+// session when the kernel kills one process at its memory cap, even a
+// build or a takt wait it started that was the one to go.
+func agentOOMContinues() bool {
+	return systemdrun.TakesScopeOOMPolicy(systemdVersion())
+}
+
 // sliceUnits are the three slices: takt.slice, and under it (by systemd's
 // dash naming) takt-agents.slice and takt-jobs.slice.
 func sliceUnits(memoryLow, memoryMax string) map[string]string {
@@ -319,20 +327,7 @@ func ProtectSelf(callerPID int) (Result, error) {
 	}
 
 	// Create transient scope in takt-agents.slice with the agent PID attached.
-	args := []string{
-		"--user", "call",
-		"org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
-		"StartTransientUnit", "ssa(sv)a(sa(sv))",
-		scopeName, "fail",
-		"3",
-		"Slice", "s", "takt-agents.slice",
-		"CollectMode", "s", "inactive-or-failed",
-		"PIDs", "au", strconv.Itoa(len(pids)),
-	}
-	for _, p := range pids {
-		args = append(args, strconv.Itoa(p))
-	}
-	args = append(args, "0")
+	args := startScopeArgs(scopeName, pids)
 
 	out, err := exec.Command("busctl", args...).CombinedOutput()
 	if err != nil {
@@ -355,6 +350,34 @@ func ProtectSelf(callerPID int) (Result, error) {
 	res.Protected = true
 	res.Message = fmt.Sprintf("protected %s (pid %d, %d process(es)) in takt-agents.slice/%s", agentName, agentPID, len(pids), scopeName)
 	return res, nil
+}
+
+// startScopeArgs is busctl's call that creates an agent session's scope in
+// takt-agents.slice with pids in it.
+func startScopeArgs(scopeName string, pids []int) []string {
+	props := [][]string{
+		{"Slice", "s", "takt-agents.slice"},
+		{"CollectMode", "s", "inactive-or-failed"},
+	}
+	if agentOOMContinues() {
+		props = append(props, []string{"OOMPolicy", "s", "continue"})
+	}
+	args := []string{
+		"--user", "call",
+		"org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
+		"StartTransientUnit", "ssa(sv)a(sa(sv))",
+		scopeName, "fail",
+		strconv.Itoa(len(props) + 1),
+	}
+	for _, p := range props {
+		args = append(args, p...)
+	}
+	args = append(args, "PIDs", "au", strconv.Itoa(len(pids)))
+	for _, p := range pids {
+		args = append(args, strconv.Itoa(p))
+	}
+	args = append(args, "0")
+	return args
 }
 
 // RunAgent launches cmdArgs inside its own systemd scope in takt-agents.slice.
@@ -385,6 +408,9 @@ func RunAgent(name, memHigh, memMax string, cmdArgs []string) error {
 			}
 			if memMax != "" {
 				srArgs = append(srArgs, "-p", "MemoryMax="+memMax)
+			}
+			if agentOOMContinues() {
+				srArgs = append(srArgs, "-p", "OOMPolicy=continue")
 			}
 			// The agent gets its arguments as written, "$" and all.
 			flags, words := systemdrun.Scope(append([]string{binPath}, cmdArgs[1:]...))

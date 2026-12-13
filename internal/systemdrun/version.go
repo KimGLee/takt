@@ -39,3 +39,10 @@ func ParseVersion(out string) int {
 func TakesOOMDuration(version int) bool {
 	return version == 0 || version >= 257
 }
+
+// TakesScopeOOMPolicy says whether systemd of the given version (0 when
+// unknown, taken as new enough) knows OOMPolicy= on a scope, added in 253.
+// Before that, creating a scope with it fails.
+func TakesScopeOOMPolicy(version int) bool {
+	return version == 0 || version >= 253
+}
