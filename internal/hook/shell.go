@@ -24,6 +24,21 @@ type command struct {
 	out      string // the file its output goes to (> file), "" for none
 }
 
+type casePhase uint8
+
+const (
+	caseSubject casePhase = iota
+	caseIn
+	casePattern
+	caseBody
+)
+
+type shellCase struct {
+	phase      casePhase
+	pattern    bool
+	groupDepth int
+}
+
 // raw is the command as typed from its i-th word to its last.
 func (c command) raw(i int) string {
 	if i >= len(c.words) {
@@ -47,6 +62,7 @@ func parse(src string) []command {
 		cur     command
 		pending []string // heredoc delimiters waiting for the end of the line
 		strip   []bool
+		cases   []shellCase
 	)
 	cur.src = src
 	flush := func() {
@@ -58,6 +74,10 @@ func parse(src string) []command {
 	i := 0
 	for i < len(src) {
 		c := src[i]
+		var arm *shellCase
+		if len(cases) != 0 {
+			arm = &cases[len(cases)-1]
+		}
 		switch {
 		case c == '\n':
 			i++
@@ -82,6 +102,28 @@ func parse(src string) []command {
 			for i < len(src) && src[i] != '\n' {
 				i++
 			}
+		case arm != nil && arm.phase == casePattern && c == '(':
+			if arm.pattern {
+				arm.groupDepth++ // an extended glob inside the pattern
+			}
+			arm.pattern = true // the arm's opening parenthesis is optional
+			i++
+		case arm != nil && arm.phase == casePattern && c == ')':
+			if arm.groupDepth == 0 {
+				arm.phase = caseBody
+			} else {
+				arm.groupDepth--
+			}
+			i++
+		case arm != nil && arm.phase == casePattern && c == '|':
+			i++ // alternatives inside the pattern have no commands
+		case arm != nil && arm.phase == caseBody && (strings.HasPrefix(src[i:], ";;") || strings.HasPrefix(src[i:], ";&")):
+			i += 2
+			if i < len(src) && src[i-1] == ';' && src[i] == '&' {
+				i++ // ;;&
+			}
+			flush()
+			*arm = shellCase{phase: casePattern}
 		case c == ';' || c == '|' || c == '(' || c == ')':
 			i++
 			if i < len(src) && (src[i] == '|' || src[i] == '&' || src[i] == ';') {
@@ -138,12 +180,51 @@ func parse(src string) []command {
 				i++
 				continue
 			}
-			cur.words = append(cur.words, w)
+			raw := src[i:next]
 			i = next
+			if arm != nil {
+				switch arm.phase {
+				case caseSubject:
+					arm.phase = caseIn
+					continue
+				case caseIn:
+					if raw == "in" {
+						arm.phase = casePattern
+						continue
+					}
+				case casePattern:
+					if raw == "esac" && !arm.pattern {
+						cases = cases[:len(cases)-1]
+					} else {
+						arm.pattern = true
+					}
+					continue
+				case caseBody:
+					if raw == "esac" && len(cur.words) == 0 {
+						cases = cases[:len(cases)-1]
+						continue
+					}
+				}
+			}
+			if raw == "case" && beforeShellCommand(cur.words) {
+				flush()
+				cases = append(cases, shellCase{phase: caseSubject})
+				continue
+			}
+			cur.words = append(cur.words, w)
 		}
 	}
 	flush() // a heredoc with no newline after it has no body to read
 	return cmds
+}
+
+func beforeShellCommand(words []word) bool {
+	for _, w := range words {
+		if !keywords[w.text] {
+			return false
+		}
+	}
+	return true
 }
 
 func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
