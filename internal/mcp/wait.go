@@ -88,6 +88,9 @@ func pendingAnswer(ctx context.Context, client *coord.Client, j model.Job) map[s
 	if j.AttachedTo != "" && j.Reason != "" {
 		out["reason"] = j.Reason
 	}
+	if j.SizingHint != "" {
+		out["sizing_hint"] = j.SizingHint
+	}
 	return out
 }
 

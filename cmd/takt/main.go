@@ -881,6 +881,9 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	} else {
 		fmt.Fprintln(os.Stderr, submittedLine(j, block))
 	}
+	if j.SizingHint != "" {
+		fmt.Fprintf(os.Stderr, "takt: hint: %s\n", j.SizingHint)
+	}
 	if j.AttachedTo != "" {
 		// It runs nothing of its own: say whose run it shares, so its
 		// submitter knows where its result and artifacts come from.

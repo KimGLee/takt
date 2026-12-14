@@ -381,7 +381,7 @@ func OverAskHint(j model.Job, history map[string]model.HistoryStats) string {
 	}
 	learnedMem, _, samples, maxMem := LearnedNeeds(j, history)
 	if samples < 3 || maxMem <= 0 || learnedMem <= 0 {
-		return ""
+		return overAskOnce(j)
 	}
 	if j.Needs.MemMB >= maxMem*2 && (j.Needs.MemMB-learnedMem) >= 2048 {
 		suggestG := max((learnedMem+1023)/1024, 1)
@@ -394,6 +394,19 @@ func OverAskHint(j model.Job, history map[string]model.HistoryStats) string {
 		return fmt.Sprintf("this job peaked at %.1fG over the last %d runs; ask --mem %dG (%s)", float64(maxMem)/1024.0, samples, suggestG, omit)
 	}
 	return ""
+}
+
+// overAskOnce is OverAskHint for a job with too few runs to learn from:
+// this run alone, when it used under half of what it asked and at least
+// 2 GB less. An agent reuses the --mem it wrote once for every later run,
+// so the first run that shows it is too much says so.
+func overAskOnce(j model.Job) string {
+	if j.PeakMemMB <= 0 || j.Needs.MemMB < j.PeakMemMB*2 || j.Needs.MemMB-j.PeakMemMB < 2048 {
+		return ""
+	}
+	suggestG := max((j.PeakMemMB*5/4+1023)/1024, 1) // a quarter on top for the next run's variation
+	return fmt.Sprintf("this job used %s of the %s it asked; next time omit --mem and Takt sizes it from this run, or ask --mem %dG",
+		fmtGB(j.PeakMemMB), fmtGB(j.Needs.MemMB), suggestG)
 }
 
 // capKillOf is the highest memory cap a run of j's kind was killed at, 0

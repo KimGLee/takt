@@ -760,6 +760,11 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 		return j, nil
 	}
 
+	// Said now, while its submitter still chooses sizes, not only at the
+	// end: an ask far above what this job has used before.
+	if hist, err := c.store.LoadHistoryStats(); err == nil {
+		j.SizingHint = sched.OverAskHint(j, hist)
+	}
 	if err := c.store.SaveJob(j); err != nil {
 		c.mu.Unlock()
 		return model.Job{}, err
