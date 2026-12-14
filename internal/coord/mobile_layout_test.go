@@ -312,6 +312,18 @@ func TestDashboardMobileNoHorizontalOverflow(t *testing.T) {
 		if os.Getenv("TAKT_DASHBOARD_DRAINING") != "" {
 			out["draining"] = true
 		}
+		// The coordinator's machine measures its jobs: what run1 uses, the
+		// most its jobs may use together, and its CPU's pressure, as its
+		// worker would report them. gpu-box only reserves.
+		for _, mm := range out["machines"].([]any) {
+			if m := mm.(map[string]any); m["name"] == "tower" {
+				m["mem_measured"] = true
+				m["jobs_mem_mb"] = map[string]int{"20261129-033000-run1": 3277}
+				m["jobs_cpu_cores"] = map[string]float64{"20261129-033000-run1": 2.6}
+				m["jobs_use_mb"], m["jobs_budget_mb"] = 3277, 12288
+				m["cpu_psi"], m["cpu_psi_measured"] = 12.0, true
+			}
+		}
 		out["events"] = []map[string]any{{"id": "ev1", "machine": "gpu-box", "text": "Windows image download failed: connection reset; it tries again at 14:20", "at": now.Add(-30 * time.Second), "retryable": true}}
 		// Two machines asking to join through the installer.
 		out["pairs"] = []map[string]any{{"code": "K7P-4QX", "machine": "studio-2", "os": "darwin", "from": "192.168.1.40", "at": now.Add(-time.Minute)},
@@ -328,7 +340,7 @@ func TestDashboardMobileNoHorizontalOverflow(t *testing.T) {
 		}
 		theme := r.URL.Query().Get("theme")
 		view := r.URL.Query().Get("view")
-		src := fmt.Sprintf("/?theme=%s&view=%s&expand=local,gpu-box&log=open&nosse=1&power=thinkpad,vps&menu=gpu-box", theme, view)
+		src := fmt.Sprintf("/?theme=%s&view=%s&expand=tower,gpu-box&log=open&nosse=1&power=thinkpad,vps&menu=gpu-box", theme, view)
 		html := fmt.Sprintf(`<!doctype html><html><body style="margin:0"><iframe id="f" src="%s" style="width:%spx;height:900px;border:0"></iframe><script>
 document.getElementById('f').addEventListener('load', () => {
   setTimeout(async () => {
@@ -429,6 +441,11 @@ document.getElementById('f').addEventListener('load', () => {
         const s = scope('thinkpad');
         return !!s && !!s.querySelector('.dot.paused') && !/stopped since|not used/.test(s.textContent) && s.querySelectorAll('.jrow').length === 0;
       })(),
+      // The measured machine's bars, in both views: a hatched end on each,
+      // one segment a bar as wide as what its job uses, and their captions.
+      towerKeeps: scope('tower') ? scope('tower').querySelectorAll('.strip .keep').length : 0,
+      towerSegs: scope('tower') ? [...scope('tower').querySelectorAll('.strip .seg')].map(e => e.style.width + ' ' + e.title).join(' | ') : 'missing',
+      towerBars: scope('tower') ? [...scope('tower').querySelectorAll('.alloc-cap')].map(text).join(' | ') : 'missing',
       keepOK: !!scope('laptop') && !!scope('laptop').querySelector('.strip .keep') && !scope('gpu-box').querySelector('.strip .keep'),
       powerOK: cardOK(scope('thinkpad'), head('thinkpad')),
       vmDiskOK: (() => {
@@ -451,7 +468,11 @@ document.getElementById('f').addEventListener('load', () => {
         const lbls = (n) => lane(n) ? [...lane(n).querySelectorAll('.alloc .alloc-lbl')].map(e => e.textContent).join(',') : 'missing';
         return { gpuBtn: btn('gpu-box') ? btn('gpu-box').getAttribute('aria-expanded') : 'missing', laptopBtn: btn('laptop') ? btn('laptop').getAttribute('aria-expanded') : 'missing', historyBtns: fd.querySelectorAll('.stats-btn').length,
           dozingLine: lane('dozing') ? text(lane('dozing').querySelector('.tl-empty')) : 'missing', laptopStats: shown(lane('laptop') && lane('laptop').querySelector('.lane-stats')), statsFirst: !!lane('laptop') && !!(lane('laptop').querySelector('.lane-stats').compareDocumentPosition(lane('laptop').querySelector('.alloc')) & Node.DOCUMENT_POSITION_FOLLOWING), laptopDrawer: shown(lane('laptop') && lane('laptop').querySelector('.oma-drawer')), gpuLbls: lbls('gpu-box'),
-          stacked: fd.querySelectorAll('.oma-stack').length, gpuCap: lane('gpu-box') ? text(lane('gpu-box').querySelector('.alloc')) : 'missing' };
+          stacked: fd.querySelectorAll('.oma-stack').length, gpuCap: lane('gpu-box') ? text(lane('gpu-box').querySelector('.alloc')) : 'missing',
+          // A machine that measures its jobs: its bars and the two Takt
+          // figures in its cards say what they use; gpu-box's what they reserved.
+          towerCap: lane('tower') ? text(lane('tower').querySelector('.alloc')) : 'missing',
+          towerDrawer: lane('tower') ? text(lane('tower').querySelector('.oma-drawer')) : 'missing', gpuDrawer: lane('gpu-box') ? text(lane('gpu-box').querySelector('.oma-drawer')) : 'missing' };
       })(),
       statesOK: !!scope('mac-studio').querySelector('.dot.warn') && /45%%/.test(scope('mac-studio').textContent)
         && /needs setup|Docker/.test(scope('laptop').textContent)
@@ -588,7 +609,7 @@ document.getElementById('f').addEventListener('load', () => {
       const again = runRow('run1');
       const dt = again.querySelector('.jdetails');
       d.run = hiddenBefore && opened(again) && /extra-very-long-command-argument/.test(dt.textContent) && /Claude Code, session w1:pBV/.test(dt.textContent)
-        && /browser/.test(dt.textContent) && /measured when it ends/.test(dt.textContent) && /tower/.test(dt.textContent);
+        && /browser/.test(dt.textContent) && /Asked4 cores 8G/.test(dt.textContent) && /Uses2\.6 cores · 3\.2G now/.test(dt.textContent) && !/Reserved|measured when it ends/.test(dt.textContent) && /tower/.test(dt.textContent);
       again.dispatchEvent(new fw.MouseEvent('click', { bubbles: true }));
       d.closed = !runRow('run1').classList.contains('expanded');
     }
@@ -749,17 +770,22 @@ type layoutResult struct {
 	Ctls         struct {
 		GPU, Laptop, Local, Studio, Nuc, Thinkpad, Builder, VPS, MBP string
 	} `json:"ctls"`
-	TogglesOK bool   `json:"togglesOK"`
-	CantOK    bool   `json:"cantOK"`
-	QuietOK   bool   `json:"quietOK"`
-	PausedOK  bool   `json:"pausedOK"`
-	KeepOK    bool   `json:"keepOK"`
-	PowerOK   bool   `json:"powerOK"`
-	VMOK      bool   `json:"vmOK"`
-	VMDiskOK  bool   `json:"vmDiskOK"`
-	Stats     string `json:"stats"`
-	Card      struct {
+	TogglesOK bool `json:"togglesOK"`
+	CantOK    bool `json:"cantOK"`
+	QuietOK   bool `json:"quietOK"`
+	PausedOK  bool `json:"pausedOK"`
+	KeepOK    bool `json:"keepOK"`
+	// The measured machine's bars: hatched ends, segments and captions.
+	TowerKeeps int    `json:"towerKeeps"`
+	TowerSegs  string `json:"towerSegs"`
+	TowerBars  string `json:"towerBars"`
+	PowerOK    bool   `json:"powerOK"`
+	VMOK       bool   `json:"vmOK"`
+	VMDiskOK   bool   `json:"vmDiskOK"`
+	Stats      string `json:"stats"`
+	Card       struct {
 		GPUBtn, LaptopBtn, GPULbls, GPUCap string
+		TowerCap, TowerDrawer, GPUDrawer   string
 		LaptopStats, LaptopDrawer          bool
 		StatsFirst                         bool
 		DozingLine                         string
@@ -967,9 +993,18 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 		check(cd.HistoryBtns == 0, "%d History buttons left: the stats strip itself opens its detail", cd.HistoryBtns)
 		check(cd.GPULbls == "CPU,Memory" && cd.Stacked > 0, "gpu-box bar labels %q, %d stats labels written downwards: want the strip's labels vertical", cd.GPULbls, cd.Stacked)
 		check(strings.Contains(cd.GPUCap, "10 of 12 cores reserved · 90% busy") && strings.Contains(cd.GPUCap, "of 32G reserved · 23.4G free"), "gpu-box bars say %q", cd.GPUCap)
+		// tower measures: its bars say what its jobs use, of the memory
+		// they may use together, and past 85% busy its CPU's pressure.
+		check(strings.Contains(cd.TowerCap, "jobs use 2.6 of 4 cores · pressure 12%") && strings.Contains(cd.TowerCap, "jobs use 3.2G of their 12G") && !strings.Contains(cd.TowerCap, "reserved") && !strings.Contains(cd.TowerCap, "busy") && !strings.Contains(cd.TowerCap, "free"),
+			"tower's bars say %q", cd.TowerCap)
+		// The Takt figures in the cards: live use where measured, the
+		// reservations where the machine only reserves.
+		check(strings.Contains(cd.TowerDrawer, "Takt 2.6/4c") && strings.Contains(cd.TowerDrawer, "Takt 3.2G · 11.7G avail") && !strings.Contains(cd.TowerDrawer, "Takt res"), "tower's cards say %q", cd.TowerDrawer)
+		check(strings.Contains(cd.GPUDrawer, "Takt 10/12c") && strings.Contains(cd.GPUDrawer, "Takt res ") && strings.Contains(cd.GPUDrawer, " · 23.4G avail"), "gpu-box's cards say %q", cd.GPUDrawer)
 		check(m.StaleOK, "offline mac-builder still shows its last-known figures")
 	} else {
 		check(m.RunningLists == 0, "compact view still has a separate Running list")
+		check(m.TowerBars == "2.6/4 | 3.2G/12G", "tower's compact bars say %q", m.TowerBars)
 	}
 	// A session stalled at its cap: a row of its own under its machine,
 	// with its biggest processes once clicked; a job waiting for memory
@@ -979,6 +1014,11 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 		"gpu-box's session row %q", m.Session)
 	check(strings.Contains(m.Stall, "waiting for memory 33%"), "gpu-a's row %q doesn't say it waits for memory", m.Stall)
 	// Jobs: under their machine in both views, drawn alike.
+	// On the measured machine each bar ends hatched (what isn't the jobs')
+	// and run1's segments are as wide as what it uses: 2.6 of 4 cores,
+	// 3277 of 16384 MB.
+	check(m.TowerKeeps == 2, "tower's bars have %d hatched ends, want one on each", m.TowerKeeps)
+	check(strings.HasPrefix(m.TowerSegs, "65% ") && strings.Contains(m.TowerSegs, "2.6 cores now") && strings.Contains(m.TowerSegs, "20.001%") && strings.Contains(m.TowerSegs, "3.2G now"), "tower's segments %q", m.TowerSegs)
 	check(m.GPURows == small && m.GPUSegs == 2*small, "gpu-box: %d rows and %d segments, want %d and %d", m.GPURows, m.GPUSegs, small, 2*small)
 	check(m.LocalRows == 1, "the coordinator's machine has %d job rows, want 1", m.LocalRows)
 	if m.Run1 == nil {
@@ -986,7 +1026,7 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 	} else {
 		check(m.Run1.Who == "Claude · webapp", "running job's who %q, want the harness's short name and project, no pane", m.Run1.Who)
 		check(m.Run1.Pills == "here,browser", "running job's pills %q", m.Run1.Pills)
-		check(strings.HasPrefix(m.Run1.Meta, "4 cores 8G "), "running job's meta %q", m.Run1.Meta)
+		check(strings.HasPrefix(m.Run1.Meta, "2.6 cores 3.2G "), "measured running job's meta %q, want what it uses now", m.Run1.Meta)
 	}
 	check(m.GPUBPills == "", "a job on gpu-box repeats what its lane says: %q", m.GPUBPills)
 

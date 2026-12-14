@@ -520,7 +520,7 @@ header {
   align-items: center;
   padding: 0 4px;
 }
-/* Allocation strips: size lives here. One segment per running job, coloured by priority. */
+/* A machine's strips: one segment per running job, coloured by priority, as wide as what it uses (or reserved, where it isn't measured). */
 .alloc {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
@@ -970,7 +970,7 @@ header {
 .jdetails .jd-cmd code { font: inherit; white-space: pre-wrap; word-break: break-all; }
 .jdetails .jd-why { color: var(--text); }
 .jdetails .jd-dim { color: var(--muted); }
-/* What Interactive mode keeps for the person, hatched at the end of a strip. */
+/* What isn't the jobs', hatched at the end of a strip: what else the machine runs, and what Interactive mode keeps for the person. */
 .keep {
   flex: 0 0 auto;
   margin-left: auto;
@@ -2070,7 +2070,10 @@ function renderOmaStrip(m) {
   return html;
 }
 
-function renderOmaDrawer(m) {
+// rows are the machine's running jobs (jobFacts), for the two Takt figures:
+// what its jobs use where they are measured, what they reserved elsewhere.
+function renderOmaDrawer(m, rows) {
+  const takt = allocParts(m, rows || []);
   const hist = m.history || [];
   const t = m.telemetry || {};
   const cpuU = hist.map(p => p.cpu_user || 0);
@@ -2092,7 +2095,7 @@ function renderOmaDrawer(m) {
     <div class="oma-legend">
       <span><i class="dot-l" style="background:var(--oma-s1)"></i>User <strong>${Math.round(t.cpu_user_pct||0)}%</strong></span>
       <span><i class="dot-l" style="background:var(--oma-s2)"></i>System <strong>${Math.round(t.cpu_sys_pct||0)}%</strong></span>
-      <span>Takt <strong>${m.reserved_cores}/${m.cores}c</strong></span>
+      <span>Takt <strong>${takt.cpuLive ? fmtCores(takt.cores) : m.reserved_cores}/${m.cores}c</strong></span>
     </div>
     ${coresHTML}
   </div>`;
@@ -2115,7 +2118,7 @@ function renderOmaDrawer(m) {
   ], { valueText: `${(m.mem_psi || 0).toFixed(0)}%`, label: 'PSI', sub: `full ${(t.mem_psi_full||0).toFixed(0)}%` }) : '';
   const pressure = m.os === 'linux' ? null : memPressure(m);
   const memCard = `<div class="oma-card">
-    <div class="oma-card-hdr"><span>Memory</span><span class="right">Takt res ${fmtMem(m.reserved_mem_mb)} · ${fmtMem(m.mem_avail_mb)} avail</span></div>
+    <div class="oma-card-hdr"><span>Memory</span><span class="right">${takt.memLive ? 'Takt ' + fmtMem(takt.mem) : 'Takt res ' + fmtMem(m.reserved_mem_mb)} · ${fmtMem(m.mem_avail_mb)} avail</span></div>
     <div class="oma-rings">${memRing}${swapRing}${psiRing}</div>
     <div class="oma-kv-list">
       <div class="oma-kv"><span class="k"><i class="dot-l" style="background:var(--oma-s1);display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px"></i>Apps</span><span class="v">${fmtMem(appsM)}</span></div>
@@ -2176,6 +2179,24 @@ function renderOmaDrawer(m) {
   return cpuCard + memCard + gpuCard + ioCard + procCard;
 }
 
+// A machine that measures takes a job while its CPU is under cpuBusyPct busy;
+// past that, one more at a time while its work waits for a CPU less than
+// cpuPressurePct of the time (sched's MaxCPUUsePct and MaxCPUPressure).
+const cpuBusyPct = 85;
+const cpuPressurePct = 30;
+const cpuNote = `Jobs may run on every core. A job starts while the CPU is under ${cpuBusyPct}% busy; past that, one more at a time while work waits for a CPU less than ${cpuPressurePct}% of the time`;
+// Cores in use, to a tenth: "6.1".
+const fmtCores = (c) => (Math.round((c || 0) * 10) / 10).toFixed(1);
+// What a running job uses now, where its machine measures it: cores from
+// jobs_cpu_cores, memory from jobs_mem_mb (a machine that measures its
+// jobs, or a Mac's container jobs in its Linux VM). undefined: not
+// measured, as a job in a VM, which shows the size it reserved.
+function jobUse(j, m) {
+  if (!j || !m || j.attached_to || j.state !== 'running') return {};
+  const mem = (m.mem_measured || m.vm_jobs_measured) ? (m.jobs_mem_mb || {})[j.id] : undefined;
+  return { cores: (m.jobs_cpu_cores || {})[j.id], mem };
+}
+
 // What the dashboard says about one running job: its size and where it runs.
 function jobFacts(j, m, nowMs) {
   const needs = j.needs || {};
@@ -2183,8 +2204,13 @@ function jobFacts(j, m, nowMs) {
   const cores = j.attached_to ? 0 : Math.max(1, j.reserved_cores || needs.cores || 1);
   const mem = j.attached_to ? 0 : (j.reserved_mem_mb || j.mem_clamp_mb || needs.mem_mb || 512);
   const started = j.started_at && !j.started_at.startsWith('0001') ? Date.parse(j.started_at) : 0;
+  const use = jobUse(j, m);
   return {
     j, cores, mem,
+    // Measured use, or undefined; and what its segments are drawn at.
+    useCores: use.cores, useMem: use.mem,
+    barCores: use.cores === undefined ? cores : use.cores,
+    barMem: use.mem === undefined ? mem : use.mem,
     label: cleanName(j),
     elapsed: started ? Math.max(0, (nowMs - started) / 1000) : 0,
     // In the live checkout: --here, or a job that shipped no snapshot.
@@ -2198,49 +2224,105 @@ function segHTML(f, value, total, unit) {
   const pct = Math.max(0, value / total * 100);
   return `<span class="seg ${f.pcls}" data-job-id="${esc(f.j.id)}" style="width:${pct.toFixed(3)}%" title="${esc(`${f.label}: ${unit}`)}"></span>`;
 }
-// What Interactive mode keeps for the person at the machine, hatched at the end
-// of its strip.
-function keepHTML(value, total, what) {
+// The hatched end of a strip: what isn't the jobs'. On a live strip room is
+// what the segments left of it, so the hatch never pushes past its end.
+function keepHTML(value, total, room, tip) {
+  value = Math.min(value, Math.max(0, room));
   if (!(value > 0)) return '';
   const pct = Math.max(0, value / total * 100);
-  return `<span class="keep" style="width:${pct.toFixed(3)}%" title="${esc(what)} kept free for the person using it (Interactive)"></span>`;
+  return `<span class="keep" style="width:${pct.toFixed(3)}%" title="${esc(tip)}"></span>`;
 }
-// A machine's two reservation strips: each job a segment, the Interactive share
-// hatched at the end.
+// A machine's two strips, CPU and memory, each job a segment.
+//
+// A strip is live when a job on it is measured for that resource (with no
+// job running: when the machine starts jobs by measuring it); otherwise it
+// is the reserved strip, as on a machine that can only reserve. On a live
+// strip a measured job's segment is what it uses now, and a job that isn't
+// measured (one in a VM, or one that just started) keeps the size it
+// reserved, which its tooltip says.
+//
+// The hatched end is what isn't the jobs'. Reserved strip: what Interactive
+// mode keeps for the person. Live CPU: what everything else on the machine
+// uses, and Interactive's cores. Live memory: all of the machine beyond the
+// jobs' budget (what else runs there and what Takt keeps free, Interactive's
+// share included); with no budget, Interactive's share alone.
 function allocParts(m, rows) {
-  const resMem = rows.reduce((a, f) => a + f.mem, 0);
-  const resCores = rows.reduce((a, f) => a + f.cores, 0);
-  // Scale to the larger of capacity and reservations, so an overcommitted strip still fits.
-  const memTotal = Math.max(1, m.mem_total_mb || 0, resMem);
-  const coreTotal = Math.max(1, m.cores || 0, resCores);
+  const cpuLive = rows.length ? rows.some(f => f.useCores !== undefined) : !!m.cpu_psi_measured;
+  const memLive = rows.length ? rows.some(f => f.useMem !== undefined) : !!m.mem_measured;
+  const mem = rows.reduce((a, f) => a + f.barMem, 0);
+  const cores = rows.reduce((a, f) => a + f.barCores, 0);
+  // Scale to the larger of the machine and its jobs, so an overcommitted strip still fits.
+  const memTotal = Math.max(1, m.mem_total_mb || 0, mem);
+  const coreTotal = Math.max(1, m.cores || 0, cores);
   const keepCores = m.interactive_on ? (m.interactive_cores || 0) : 0;
   const keepMem = m.interactive_on ? (m.interactive_mem_mb || 0) : 0;
+  const plural = (n) => `${n} ${n === 1 ? 'core' : 'cores'}`;
+  const kept = (what) => `${what} kept free for the person using it (Interactive)`;
+
+  let coreHatch = keepCores, coreTip = kept(plural(keepCores));
+  if (cpuLive) {
+    const other = Math.max(0, (m.cpu_use_pct || 0) / 100 * (m.cores || 0) - cores);
+    coreHatch = other + keepCores;
+    coreTip = [other >= 0.05 ? `${fmtCores(other)} cores in use by everything else on this machine` : '', keepCores ? kept(plural(keepCores)) : ''].filter(Boolean).join(', and ');
+  }
+  // The most the jobs may use together, where the machine keeps a ceiling on them.
+  const memBudget = memLive && m.mem_measured && m.jobs_budget_mb > 0 ? m.jobs_budget_mb : 0;
+  let memHatch = keepMem, memTip = kept(fmtMem(keepMem));
+  if (memBudget) {
+    memHatch = Math.max(0, (m.mem_total_mb || 0) - memBudget);
+    memTip = `${fmtMem(memHatch)} not for jobs: what else runs here and what Takt keeps free${keepMem ? `, ${fmtMem(keepMem)} of it for the person using it (Interactive)` : ''}`;
+  }
+  const coreUnit = (f) => !cpuLive ? plural(f.cores) : f.useCores !== undefined ? `${fmtCores(f.useCores)} cores now` : `${plural(f.cores)} reserved`;
+  const memUnit = (f) => !memLive ? fmtMem(f.mem) : f.useMem !== undefined ? `${fmtMem(f.useMem)} now` : `${fmtMem(f.mem)} reserved`;
   return {
-    resMem, resCores, keepCores, keepMem,
-    coreSegs: rows.map(f => segHTML(f, f.cores, coreTotal, `${f.cores} ${f.cores === 1 ? 'core' : 'cores'}`)).join('') + keepHTML(keepCores, coreTotal, `${keepCores} ${keepCores === 1 ? 'core' : 'cores'}`),
-    memSegs: rows.map(f => segHTML(f, f.mem, memTotal, fmtMem(f.mem))).join('') + keepHTML(keepMem, memTotal, fmtMem(keepMem)),
+    cpuLive, memLive, mem, cores, memBudget, keepCores, keepMem,
+    coreSegs: rows.map(f => segHTML(f, f.barCores, coreTotal, coreUnit(f))).join('') + keepHTML(coreHatch, coreTotal, cpuLive ? coreTotal - cores : Infinity, coreTip),
+    memSegs: rows.map(f => segHTML(f, f.barMem, memTotal, memUnit(f))).join('') + keepHTML(memHatch, memTotal, memLive ? memTotal - mem : Infinity, memTip),
   };
 }
+// What a strip shows, for assistive technology.
+const stripLabel = (live, what) => live ? `${what} in use by job` : `${what} reserved by job`;
+// Past cpuBusyPct on a machine that measures it, the CPU's pressure is what
+// decides whether one more job starts: its caption says it.
+const cpuPressureShown = (m) => !!m.cpu_psi_measured && (m.cpu_use_pct || 0) >= cpuBusyPct;
 
-// A machine's two bars, CPU and memory: each job's reservation a segment,
-// and beside it how full the machine is, with what it really uses while it
-// is online. Its live figures show under them, always.
+// A machine's two bars, CPU and memory. A live bar says what its jobs use
+// (of the memory they may use together, where the machine keeps a budget);
+// a reserved bar what they reserved, with how busy the machine really is.
+// The machine's live figures show above them, always.
 function renderAlloc(m, rows) {
   const a = allocParts(m, rows);
   const num = (s) => `<span class="num">${esc(s)}</span>`;
-  const over = a.resCores > (m.cores || 0);
+  const over = a.cores > (m.cores || 0);
+  const cpuCap = a.cpuLive
+    ? `<span class="alloc-cap" title="${esc(cpuNote)}">jobs use <strong>${fmtCores(a.cores)}</strong> of ${num(m.cores || 0)} cores${cpuPressureShown(m) ? ` · pressure ${num(Math.round(m.cpu_psi || 0) + '%')}` : ''}</span>`
+    : `<span class="alloc-cap"${over ? ` title="${esc(overcommitNote)}"` : ''}><strong>${a.cores}</strong> of ${num(m.cores || 0)} cores reserved${over ? ', sharing idle CPU' : ''}${m.online ? ` · ${num(Math.round(m.cpu_use_pct || 0) + '%')} busy` : ''}</span>`;
+  const memCap = a.memLive
+    ? (a.memBudget
+      ? `<span class="alloc-cap" title="${esc(`${fmtMem(a.memBudget)} is the most the jobs may use together right now. It shrinks as everything else here uses more`)}">jobs use <strong>${fmtMem(a.mem)}</strong> of their ${num(fmtMem(a.memBudget))}</span>`
+      : `<span class="alloc-cap">jobs use <strong>${fmtMem(a.mem)}</strong> of ${num(fmtMem(m.mem_total_mb))}</span>`)
+    : `<span class="alloc-cap"><strong>${fmtMem(a.mem)}</strong> of ${num(fmtMem(m.mem_total_mb))} reserved${m.online ? ` · ${num(fmtMem(m.mem_avail_mb))} free` : ''}</span>`;
   return `
     <span class="alloc-lbl">CPU</span>
-    <div class="strip" aria-label="cores reserved by job">${a.coreSegs}</div>
-    <span class="alloc-cap"${over ? ` title="${esc(overcommitNote)}"` : ''}><strong>${a.resCores}</strong> of ${num(m.cores || 0)} cores reserved${over ? ', sharing idle CPU' : ''}${m.online ? ` · ${num(Math.round(m.cpu_use_pct || 0) + '%')} busy` : ''}</span>
+    <div class="strip" aria-label="${stripLabel(a.cpuLive, 'cores')}">${a.coreSegs}</div>
+    ${cpuCap}
     <span class="alloc-lbl">Memory</span>
-    <div class="strip" aria-label="memory reserved by job">${a.memSegs}</div>
-    <span class="alloc-cap"><strong>${fmtMem(a.resMem)}</strong> of ${num(fmtMem(m.mem_total_mb))} reserved${m.online ? ` · ${num(fmtMem(m.mem_avail_mb))} free` : ''}</span>`;
+    <div class="strip" aria-label="${stripLabel(a.memLive, 'memory')}">${a.memSegs}</div>
+    ${memCap}`;
 }
 
 // A job's size as its row says it: "2 cores 6G".
 function sizeHTML(cores, mem) {
   return `<span class="jsize"><strong>${cores}</strong> ${cores === 1 ? 'core' : 'cores'} <strong>${fmtMem(mem)}</strong></span>`;
+}
+// A running job's size in its row: what it uses now where that is measured
+// ("6.1 cores 9.8G"), the size it reserved where it isn't.
+function runSizeHTML(f) {
+  if (f.useCores === undefined && f.useMem === undefined) return sizeHTML(f.cores, f.mem);
+  const asked = `${f.cores} ${f.cores === 1 ? 'core' : 'cores'} ${fmtMem(f.mem)}`;
+  const what = f.useCores === undefined ? 'Memory in use now, cores as reserved' : f.useMem === undefined ? 'Cores in use now, memory as reserved' : 'In use now';
+  const cores = f.useCores === undefined ? `<strong>${f.cores}</strong> ${f.cores === 1 ? 'core' : 'cores'}` : `<strong>${fmtCores(f.useCores)}</strong> cores`;
+  return `<span class="jsize" title="${esc(`${what}. It asked for ${asked}`)}">${cores} <strong>${fmtMem(f.barMem)}</strong></span>`;
 }
 // The features a job asked for, as pills: the VM it runs in on its machine
 // ("Windows VM") or here first, then what its machine doesn't already say
@@ -2282,14 +2364,20 @@ function jobDetails(j, m) {
   const cores = j.reserved_cores || needs.cores || 1;
   const mem = j.reserved_mem_mb || j.mem_clamp_mb || needs.mem_mb || 512;
   const asked = j.asked_cores && j.asked_cores !== cores ? ` (asked ${j.asked_cores} cores)` : '';
-  add('Reserved', esc(`${cores} ${cores === 1 ? 'core' : 'cores'} ${fmtMem(mem)}${asked}`));
+  // A running job that is measured says what it uses now and what it asked
+  // for; any other what it reserved.
+  const use = jobUse(j, m);
+  const live = use.cores !== undefined || use.mem !== undefined;
+  add(live ? 'Asked' : 'Reserved', esc(`${cores} ${cores === 1 ? 'core' : 'cores'} ${fmtMem(mem)}${asked}`));
   let used = '';
-  if (j.peak_mem_mb || j.avg_cpu_cores) {
+  if (live) {
+    used = [use.cores !== undefined ? `${fmtCores(use.cores)} cores` : '', use.mem !== undefined ? fmtMem(use.mem) : ''].filter(Boolean).join(' · ') + ' now';
+  } else if (j.peak_mem_mb || j.avg_cpu_cores) {
     used = [j.peak_mem_mb ? `peak ${fmtMem(j.peak_mem_mb)}` : '', j.avg_cpu_cores ? `${j.avg_cpu_cores.toFixed(1)} cores on average` : ''].filter(Boolean).join(' · ');
   } else if (j.state === 'running') {
     used = 'measured when it ends';
   }
-  add('Used', esc(used));
+  add(live ? 'Uses' : 'Used', esc(used));
   const times = [
     isSet(j.created_at) ? `queued ${fmtHHMMSS(j.created_at)}` : '',
     isSet(j.started_at) ? `started ${fmtHHMMSS(j.started_at)}` : '',
@@ -2336,7 +2424,7 @@ function renderJobRow(f) {
       // Its machine went offline: it holds nothing there, and says when it
       // goes back to the queue.
       : f.j.wait_reason ? `<span class="jrow-why" title="${esc(f.j.wait_reason)}">${esc(f.j.wait_reason)}</span>`
-      : sizeHTML(f.cores, f.mem)) + stallHTML + `<span>${fmtDur(f.elapsed)}</span>`,
+      : runSizeHTML(f)) + stallHTML + `<span>${fmtDur(f.elapsed)}</span>`,
   });
 }
 
@@ -2526,7 +2614,7 @@ function machineState(m) {
   return { offLabel, st, dotClass, asleep, off, paused };
 }
 
-// Compact view: one row per online machine (its controls, reservation bars
+// Compact view: one row per online machine (its controls, its two bars
 // and job count) with its jobs right under it, drawn as in the full view;
 // the asleep and offline machines one line each.
 function renderCompact(running, machines, nowMs) {
@@ -2557,8 +2645,12 @@ function renderCompact(running, machines, nowMs) {
     const usedTag = (machineState(m).paused ? notUsedTag(m) : '') + vmDiskTag(m);
     return `<div class="c-mrow" data-machine="${esc(m.name)}" data-group="${machineGroup(m)}" tabindex="0" aria-label="${esc(machineLabel(m))}: Alt+Up or Alt+Down moves it">
       <div class="c-id"><span class="dot ${dotClass}"></span><span class="c-name">${esc(machineLabel(m))}</span>${stateTag}${usedTag}${machineCtls(m)}</div>
-      <div class="c-bar"><span class="alloc-lbl">CPU</span><div class="strip" aria-label="cores reserved by job">${a.coreSegs}</div><span class="alloc-cap" title="${a.resCores} of ${m.cores || 0} cores reserved${a.resCores > (m.cores || 0) ? '. ' + overcommitNote : ''}"><strong>${a.resCores}</strong>/${m.cores || 0}</span></div>
-      <div class="c-bar"><span class="alloc-lbl">MEM</span><div class="strip" aria-label="memory reserved by job">${a.memSegs}</div><span class="alloc-cap" title="${fmtMem(a.resMem)} of ${fmtMem(m.mem_total_mb)} reserved"><strong>${fmtMem(a.resMem)}</strong>/${fmtMem(m.mem_total_mb)}</span></div>
+      <div class="c-bar"><span class="alloc-lbl">CPU</span><div class="strip" aria-label="${stripLabel(a.cpuLive, 'cores')}">${a.coreSegs}</div>${a.cpuLive
+        ? `<span class="alloc-cap" title="${esc(`Jobs use ${fmtCores(a.cores)} of ${m.cores || 0} cores${cpuPressureShown(m) ? `, pressure ${Math.round(m.cpu_psi || 0)}%` : ''}. ${cpuNote}`)}"><strong>${fmtCores(a.cores)}</strong>/${m.cores || 0}</span>`
+        : `<span class="alloc-cap" title="${a.cores} of ${m.cores || 0} cores reserved${a.cores > (m.cores || 0) ? '. ' + overcommitNote : ''}"><strong>${a.cores}</strong>/${m.cores || 0}</span>`}</div>
+      <div class="c-bar"><span class="alloc-lbl">MEM</span><div class="strip" aria-label="${stripLabel(a.memLive, 'memory')}">${a.memSegs}</div>${a.memLive
+        ? `<span class="alloc-cap" title="${esc(`Jobs use ${fmtMem(a.mem)} of ${a.memBudget ? 'the ' + fmtMem(a.memBudget) + ' they may use together' : fmtMem(m.mem_total_mb)}`)}"><strong>${fmtMem(a.mem)}</strong>/${fmtMem(a.memBudget || m.mem_total_mb)}</span>`
+        : `<span class="alloc-cap" title="${fmtMem(a.mem)} of ${fmtMem(m.mem_total_mb)} reserved"><strong>${fmtMem(a.mem)}</strong>/${fmtMem(m.mem_total_mb)}</span>`}</div>
       <div class="c-count">${count}</div>
       ${menu ? `<div class="c-power">${menu}</div>` : ''}
       ${card ? `<div class="c-power">${card}</div>` : ''}
@@ -3158,9 +3250,9 @@ function render(st) {
     setHTML(statsEl, m.online ? renderOmaStrip(m) : '');
     const drawerEl = laneEl.querySelector('.oma-drawer');
     drawerEl.classList.toggle('open', open);
-    setHTML(drawerEl, open ? renderOmaDrawer(m) : '');
-
     const rows = mRun.map(j => jobFacts(j, m, nowMs));
+    setHTML(drawerEl, open ? renderOmaDrawer(m, rows) : '');
+
     const allocEl = laneEl.querySelector('.alloc');
     // An offline machine holds no room: its jobs' rows say what they wait for.
     allocEl.style.display = m.online ? '' : 'none';
