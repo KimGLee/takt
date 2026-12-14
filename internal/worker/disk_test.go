@@ -661,7 +661,8 @@ func TestCargoTargetIsOnePerProject(t *testing.T) {
 	old := mk("cargo-target-aaaaaaaaaaaa", 48*time.Hour)
 	mk("cargo-target-bbbbbbbbbbbb", time.Hour)
 	ctx := context.Background()
-	prepareCargoTarget(ctx, dir, "img1")
+	_, release := prepareCargoTarget(ctx, dir, "img1")
+	release()
 	target := filepath.Join(dir, cargoTarget)
 	fp := filepath.Join(target, "debug", ".fingerprint", "ring-1234")
 	if _, err := os.Stat(filepath.Join(fp, "lib-ring")); err != nil {
@@ -675,12 +676,14 @@ func TestCargoTargetIsOnePerProject(t *testing.T) {
 	}
 	// The same image again keeps every build script's result.
 	_ = os.WriteFile(filepath.Join(fp, "run-build-script-build-script-build"), []byte("x"), 0o644)
-	prepareCargoTarget(ctx, dir, "img1")
+	_, release = prepareCargoTarget(ctx, dir, "img1")
+	release()
 	if _, err := os.Stat(filepath.Join(fp, "run-build-script-build-script-build")); err != nil {
 		t.Error("the same image ran build scripts again")
 	}
 	// Another image runs them again, in the same dir.
-	prepareCargoTarget(ctx, dir, "img2")
+	_, release = prepareCargoTarget(ctx, dir, "img2")
+	release()
 	if _, err := os.Stat(filepath.Join(fp, "run-build-script-build-script-build")); !os.IsNotExist(err) {
 		t.Error("a new image kept build-script results")
 	}
@@ -695,7 +698,8 @@ func TestLegacyTargetsGoOnceTheProjectHasItsOne(t *testing.T) {
 	for _, n := range []string{"cargo-target-aaaaaaaaaaaa", "cargo-target-bbbbbbbbbbbb"} {
 		_ = os.MkdirAll(filepath.Join(dir, n), 0o755)
 	}
-	prepareCargoTarget(context.Background(), dir, "img")
+	_, release := prepareCargoTarget(context.Background(), dir, "img")
+	release()
 	e := &tidyEnv{now: time.Now(), root: root, cacheDisk: fakeDisk(90*gb, 100*gb, 0)}
 	runTidy(context.Background(), e.steps(), &bytes.Buffer{})
 	entries, _ := os.ReadDir(dir)
@@ -843,5 +847,68 @@ func TestTaktDockerBytesCountsOnlyWhatThePolicyCanFree(t *testing.T) {
 	want := uint64(parseDockerSize("8GB")+parseDockerSize("1GB")+parseDockerSize("2GB")+parseDockerSize("3GB")) << 20
 	if got != want {
 		t.Fatalf("got %d want %d", got, want)
+	}
+}
+
+func TestJobsAtOnceEachGetACargoTargetOfTheirOwn(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "cache", "app")
+	_ = os.MkdirAll(dir, 0o755)
+	ctx := context.Background()
+	first, releaseFirst := prepareCargoTarget(ctx, dir, "img")
+	second, releaseSecond := prepareCargoTarget(ctx, dir, "img")
+	if first != cargoTarget || second != cargoTarget+".2" {
+		t.Fatalf("two jobs at once got %q and %q", first, second)
+	}
+	// The first job ends: the next one takes its warm target, not a third.
+	releaseFirst()
+	third, releaseThird := prepareCargoTarget(ctx, dir, "img")
+	if third != cargoTarget {
+		t.Fatalf("the freed target wasn't reused: %q", third)
+	}
+	releaseSecond()
+	releaseThird()
+	if ok, spare := isCargoTarget(second); !ok || !spare {
+		t.Fatalf("%q isn't seen as a spare target", second)
+	}
+	if ok, _ := isCargoTarget("cargo-target-aaaaaaaaaaaa"); ok {
+		t.Fatal("a per-image target from before counts as a target")
+	}
+}
+
+func TestMoreJobsThanCargoTargetsShareTheFirst(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "cache", "app")
+	_ = os.MkdirAll(dir, 0o755)
+	for n := 1; n <= cargoTargetsMax; n++ {
+		name, release := prepareCargoTarget(context.Background(), dir, "img")
+		defer release()
+		if name != cargoTargetName(n) {
+			t.Fatalf("job %d got %q", n, name)
+		}
+	}
+	name, release := prepareCargoTarget(context.Background(), dir, "img")
+	defer release()
+	if name != cargoTarget {
+		t.Fatalf("the job past the last target got %q", name)
+	}
+}
+
+func TestASpareCargoTargetGoesAfterADayUnused(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "cache", "app")
+	for _, n := range []string{cargoTarget, cargoTarget + ".2", cargoTarget + ".3"} {
+		_ = os.MkdirAll(filepath.Join(dir, n, "debug"), 0o755)
+	}
+	old := time.Now().Add(-2 * cargoSpareMaxAge)
+	_ = os.Chtimes(filepath.Join(dir, cargoTarget), old, old)
+	_ = os.Chtimes(filepath.Join(dir, cargoTarget+".2"), old, old)
+	e := &tidyEnv{now: time.Now(), root: root, cacheDisk: fakeDisk(90*gb, 100*gb, 0)}
+	runTidy(context.Background(), e.steps(), &bytes.Buffer{})
+	if _, err := os.Stat(filepath.Join(dir, cargoTarget+".2")); !os.IsNotExist(err) {
+		t.Error("a spare target unused for two days stayed")
+	}
+	for _, n := range []string{cargoTarget, cargoTarget + ".3"} {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Errorf("%s went: %v", n, err)
+		}
 	}
 }

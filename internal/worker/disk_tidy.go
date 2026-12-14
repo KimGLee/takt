@@ -368,7 +368,7 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 		}
 		hasTarget := false
 		for _, en := range entries {
-			if en.Name() == "cargo-target" {
+			if en.Name() == cargoTarget {
 				hasTarget = true
 			}
 		}
@@ -385,7 +385,8 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 				continue
 			}
 			remove := func(ctx context.Context) error { return removeCache(ctx, path) }
-			if en.Name() == cargoTarget {
+			isTarget, spare := isCargoTarget(en.Name())
+			if isTarget {
 				lock := cargoTargetLock(dir)
 				remove = func(ctx context.Context) error {
 					unlock, ok := filelock.TryLock(lock)
@@ -397,7 +398,7 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 				}
 			}
 			out = append(out, tidyItem{what: path, kind: tidyCaches, disk: e.cacheDisk, used: used,
-				expired: legacy || e.now.Sub(used) > projectCacheMaxAge, remove: remove})
+				expired: legacy || e.now.Sub(used) > projectCacheMaxAge || (spare && e.now.Sub(used) > cargoSpareMaxAge), remove: remove})
 		}
 	}
 	if e.docker == nil {

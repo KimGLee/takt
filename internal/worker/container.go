@@ -440,6 +440,7 @@ func cacheMounts(ctx context.Context, repoRoot, repoID, image, home string, env 
 	}
 	set("CCACHE_DIR", "/takt-cache/ccache")
 	set("SCCACHE_DIR", "/takt-cache/sccache")
+	set("MBX_CACHE_DIR", "/takt-cache/mbx")
 	set("GRADLE_USER_HOME", "/takt-cache/gradle")
 	set("npm_config_cache", "/takt-cache/npm")
 	set("YARN_CACHE_FOLDER", "/takt-cache/yarn")
@@ -455,8 +456,9 @@ func cacheMounts(ctx context.Context, repoRoot, repoID, image, home string, env 
 	set("XDG_CACHE_HOME", "/takt-cache/xdg")
 	if _, err := os.Stat(filepath.Join(repoRoot, "Cargo.toml")); err == nil {
 		if _, ok := env["CARGO_TARGET_DIR"]; !ok {
-			release = prepareCargoTarget(ctx, cacheDir, imageID(ctx, image))
-			mounts = append(mounts, mount(cargoTarget, "/takt-target"))
+			var target string
+			target, release = prepareCargoTarget(ctx, cacheDir, imageID(ctx, image))
+			mounts = append(mounts, mount(target, "/takt-target"))
 			env["CARGO_TARGET_DIR"] = "/takt-target"
 		}
 		cargoHome := imageEnv(ctx, image, "CARGO_HOME")
@@ -481,17 +483,22 @@ func cacheMounts(ctx context.Context, repoRoot, repoID, image, home string, env 
 // depend on the image's system libraries, which cargo can't see (a failed
 // configure survived an image change).
 //
-// The job holds the target's lock shared until it calls the returned
+// Each job builds into a target dir of its own: the first one no other job
+// holds, and a new one when all are taken, so jobs that run at once neither
+// wait for cargo's lock on a shared dir nor overwrite each other's crates.
+// A new one starts empty; a compile cache in the image (sccache, mbx) fills
+// it from the project's cache.
+//
+// The job holds the targets' lock shared until it calls the returned
 // release, after its container is gone: the disk policy trims a target
 // only while nobody holds it (cargotrim.go), and a job that starts during a
 // trim waits for it here.
-func prepareCargoTarget(ctx context.Context, cacheDir, image string) (release func()) {
-	release, err := filelock.LockShared(cargoTargetLock(cacheDir))
+func prepareCargoTarget(ctx context.Context, cacheDir, image string) (name string, release func()) {
+	unlockAll, err := filelock.LockShared(cargoTargetLock(cacheDir))
 	if err != nil {
-		release = func() {}
+		unlockAll = func() {}
 	}
-	dir := filepath.Join(cacheDir, cargoTarget)
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(cacheDir, cargoTarget)); os.IsNotExist(err) {
 		var newest string
 		var at time.Time
 		entries, _ := os.ReadDir(cacheDir)
@@ -501,9 +508,12 @@ func prepareCargoTarget(ctx context.Context, cacheDir, image string) (release fu
 			}
 		}
 		if newest != "" {
-			_ = os.Rename(filepath.Join(cacheDir, newest), dir)
+			_ = os.Rename(filepath.Join(cacheDir, newest), filepath.Join(cacheDir, cargoTarget))
 		}
 	}
+	name, unlock := takeCargoTarget(cacheDir)
+	release = func() { unlock(); unlockAll() }
+	dir := filepath.Join(cacheDir, name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
@@ -520,6 +530,23 @@ func prepareCargoTarget(ctx context.Context, cacheDir, image string) (release fu
 	}
 	_ = os.WriteFile(marker, []byte(image), 0o644)
 	return
+}
+
+// takeCargoTarget takes the first of a project's cargo target dirs that no
+// job holds, making it when need be. With cargoTargetsMax of them taken the
+// job shares the first.
+func takeCargoTarget(cacheDir string) (name string, unlock func()) {
+	for n := 1; n <= cargoTargetsMax; n++ {
+		name := cargoTargetName(n)
+		dir := filepath.Join(cacheDir, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			break
+		}
+		if unlock, ok := filelock.TryLock(filepath.Join(dir, cargoTargetUse)); ok {
+			return name, unlock
+		}
+	}
+	return cargoTarget, func() {}
 }
 
 // rerunBuildScripts drops the fingerprints of build-script runs in a cargo

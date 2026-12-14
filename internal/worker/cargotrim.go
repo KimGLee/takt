@@ -428,16 +428,21 @@ func (e *tidyEnv) cargoTrimItems(context.Context) []tidyItem {
 	projects, _ := os.ReadDir(filepath.Join(e.root, "cache"))
 	for _, p := range projects {
 		dir := filepath.Join(e.root, "cache", p.Name())
-		target := filepath.Join(dir, cargoTarget)
-		info, err := os.Stat(target)
-		if !p.IsDir() || err != nil || !info.IsDir() || e.now.Sub(info.ModTime()) > projectCacheMaxAge {
+		if !p.IsDir() {
 			continue
 		}
-		out = append(out, tidyItem{what: target + " (to its cap)", kind: tidyCargo, disk: e.cacheDisk, used: info.ModTime(), expired: true,
-			trim: e.cargoTrim(dir, limit, recentlyUsed, "to keep it under "+formatGB(limit))})
-		for _, age := range pressureAges {
-			out = append(out, tidyItem{what: target + " (build artifacts unused for " + fmtAge(age) + ")", kind: tidyCargo, disk: e.cacheDisk, used: e.now.Add(-age),
-				trim: e.cargoTrim(dir, 0, age, "unused for "+fmtAge(age)+", to free space on "+diskName(e.cacheDisk))})
+		for _, name := range cargoTargets(dir) {
+			target := filepath.Join(dir, name)
+			info, err := os.Stat(target)
+			if err != nil || e.now.Sub(info.ModTime()) > projectCacheMaxAge {
+				continue
+			}
+			out = append(out, tidyItem{what: target + " (to its cap)", kind: tidyCargo, disk: e.cacheDisk, used: info.ModTime(), expired: true,
+				trim: e.cargoTrim(dir, name, limit, recentlyUsed, "to keep it under "+formatGB(limit))})
+			for _, age := range pressureAges {
+				out = append(out, tidyItem{what: target + " (build artifacts unused for " + fmtAge(age) + ")", kind: tidyCargo, disk: e.cacheDisk, used: e.now.Add(-age),
+					trim: e.cargoTrim(dir, name, 0, age, "unused for "+fmtAge(age)+", to free space on "+diskName(e.cacheDisk))})
+			}
 		}
 	}
 	return out
@@ -450,11 +455,11 @@ func diskName(d *tidyDisk) string {
 	return d.name
 }
 
-// cargoTrim trims the cargo target dir in a project's cache dir to limit,
+// cargoTrim trims a cargo target dir in a project's cache dir to limit,
 // removing no build artifact used within keep; why ends its log line.
 // Never while a job uses the dir.
-func (e *tidyEnv) cargoTrim(dir string, limit uint64, keep time.Duration, why string) func(context.Context) (uint64, string, error) {
-	target := filepath.Join(dir, cargoTarget)
+func (e *tidyEnv) cargoTrim(dir, name string, limit uint64, keep time.Duration, why string) func(context.Context) (uint64, string, error) {
+	target := filepath.Join(dir, name)
 	return func(ctx context.Context) (uint64, string, error) {
 		unlock, ok := filelock.TryLock(cargoTargetLock(dir))
 		if !ok {

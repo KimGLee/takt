@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -69,10 +70,23 @@ const (
 	// cargoTargetLockName is the lock file beside a project's cargo target
 	// dir: jobs hold it shared, a trim exclusively.
 	cargoTargetLockName = ".cargo-target.lock"
-	// cargoTarget is a project's one cargo target dir, in its cache dir. It
-	// was one per image, and every Dockerfile change left another of tens
-	// of GB behind; cargo itself rebuilds what a new toolchain changes.
+	// cargoTarget is a project's first cargo target dir, in its cache dir.
+	// It was one per image, and every Dockerfile change left another of
+	// tens of GB behind; cargo itself rebuilds what a new toolchain changes.
+	// Jobs that run at once each get one of their own (cargoTargetName):
+	// in a shared one, cargo's lock makes them build one after another, and
+	// jobs on different commits overwrite each other's crates.
 	cargoTarget = "cargo-target"
+	// cargoTargetsMax is how many cargo target dirs a project may have:
+	// jobs beyond it share the first, as all did before.
+	cargoTargetsMax = 12
+	// cargoTargetUse is the lock file in a cargo target dir that the one
+	// job building into it holds.
+	cargoTargetUse = ".takt-use"
+	// cargoSpareMaxAge: a cargo target dir beyond the first that no job
+	// has used this long goes whole. Each is tens of GB, and a project
+	// needs as many only while that many of its jobs run at once.
+	cargoSpareMaxAge = 24 * time.Hour
 	// vmImageMaxAge: a VM image this machine's settings no longer need
 	// (an old Tart image, the Windows image once Windows VMs are off) goes
 	// after this long unused. Images the settings need always stay.
@@ -466,5 +480,37 @@ func tidyMachineName() string {
 	return strings.Split(h, ".")[0]
 }
 
-// cargoTargetLock is the lock of the cargo target dir in a project's cache dir.
+// cargoTargetName is the nth cargo target dir of a project: cargo-target,
+// cargo-target.2, cargo-target.3, ...
+func cargoTargetName(n int) string {
+	if n <= 1 {
+		return cargoTarget
+	}
+	return cargoTarget + "." + strconv.Itoa(n)
+}
+
+// isCargoTarget says whether a name in a project's cache dir is one of its
+// cargo target dirs, and whether it is a spare one (not the first).
+func isCargoTarget(name string) (ok, spare bool) {
+	if name == cargoTarget {
+		return true, false
+	}
+	n, err := strconv.Atoi(strings.TrimPrefix(name, cargoTarget+"."))
+	ok = err == nil && n > 1 && name == cargoTargetName(n)
+	return ok, ok
+}
+
+// cargoTargets are the cargo target dirs in a project's cache dir.
+func cargoTargets(cacheDir string) []string {
+	var out []string
+	entries, _ := os.ReadDir(cacheDir)
+	for _, en := range entries {
+		if ok, _ := isCargoTarget(en.Name()); ok && en.IsDir() {
+			out = append(out, en.Name())
+		}
+	}
+	return out
+}
+
+// cargoTargetLock is the lock of the cargo target dirs in a project's cache dir.
 func cargoTargetLock(cacheDir string) string { return filepath.Join(cacheDir, cargoTargetLockName) }

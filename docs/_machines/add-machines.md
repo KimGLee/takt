@@ -87,7 +87,7 @@ Everything Takt keeps can be rebuilt, and Takt removes it again:
 | Project images and canary builds | 7 days unused | |
 | Project caches and repository mirrors | 14 days unused | |
 | VM images a machine no longer needs | 30 days | |
-| A Rust project's cargo target dir | trimmed every hour to 30 GB, or a tenth of the disk if that is less, least recently used first | anything built or used in the last 10 minutes, and never while a job uses it |
+| A Rust project's cargo target dirs (one for each of its jobs running at once) | each trimmed every hour to 30 GB, or a tenth of the disk if that is less, least recently used first; one beyond the first goes whole after a day unused | anything built or used in the last 10 minutes, and never while a job uses it |
 | Images in the coordinator's registry | beyond each project's newest three | images a queued or running job needs, and any pushed in the last 30 minutes |
 | The coordinator's copy of a repository's snapshots | 14 days with no job | |
 
