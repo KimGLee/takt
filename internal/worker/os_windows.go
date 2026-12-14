@@ -125,3 +125,6 @@ func machineMemPressure(host float64) (outside, jobs float64, sessions []model.S
 
 // jobsMemoryHere: Windows has no cgroups to measure the jobs in.
 func jobsMemoryHere() (map[string]int, int, int, bool) { return nil, 0, 0, false }
+
+// vmJobsMemory: Windows runs no container jobs in a Docker VM of its own.
+func vmJobsMemory() (map[string]int, bool) { return nil, false }

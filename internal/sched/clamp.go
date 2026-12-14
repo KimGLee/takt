@@ -16,6 +16,9 @@ const ClampAfter = 2 * time.Minute
 // admission keeps. A container job in a Docker VM gets the VM's memory.
 func MemCeilingMB(m model.Machine, u Usage, j model.Job) int {
 	if InDockerVM(m, j) {
+		if m.VMJobsMeasured {
+			return VMBudgetMB(m)
+		}
 		return m.Docker.MemMB
 	}
 	headroom := memHeadroomMB(m)

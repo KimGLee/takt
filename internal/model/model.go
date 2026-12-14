@@ -214,6 +214,9 @@ type Machine struct {
 	OfflineSince time.Time         `json:"offline_since,omitempty"`
 	LastProbeAt  time.Time         `json:"last_probe_at"`
 	Docker       *DockerEngine     `json:"docker,omitempty"` // Reachable Docker daemon, if any
+	// VMJobsMeasured says JobsMemMB holds what each container job uses in
+	// the machine's Docker VM (a Mac), as Docker reports it.
+	VMJobsMeasured bool `json:"vm_jobs_measured,omitempty"`
 
 	// InteractiveApplied is the Interactive mode its worker last applied to the jobs
 	// running there (nil: not yet, or a worker too old to apply it live).

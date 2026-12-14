@@ -49,6 +49,10 @@ type Usage struct {
 	// that (see countMem).
 	CountedMB int
 	CushionMB int
+	// The same for the container jobs in a Docker VM whose jobs are
+	// measured (Machine.VMJobsMeasured), against the VM's memory.
+	VMCountedMB int
+	VMCushionMB int
 	// fresh are cores placed in this planning round, after the machine's
 	// last CPU reading, so that reading doesn't show them yet.
 	fresh int
@@ -60,7 +64,8 @@ type Usage struct {
 // add is u with j placed on m, holding n with cores of its cores. A job
 // about to start counts as a young one that hasn't shown its size yet.
 func (u Usage) add(m model.Machine, j model.Job, n model.Needs, cores int) Usage {
-	return u.place(m, j, n, cores).count(countMem(m, j, n, 0, 0))
+	c, s := countMem(m, j, n, 0, 0)
+	return u.place(m, j, n, cores).count(m, j, c, s)
 }
 
 // place is add without what the job counts for in memory.
@@ -81,11 +86,27 @@ func (u Usage) place(m model.Machine, j model.Job, n model.Needs, cores int) Usa
 	return u
 }
 
-// count is u with a job counting for counted MB that may grow by surprise.
-func (u Usage) count(counted, surprise int) Usage {
+// count is u with j on m counting for counted MB that may grow by
+// surprise: against its Docker VM's memory for a container job in one,
+// else against the machine's.
+func (u Usage) count(m model.Machine, j model.Job, counted, surprise int) Usage {
+	if InDockerVM(m, j) {
+		u.VMCountedMB += counted
+		u.VMCushionMB = max(u.VMCushionMB, surprise)
+		return u
+	}
 	u.CountedMB += counted
 	u.CushionMB = max(u.CushionMB, surprise)
 	return u
+}
+
+// VMBudgetMB is the memory the container jobs in m's Docker VM may use
+// together: the VM's, less a tenth (512 MB at least) for its own system.
+func VMBudgetMB(m model.Machine) int {
+	if m.Docker == nil {
+		return 0
+	}
+	return max(m.Docker.MemMB-max(m.Docker.MemMB/10, 512), 0)
 }
 
 // YoungFor is how long a running job counts for at least what an ordinary
@@ -156,7 +177,8 @@ func UsageOf(machines []model.Machine, running []model.Job, history map[string]m
 		if !r.StartedAt.IsZero() {
 			age = now.Sub(r.StartedAt)
 		}
-		u := used[r.Machine].place(m, r, n, n.Cores).count(countMem(m, r, n, m.JobsMemMB[r.ID], age))
+		c, s := countMem(m, r, n, m.JobsMemMB[r.ID], age)
+		u := used[r.Machine].place(m, r, n, n.Cores).count(m, r, c, s)
 		if !r.StartedAt.IsZero() && age < CPUSettle {
 			u.settling++
 		}
@@ -441,7 +463,10 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 		}
 		return Refusal{}
 	}
-	if free := bookableMemMB(m) - u.MemMB; m.MemTotalMB > 0 && free < n.MemMB {
+	// A container job in a measured Docker VM goes by the VM's room below:
+	// the VM holds its memory on the host whatever its jobs reserve.
+	vmMeasured := InDockerVM(m, j) && m.VMJobsMeasured
+	if free := bookableMemMB(m) - u.MemMB; !vmMeasured && m.MemTotalMB > 0 && free < n.MemMB {
 		have := fmtOf(free, m.MemTotalMB)
 		if free > 0 && fmtGB(free) == fmtGB(n.MemMB) {
 			// "16 GB free, needs 16 GB" reads as if it fits: show the
@@ -456,7 +481,20 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 	// What is really free must cover the job and the headroom. A container
 	// job in a Docker VM uses the VM's memory, which the host counts as taken.
 	headroom := memHeadroomMB(m)
-	if InDockerVM(m, j) {
+	if vmMeasured {
+		// By what the VM's jobs really use, as on a machine that measures
+		// its jobs: an ordinary run and room for the biggest surprise.
+		typ := typicalMemMB(n)
+		spare := max(u.VMCushionMB, n.MemMB-typ)
+		budget := VMBudgetMB(m)
+		if free := budget - u.VMCountedMB; budget > 0 && free < typ+spare {
+			need := fmtGB(typ)
+			if spare > 0 {
+				need += " plus " + fmtGB(spare) + " spare for a bigger run"
+			}
+			return Refusal{State: "Linux VM has " + fmtOf(max(free, 0), budget) + " of the memory for jobs free", Need: need, Busy: true}
+		}
+	} else if InDockerVM(m, j) {
 		if m.Docker.MemMB > 0 && m.Docker.MemMB-u.VMMemMB < n.MemMB {
 			return Refusal{State: "Linux VM has " + fmtOf(m.Docker.MemMB-u.VMMemMB, m.Docker.MemMB) + " memory free", Need: fmtGB(n.MemMB), Busy: true}
 		}

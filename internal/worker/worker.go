@@ -166,6 +166,12 @@ func Probe(name string, freshPower bool) model.Machine {
 	sp := loadStaticProbe()
 	m.Features = append([]string(nil), sp.Features...)
 	m.Docker = sp.Docker
+	if !m.MemMeasured && m.Docker != nil {
+		// Docker in a VM (a Mac): Docker itself says what each job uses there.
+		if byJob, ok := vmJobsMemory(); ok {
+			m.JobsMemMB, m.VMJobsMeasured = byJob, true
+		}
+	}
 	m.Power = loadPower(freshPower)
 	m.Laptop = isLaptop()
 	m.Headless = nobodyAtItNow()
