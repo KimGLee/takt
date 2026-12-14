@@ -6,6 +6,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"takt.now/takt/internal/model"
@@ -183,42 +184,73 @@ var interactiveStatePath = func() string {
 	return filepath.Join(filepath.Dir(linkConfigPath()), "interactive")
 }
 
-func saveInteractiveState(on bool) {
+func saveInteractiveState(on bool, keepMB int) error {
 	state := "off"
 	if on {
 		state = "on"
 	}
+	if keepMB > 0 {
+		state += " " + strconv.Itoa(keepMB)
+	}
 	p := interactiveStatePath()
-	_ = os.MkdirAll(filepath.Dir(p), 0o700)
-	_ = os.WriteFile(p, []byte(state+"\n"), 0o600)
+	dir := filepath.Dir(p)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".interactive-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(state + "\n")
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), p)
 }
 
 // storedInteractive is the Interactive mode this machine last applied; ok is false
 // when it never applied one.
-func storedInteractive() (on, ok bool) {
+func storedInteractive() (on bool, keepMB int, ok bool) {
 	data, err := os.ReadFile(interactiveStatePath())
 	if err != nil {
-		return false, false
+		return false, 0, false
 	}
-	switch strings.TrimSpace(string(data)) {
-	case "on":
-		return true, true
-	case "off":
-		return false, true
+	fields := strings.Fields(string(data))
+	if len(fields) == 0 || len(fields) > 2 || (fields[0] != "on" && fields[0] != "off") {
+		return false, 0, false
 	}
-	return false, false
+	if len(fields) == 2 {
+		keepMB, err = strconv.Atoi(fields[1])
+		if err != nil || keepMB < 0 {
+			return false, 0, false
+		}
+	}
+	return fields[0] == "on", keepMB, true
+}
+
+func withStoredInteractive(m model.Machine) model.Machine {
+	if on, keepMB, ok := storedInteractive(); ok {
+		m.Interactive, m.InteractiveKeepMemMB = &on, keepMB
+	}
+	return m
 }
 
 // ApplyInteractive puts this machine's job slices in Interactive mode (on) or takes
 // them out of it, at once and for the jobs already running, and remembers
 // it for the next start. It is best effort: each line says what it did or
 // why a part didn't apply.
-func ApplyInteractive(on bool) []string {
+func ApplyInteractive(on bool, keepMB int) []string {
 	if !interactiveHostSafe() {
 		return nil // tests never change the host's slices
 	}
 	lines := applyInteractiveOS(on)
-	saveInteractiveState(on)
+	if err := saveInteractiveState(on, keepMB); err != nil {
+		lines = append(lines, "could not keep Interactive settings: "+err.Error())
+	}
 	return lines
 }
 
@@ -227,8 +259,8 @@ func ApplyInteractive(on bool) []string {
 // coordinator may not be reachable yet. The coordinator sends its own
 // setting again once the worker connects.
 func reapplyStoredInteractive() {
-	if on, ok := storedInteractive(); ok {
-		for _, l := range ApplyInteractive(on) {
+	if on, keepMB, ok := storedInteractive(); ok {
+		for _, l := range ApplyInteractive(on, keepMB) {
 			fmt.Fprintln(os.Stderr, "takt worker: Interactive mode:", l)
 		}
 	}

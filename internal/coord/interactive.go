@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"takt.now/takt/internal/model"
@@ -97,6 +100,9 @@ func (c *Coordinator) SetInteractiveKeep(name string, cores, memMB *int, from st
 		return err
 	}
 	c.triggerTick()
+	if m.InteractiveKeepMemMB != was.InteractiveKeepMemMB {
+		c.applyInteractive(name)
+	}
 	return nil
 }
 
@@ -110,6 +116,10 @@ var InteractiveApplyTimeout = 20 * time.Second
 // its worker keeps the mode it last applied, and jobs it starts take the
 // mode they were sent with.
 func (c *Coordinator) applyInteractive(name string) {
+	value, _ := c.interactiveSends.LoadOrStore(name, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
 	m, ok, _ := c.store.GetMachine(name)
 	if !ok || m.EphemeralJob != "" {
 		return // a Windows job's own VM has no settings
@@ -151,7 +161,9 @@ func (c *Coordinator) applyInteractiveOn(ctx context.Context, m model.Machine, o
 		state = "on"
 	}
 	var applied []string
-	if err := c.hub.Call(ctx, m.Name, []string{"interactive", state}, nil, nil, &applied); err != nil {
+	// Older workers accept the same arguments and ignore the optional body.
+	keep := strings.NewReader(strconv.Itoa(m.InteractiveKeepMemMB))
+	if err := c.hub.Call(ctx, m.Name, []string{"interactive", state}, keep, nil, &applied); err != nil {
 		return err
 	}
 	for _, l := range applied {

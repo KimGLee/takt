@@ -146,12 +146,19 @@ func Calls(name string) map[string]link.Command {
 		"capabilities": func(_ context.Context, args []string, _ io.Reader, _ io.Writer) (any, error) {
 			return applyCapabilityArgs(args)
 		},
-		// interactive on|off: answers what it applied, a line each.
-		"interactive": func(_ context.Context, args []string, _ io.Reader, _ io.Writer) (any, error) {
+		// interactive on|off: optional memory to keep in MB on stdin.
+		"interactive": func(_ context.Context, args []string, in io.Reader, _ io.Writer) (any, error) {
 			if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
 				return nil, errArgs
 			}
-			return ApplyInteractive(args[0] == "on"), nil
+			var keepMB int
+			if in != nil {
+				err := json.NewDecoder(io.LimitReader(in, 64)).Decode(&keepMB)
+				if err != nil && !errors.Is(err, io.EOF) || keepMB < 0 {
+					return nil, errArgs
+				}
+			}
+			return ApplyInteractive(args[0] == "on", keepMB), nil
 		},
 		// windows-vm start (the spec on stdin, its log streamed) or
 		// windows-vm stop <job> <attempt>.

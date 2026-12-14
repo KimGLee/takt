@@ -155,7 +155,6 @@ func Probe(name string, freshPower bool) model.Machine {
 	m.JobsMemMB, containersMB, hereMB, m.MemMeasured = jobsMemoryHere()
 	m.JobsUseMB = containersMB + hereMB
 	m.JobsCPUCores = jobsCPUHere()
-	m.JobsBudgetMB = applyJobsBudget(m, containersMB, hereMB)
 	m.InputIdleSec = inputIdleSec()
 	m.FreeDiskGB, _ = homeDiskGB()
 	m.WorkDisk = workDisk(context.Background())
@@ -182,6 +181,7 @@ func Probe(name string, freshPower bool) model.Machine {
 	}
 	m.Power = loadPower(freshPower)
 	m.Laptop = isLaptop()
+	m.JobsBudgetMB = applyJobsBudget(withStoredInteractive(m), containersMB, hereMB)
 	m.Headless = nobodyAtItNow()
 	if runtime.GOOS != "linux" { // a Mac's Linux VM, a Windows machine's WSL distro
 		m.VMDisks = vmDisks()

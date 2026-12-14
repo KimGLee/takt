@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"takt.now/takt/internal/model"
+	"takt.now/takt/internal/sched"
 )
 
 // fakeInteractive swaps the machine Interactive mode touches for a fake systemctl,
@@ -237,7 +238,7 @@ func TestWorkerInteractiveCallAndReapplyOnStart(t *testing.T) {
 	if _, err := interactive(context.Background(), []string{"on"}, nil, nil); err != nil {
 		t.Fatalf("interactive on: %v", err)
 	}
-	if on, ok := storedInteractive(); !on || !ok {
+	if on, keepMB, ok := storedInteractive(); !on || !ok || keepMB != 0 {
 		t.Fatal("interactive on wasn't remembered")
 	}
 	*calls = nil
@@ -245,6 +246,25 @@ func TestWorkerInteractiveCallAndReapplyOnStart(t *testing.T) {
 	reapplyStoredInteractive()
 	if got := strings.Join(*calls, "\n"); !strings.Contains(got, "takt-jobs.slice CPUWeight=1") || !strings.Contains(got, "takt-containers.slice CPUWeight=1") {
 		t.Fatalf("reapplied %q", got)
+	}
+}
+
+func TestInteractiveMemoryShareReachesTheKernelBudget(t *testing.T) {
+	fakeInteractive(t, true)
+	interactive := Calls("gpubox")["interactive"]
+	m := model.Machine{MemTotalMB: 32768, MemAvailMB: 24000, JobsUseMB: 2000}
+	if _, err := interactive(context.Background(), []string{"on"}, strings.NewReader("6144"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if budget := sched.JobsBudgetMB(withStoredInteractive(m)); budget != 19856 {
+		t.Fatalf("budget with 6 GB kept: %d MB", budget)
+	}
+	if _, err := interactive(context.Background(), []string{"off"}, strings.NewReader("6144"), nil); err != nil {
+		t.Fatal(err)
+	}
+	updated := withStoredInteractive(m)
+	if updated.InteractiveMode() || updated.InteractiveKeepMemMB != 6144 || sched.JobsBudgetMB(updated) == 19856 {
+		t.Fatalf("the share must persist without affecting the budget while off: %+v", updated)
 	}
 }
 

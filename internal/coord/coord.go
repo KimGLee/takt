@@ -82,6 +82,7 @@ func SocketPath(stateDir string) string {
 type Coordinator struct {
 	ssh               sshConnections
 	capabilitiesSends sync.Map   // machine name -> *sync.Mutex: one settings send at a time
+	interactiveSends  sync.Map   // machine name -> *sync.Mutex: one Interactive update at a time
 	shipTurns         sync.Map   // repo ID and machine name -> chan struct{}: one bundle to a machine at a time
 	win               *winLeases // the Windows image's build lease (windows.go)
 	winOnce           sync.Once
