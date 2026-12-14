@@ -37,19 +37,23 @@ func TestJobsMemoryReadsJobsAndSlices(t *testing.T) {
 	here := filepath.Join(root, "user.slice", "user-1000.slice", "user@1000.service", "takt.slice", "takt-jobs.slice")
 	writeCgroup(t, containers, 5000, 1000)
 	writeCgroup(t, here, 700, 200)
-	jobA := filepath.Join(containers, "docker-a.scope")
-	jobB := filepath.Join(here, "takt-b.scope")
+	jobA := filepath.Join(containers, "docker-aaa.scope")
+	sidecar := filepath.Join(containers, "docker-bbb.scope")
+	jobB := filepath.Join(here, "takt-job-b-r0.scope")
 	writeCgroup(t, jobA, 3000, 500)
+	writeCgroup(t, sidecar, 900, 0)
 	writeCgroup(t, jobB, 600, 100)
-	addRunningJobCgroupFor(jobA, "job-a")
-	addRunningJobCgroupFor(jobB, "job-b")
-	t.Cleanup(func() { dropRunningJobCgroup(jobA); dropRunningJobCgroup(jobB) })
+	was := dockerContainerName
+	dockerContainerName = func(id string) (string, bool) {
+		return map[string]string{"aaa": "/takt-job-a-r1", "bbb": "/takt-job-a-r1-db"}[id], true
+	}
+	t.Cleanup(func() { dockerContainerName = was; containerJobs.Delete("aaa"); containerJobs.Delete("bbb") })
 
 	byJob, containersMB, hereMB, ok := jobsMemory(root)
 	if !ok {
 		t.Fatal("a cgroup v2 tree was not recognised")
 	}
-	if byJob["job-a"] != 2500 || byJob["job-b"] != 500 {
+	if byJob["job-a"] != 2500 || byJob["job-b"] != 500 || len(byJob) != 2 {
 		t.Fatalf("per job %v, want job-a 2500 and job-b 500", byJob)
 	}
 	if containersMB != 4000 || hereMB != 500 {

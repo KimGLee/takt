@@ -3,9 +3,77 @@
 package worker
 
 import (
+	"context"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
+	"time"
 )
+
+// A job runs under a runner process of its own (worker run-detached), so
+// the worker that reports this machine finds the jobs' cgroups itself, by
+// name: a job in place is the scope takt-<job>-r<attempt>.scope, and a
+// container job's own container is named takt-<job>-r<attempt> (asked of
+// Docker once per container).
+var (
+	jobScopeName     = regexp.MustCompile(`^takt-(.+)-r\d+\.scope$`)
+	jobContainerName = regexp.MustCompile(`^/?takt-(.+)-r\d+$`)
+	containerJobs    sync.Map // container id → its job's id, "" when it isn't a job's own container
+)
+
+// dockerContainerName asks Docker for a container's name; tests replace it.
+var dockerContainerName = func(id string) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", "inspect", "--format", "{{.Name}}", id).Output()
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
+}
+
+// jobCgroupsByName are the cgroups of the jobs running here, by job id.
+func jobCgroupsByName(root string) map[string][]string {
+	out := map[string][]string{}
+	scopes, _ := filepath.Glob(filepath.Join(root, "user.slice", "user-*.slice", "user@*.service", "takt.slice", "takt-jobs.slice", "takt-*.scope"))
+	for _, d := range scopes {
+		if m := jobScopeName.FindStringSubmatch(filepath.Base(d)); m != nil {
+			out[m[1]] = append(out[m[1]], d)
+		}
+	}
+	var containers []string
+	for _, pat := range []string{
+		filepath.Join(root, "takt.slice", ContainersSlice, "docker-*.scope"),
+		filepath.Join(root, "takt.slice", ContainersSlice, "*", "docker-*.scope"),
+		filepath.Join(root, ContainersSlice, "docker-*.scope"),
+		filepath.Join(root, "system.slice", "docker-*.scope"),
+	} {
+		found, _ := filepath.Glob(pat)
+		containers = append(containers, found...)
+	}
+	for _, d := range containers {
+		cid := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(d), "docker-"), ".scope")
+		id, known := containerJobs.Load(cid)
+		if !known {
+			name, ok := dockerContainerName(cid)
+			if !ok {
+				continue // asked again next time
+			}
+			job := ""
+			if m := jobContainerName.FindStringSubmatch(name); m != nil {
+				job = m[1]
+			}
+			containerJobs.Store(cid, job)
+			id = job
+		}
+		if job := id.(string); job != "" {
+			out[job] = append(out[job], d)
+		}
+	}
+	return out
+}
 
 // jobsMemory is what Takt's jobs use here, read from their cgroups: each
 // running job's working set by id, the container jobs' together, the jobs
@@ -17,19 +85,18 @@ func jobsMemory(root string) (byJob map[string]int, containersMB, hereMB int, ok
 	if !cgroupV2(root) {
 		return nil, 0, 0, false
 	}
-	runningJobCgroups.Range(func(k, v any) bool {
-		id, _ := v.(string)
-		if id == "" {
-			return true
+	for id, dirs := range jobCgroupsByName(root) {
+		mb := 0
+		for _, d := range dirs {
+			mb += cgroupWorkingSetMB(d)
 		}
-		if mb := cgroupWorkingSetMB(k.(string)); mb > 0 {
+		if mb > 0 {
 			if byJob == nil {
 				byJob = map[string]int{}
 			}
-			byJob[id] += mb
+			byJob[id] = mb
 		}
-		return true
-	})
+	}
 	dirs := jobPressureDirs(root)
 	for _, d := range dirs {
 		nested := false
