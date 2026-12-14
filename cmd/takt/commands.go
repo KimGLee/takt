@@ -151,6 +151,8 @@ func defineInitFlags(fs *flag.FlagSet) *initOptions {
 
 type machineSetOptions struct {
 	auto, jobs, interactive, windows, macos, linuxVM *string
+	// submit: whether commands there may send jobs to other machines.
+	submit *string
 	// The values beside the switches: "" is not asked, "default" Takt's own.
 	autoAfter, keepCores, keepMem *string
 }
@@ -163,6 +165,7 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 		interactive: fs.String("interactive", "", "Someone uses it: Takt keeps cores and memory free for them, and runs jobs at the lowest priority"),
 		keepCores:   fs.String("interactive-cores", "", "How many cores Interactive mode keeps free, from 1 to all but one (default: 2, or 1 on a machine with 4 or fewer)"),
 		keepMem:     fs.String("interactive-mem", "", "How much memory Interactive mode keeps free, such as 8G, from 1G to all but 1G (default: 4G)"),
+		submit:      fs.String("submit", "", "Let commands on it send jobs to other machines. On by default. Off: they run jobs only on that machine (takt run --here), still read status and wait on their own jobs, and can't cancel others' jobs or sleep and wake other machines. Changed on the coordinator's machine only"),
 		windows:     fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
 		macos:       fs.String("macos", "", "Run macOS jobs there in VMs (a Mac). On by default"),
 		linuxVM:     fs.String("linux-vm", "", "Run container jobs in its Linux VM (a Mac, on by default; Windows, off by default)"),
@@ -347,18 +350,20 @@ var commands = []*command{
 		name: "machine set", group: "Machines",
 		summary: "Turn jobs, auto-sleep, Interactive or VMs on or off",
 		about:   "Change a machine's settings.",
-		details: "Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine.",
+		details: "Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --submit is changed on the coordinator's machine only: it says whether commands on a machine may send jobs to the others.",
 		examples: []string{
 			"takt machine set mac-mini --interactive on",
 			"takt machine set mac-mini --interactive-cores 4 --interactive-mem 8G",
 			"takt machine set build-box --jobs off",
 			"takt machine set build-box --windows on --auto-sleep on",
 			"takt machine set build-box --auto-sleep-after 30m",
+			"takt machine set guest-laptop --submit off",
 		},
 		usage: []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE..."},
 		flags: func(fs *flag.FlagSet) { defineMachineSetFlags(fs) },
 		options: []optionGroup{
 			{"How Takt uses it", []string{"jobs on|off", "auto-sleep on|off", "auto-sleep-after TIME", "interactive on|off", "interactive-cores N", "interactive-mem SIZE"}},
+			{"What it may ask of the fleet", []string{"submit on|off"}},
 			{"What it runs in VMs", []string{"windows on|off", "macos on|off", "linux-vm on|off"}},
 		},
 	},

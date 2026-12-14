@@ -404,7 +404,7 @@ Global options:
 
 Change a machine's settings.
 
-Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine.
+Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --submit is changed on the coordinator's machine only: it says whether commands on a machine may send jobs to the others.
 
 ```text
 Examples:
@@ -413,6 +413,7 @@ Examples:
   takt machine set build-box --jobs off
   takt machine set build-box --windows on --auto-sleep on
   takt machine set build-box --auto-sleep-after 30m
+  takt machine set guest-laptop --submit off
 
 Usage:
   takt machine set MACHINE OPTION on|off...
@@ -438,6 +439,14 @@ How Takt uses it:
   --interactive-mem SIZE
                       How much memory Interactive mode keeps free, such as
                       8G, from 1G to all but 1G (default: 4G)
+
+What it may ask of the fleet:
+  --submit on|off     Let commands on it send jobs to other machines. On by
+                      default. Off: they run jobs only on that machine (takt
+                      run --here), still read status and wait on their own
+                      jobs, and can't cancel others' jobs or sleep and wake
+                      other machines. Changed on the coordinator's machine
+                      only
 
 What it runs in VMs:
   --windows on|off    Run Windows jobs there in VMs (x86_64 Linux with KVM,

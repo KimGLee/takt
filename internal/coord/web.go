@@ -153,6 +153,23 @@ func (c *Coordinator) WebHandler() http.Handler {
 		}
 		writeJSON(w, map[string]any{"machine": req.Machine, "auto_sleep": *req.On}, nil)
 	})
+	// The same as takt machine set <m> --submit on|off: whether commands on
+	// the machine may send jobs to other machines.
+	mux.HandleFunc("POST /api/submit", func(w http.ResponseWriter, r *http.Request) {
+		req, ok := machineFrom(w, r, "changing what a machine may submit")
+		if !ok {
+			return
+		}
+		if req.On == nil {
+			http.Error(w, `{"error":"on or off?"}`, http.StatusBadRequest)
+			return
+		}
+		if err := c.SetSubmit(req.Machine, *req.On, "the dashboard ("+r.RemoteAddr+")"); err != nil {
+			conflict(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"machine": req.Machine, "submit_off": !*req.On}, nil)
+	})
 	// The same as takt machine set <m> --auto-sleep-after, and --interactive-cores
 	// and --interactive-mem: the values in a machine's menu. They answer
 	// what the machine has now.

@@ -205,6 +205,7 @@ func keepCoordinatorFields(updated *model.Machine, cur model.Machine) {
 	updated.Interactive, updated.InteractiveApplied = cur.Interactive, cur.InteractiveApplied
 	updated.AutoSleepAfterSec, updated.InteractiveKeepCores, updated.InteractiveKeepMemMB = cur.AutoSleepAfterSec, cur.InteractiveKeepCores, cur.InteractiveKeepMemMB
 	updated.WindowsVMs, updated.MacOSVMs, updated.LinuxVM = cur.WindowsVMs, cur.MacOSVMs, cur.LinuxVM
+	updated.SubmitOff = cur.SubmitOff
 	// A Windows job's own worker says nothing of its job in its probe: lose
 	// this and it shows up as a machine of its own and gets settings.
 	updated.EphemeralJob = cur.EphemeralJob

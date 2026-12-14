@@ -152,15 +152,21 @@ type Machine struct {
 	// InteractiveKeepCores and InteractiveKeepMemMB are what Interactive
 	// mode keeps for the person at it (0: Takt's own share, see
 	// sched.KeepCores and sched.KeepMemMB).
-	AutoSleepAfterSec    int      `json:"auto_sleep_after_sec,omitempty"`
-	InteractiveKeepCores int      `json:"interactive_keep_cores,omitempty"`
-	InteractiveKeepMemMB int      `json:"interactive_keep_mem_mb,omitempty"`
-	Laptop               bool     `json:"laptop,omitempty"`         // it has a battery: Interactive mode is on unless someone turned it off
-	Headless             bool     `json:"headless,omitempty"`       // nobody sits at it (a cloud VM, a server with no display and nobody logged in at it): no desktop advice
-	VMDisks              []VMDisk `json:"vm_disks,omitempty"`       // the disks of the VMs Takt runs jobs in here, as last read
-	WorkDisk             *VMDisk  `json:"work_disk,omitempty"`      // the disk jobs write to here (its cache dir's or Docker's, whichever has less free), as last probed
-	WindowsVMs           *bool    `json:"windows_vms,omitempty"`    // it runs Windows jobs in VMs (nil: never set, off)
-	VMsByDefault         bool     `json:"vms_by_default,omitempty"` // a Windows machine whose setup installed what its VMs need: they turn on once it can run them
+	AutoSleepAfterSec    int `json:"auto_sleep_after_sec,omitempty"`
+	InteractiveKeepCores int `json:"interactive_keep_cores,omitempty"`
+	InteractiveKeepMemMB int `json:"interactive_keep_mem_mb,omitempty"`
+	// SubmitOff: commands on this machine (its CLI and its agents, with its
+	// token) may not send jobs to other machines, cancel others' jobs, or
+	// sleep and wake other machines. They still run jobs on this machine
+	// (--here), read the fleet's status and wait on their own jobs. Off by
+	// default (see MaySubmit), and set only on the coordinator's machine.
+	SubmitOff    bool     `json:"submit_off,omitempty"`
+	Laptop       bool     `json:"laptop,omitempty"`         // it has a battery: Interactive mode is on unless someone turned it off
+	Headless     bool     `json:"headless,omitempty"`       // nobody sits at it (a cloud VM, a server with no display and nobody logged in at it): no desktop advice
+	VMDisks      []VMDisk `json:"vm_disks,omitempty"`       // the disks of the VMs Takt runs jobs in here, as last read
+	WorkDisk     *VMDisk  `json:"work_disk,omitempty"`      // the disk jobs write to here (its cache dir's or Docker's, whichever has less free), as last probed
+	WindowsVMs   *bool    `json:"windows_vms,omitempty"`    // it runs Windows jobs in VMs (nil: never set, off)
+	VMsByDefault bool     `json:"vms_by_default,omitempty"` // a Windows machine whose setup installed what its VMs need: they turn on once it can run them
 	// WindowsVMHost is what a Windows machine lacks to run Windows VMs
 	// itself (QEMU on the Windows Hypervisor Platform): nil from a worker
 	// too old to say, or a machine that isn't Windows.
@@ -626,6 +632,10 @@ func (m Machine) InteractiveMode() bool {
 	}
 	return m.Laptop
 }
+
+// MaySubmit says whether commands on m may send jobs to other machines:
+// yes, unless someone on the coordinator's machine turned that off.
+func (m Machine) MaySubmit() bool { return !m.SubmitOff }
 
 // An auto-sleep machine sleeps after DefaultAutoSleepAfter idle, unless
 // someone set another time for it, from MinAutoSleepAfter to

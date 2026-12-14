@@ -701,6 +701,11 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	// The key is always the coordinator's own (dedupe.go): one a client
 	// sent could attach a job to a run of other code.
 	j.DedupeKey = dedupeKey(j)
+	// After Here is settled above: a job with no checkout to ship runs in
+	// place, on the machine it came from.
+	if err := c.refuseSubmit(j); err != nil {
+		return j, err
+	}
 	if machines, err := c.store.ListMachines(); err == nil {
 		if err := refusePin(machines, j); err != nil {
 			return j, err
@@ -2051,10 +2056,16 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		writeJSON(w, cfg, err)
 	})))
 	mux.HandleFunc("POST /machines/{name}/sleep", withVersion(func(w http.ResponseWriter, r *http.Request) {
+		if forbidden(w, c.refuseOtherMachine(clientMachine(r), r.PathValue("name"), "sleep")) {
+			return
+		}
 		err := c.Sleep(r.PathValue("name"))
 		writeJSON(w, map[string]string{"asleep": r.PathValue("name")}, err)
 	}))
 	mux.HandleFunc("POST /machines/{name}/wake", withVersion(func(w http.ResponseWriter, r *http.Request) {
+		if forbidden(w, c.refuseOtherMachine(clientMachine(r), r.PathValue("name"), "wake")) {
+			return
+		}
 		took, err := c.Wake(r.Context(), r.PathValue("name"))
 		writeJSON(w, map[string]any{"awake": r.PathValue("name"), "took_sec": took.Seconds()}, err)
 	}))
@@ -2072,11 +2083,18 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			AutoSleepAfterSec    *int `json:"auto_sleep_after_sec"`
 			InteractiveKeepCores *int `json:"interactive_keep_cores"`
 			InteractiveKeepMemMB *int `json:"interactive_keep_mem_mb"`
+			// Submit: whether commands on it may send jobs to other
+			// machines. From the coordinator's machine only.
+			Submit *bool `json:"submit"`
 			// MCP names the agent session that asks, for the log line.
 			MCP string `json:"mcp"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, err.Error(), 400)
+			return
+		}
+		if in.Submit != nil && remote {
+			http.Error(w, "whether a machine may submit jobs to other machines is set on the coordinator's machine only (takt machine set "+r.PathValue("name")+" --submit on|off there, or its menu on the dashboard)", http.StatusForbidden)
 			return
 		}
 		from := "the CLI or MCP"
@@ -2089,6 +2107,9 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		}
 		if in.Interactive != nil && err == nil {
 			err = c.SetInteractive(r.PathValue("name"), *in.Interactive, from)
+		}
+		if in.Submit != nil && err == nil {
+			err = c.SetSubmit(r.PathValue("name"), *in.Submit, from)
 		}
 		if in.AutoSleepAfterSec != nil && err == nil {
 			err = c.SetAutoSleepAfter(r.PathValue("name"), time.Duration(*in.AutoSleepAfterSec)*time.Second, from)
@@ -2173,6 +2194,9 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 				if cur.SubmitterPID > 0 && processAlive(cur.SubmitterPID) {
 					return
 				}
+				if c.refuseOthersJob(clientMachine(r), id, "cancel") != nil {
+					return // a wait it gave up on is no way to cancel another machine's job
+				}
 				if cur.Submitter != "" {
 					// Another machine's wait crosses the network and may
 					// drop and come back; the tick cancels the job once no
@@ -2210,10 +2234,18 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		if r.URL.Query().Get("why") == "interrupted" {
 			reason = ReasonInterrupted
 		}
+		if forbidden(w, c.refuseOthersJob(clientMachine(r), r.PathValue("id"), "cancel")) {
+			return
+		}
 		writeJSON(w, map[string]string{"status": "cancelled"}, c.Cancel(r.PathValue("id"), reason))
 	}))
 	mux.HandleFunc("POST /groups/{id}/cancel", withVersion(func(w http.ResponseWriter, r *http.Request) {
 		jobs, _ := c.store.ListGroupJobs(r.PathValue("id"))
+		for _, j := range jobs {
+			if forbidden(w, c.refuseOthersJob(clientMachine(r), j.ID, "cancel")) {
+				return // before any is cancelled
+			}
+		}
 		for _, j := range jobs {
 			_ = c.Cancel(j.ID, "group cancelled")
 		}

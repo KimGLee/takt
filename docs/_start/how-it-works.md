@@ -52,6 +52,7 @@ On such a machine:
 - **`--here` runs on that machine,** the one that submitted it, never elsewhere. It waits while the machine's **Run jobs here** is off, so a laptop that should run only its own `--here` jobs keeps it on and uses Interactive mode.
 - **Protection is local.** `takt agent` and `takt protect --self` work on any Linux machine with Takt installed, joined or not.
 - **Fleet administration stays on the coordinator's machine.** `takt join`, `takt join-command`, `takt approve`, `takt remove` and `takt drain` work only there. Another machine changes only its own settings (`takt machine set`), and can see the whole fleet, wait for, read and cancel any job, and sleep or wake any machine.
+- **Each machine may submit to the others, until you say otherwise.** `takt machine set <machine> --submit off` on the coordinator's machine, or **Submit jobs** in the machine's menu on the dashboard, keeps commands on that machine to itself: they still run `--here` jobs there, read the fleet's status and wait on their own jobs, and can't send jobs to other machines, cancel jobs they didn't submit, or sleep and wake other machines. Use it for a machine you trust less than the rest: one someone else uses, or a rented server. Only the coordinator's machine changes it.
 
 A machine that never joined can't submit. To submit from a laptop without running the fleet's jobs there, join it with Run jobs here off (`--not-used`).
 

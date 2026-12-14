@@ -74,3 +74,20 @@ func TestKeepWords(t *testing.T) {
 		}
 	}
 }
+
+// takt machine set takes --submit on|off, and its help says where it is
+// changed and what off leaves a machine's commands able to do.
+func TestMachineSetSubmitFlag(t *testing.T) {
+	fs := flag.NewFlagSet("machine set", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	o := defineMachineSetFlags(fs)
+	if err := fs.Parse([]string{"--submit", "off"}); err != nil || *o.submit != "off" {
+		t.Fatalf("--submit off: %q %v", *o.submit, err)
+	}
+	usage := fs.Lookup("submit").Usage
+	for _, want := range []string{"On by default", "--here", "coordinator's machine only"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("--submit's help lacks %q: %s", want, usage)
+		}
+	}
+}

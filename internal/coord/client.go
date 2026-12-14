@@ -633,6 +633,12 @@ func (c *Client) SetAutoSleep(ctx context.Context, name string, on bool) error {
 	return c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/settings", map[string]bool{"auto_sleep": on}, nil)
 }
 
+// SetSubmit turns on or off whether commands on a machine may send jobs to
+// other machines. The coordinator takes it from its own machine only.
+func (c *Client) SetSubmit(ctx context.Context, name string, on bool) error {
+	return c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/settings", map[string]bool{"submit": on}, nil)
+}
+
 // SetAutoSleepAfter sets how long a machine stays idle before auto-sleep
 // puts it to sleep; 0 is Takt's own time again.
 func (c *Client) SetAutoSleepAfter(ctx context.Context, name string, after time.Duration) error {

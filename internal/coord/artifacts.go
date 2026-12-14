@@ -151,6 +151,9 @@ func (c *Coordinator) serveArtifacts(w http.ResponseWriter, r *http.Request) {
 	}
 	p := c.artifactPath(id)
 	if r.Method == http.MethodDelete {
+		if forbidden(w, c.refuseOthersJob(clientMachine(r), id, "delete the artifacts of")) {
+			return
+		}
 		_ = os.Remove(p)
 		w.WriteHeader(http.StatusNoContent)
 		return

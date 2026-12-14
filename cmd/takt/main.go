@@ -704,6 +704,9 @@ func runMachines(stateDir string) {
 		if m.AutoSleep && m.AutoSleepAfterSec != 0 {
 			desk += "  sleeps after " + model.IdleWords(m.SleepsAfter()) + " idle"
 		}
+		if !m.MaySubmit() {
+			desk += "  submit off"
+		}
 		fmt.Printf("%-18s %-20s %s/%-6s %2d cores  %5d/%5d MB avail%s  features=%s\n",
 			label, state, m.OS, m.Arch, m.Cores, m.MemAvailMB, m.MemTotalMB, desk, strings.Join(m.Features, ","))
 		for _, r := range m.Readiness {
@@ -1391,7 +1394,8 @@ func runMachineSet(stateDir string, args []string) {
 		{"--macos", "macos_vms", "macOS VMs", *macos},
 		{"--linux-vm", "linux_vm", "the Linux VM for containers", *linuxVM},
 	}
-	vals := map[string]string{"--auto-sleep": *auto, "--jobs": *jobs, "--interactive": *interactive}
+	submit := o.submit
+	vals := map[string]string{"--auto-sleep": *auto, "--jobs": *jobs, "--interactive": *interactive, "--submit": *submit}
 	for _, c := range caps {
 		vals[c.flag] = c.v
 	}
@@ -1409,7 +1413,7 @@ func runMachineSet(stateDir string, args []string) {
 	if !set && !values.any() {
 		fatal(usageErr("machine set", "say what to turn on or off"))
 	}
-	if name == "" && (values.any() || *auto != "" || *interactive != "" || *windows != "" || *macos != "" || *linuxVM != "") {
+	if name == "" && (values.any() || *auto != "" || *interactive != "" || *windows != "" || *macos != "" || *linuxVM != "" || *submit != "") {
 		fatal(usageErr("machine set", "name the machine: takt machine set MACHINE ..."))
 	}
 	client := coord.NewClient(stateDir)
@@ -1473,6 +1477,16 @@ func runMachineSet(stateDir string, args []string) {
 		fmt.Printf("takt: %s %s for %s\n", c.label, c.v, name)
 		if c.key == "windows_vms" && c.v == "off" {
 			fmt.Printf("takt: %s stops any Windows image build or download and deletes its Windows image\n", name)
+		}
+	}
+	if *submit != "" {
+		if err := client.SetSubmit(context.Background(), name, *submit == "on"); err != nil {
+			fatal(machineErr(name, err))
+		}
+		if *submit == "on" {
+			fmt.Printf("takt: commands on %s may send jobs to other machines.\n", name)
+		} else {
+			fmt.Printf("takt: commands on %s may no longer send jobs to other machines, cancel others' jobs, or sleep and wake other machines. They still run jobs on %s itself (takt run --here), read status and wait on their own jobs.\n", name, name)
 		}
 	}
 	if *jobs != "" {
