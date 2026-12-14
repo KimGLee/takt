@@ -577,6 +577,11 @@ func Plan(snap Snapshot) []Action {
 		return queued[i].CreatedAt.Before(queued[j].CreatedAt)
 	})
 
+	// Machines whose GPU a job ahead in the queue waits for: jobs behind it
+	// don't take GPU memory there, or small ones arriving one after the
+	// other would keep a bigger one waiting for good.
+	gpuHeld := map[string]bool{}
+
 	var actions []Action
 	for _, j := range queued {
 		if j.State != model.StateQueued {
@@ -591,8 +596,9 @@ func Plan(snap Snapshot) []Action {
 			grantedCores int
 		}
 		var candidates []cand
+		takesGPU := func(m model.Machine) bool { return n.GPUMemMB > 0 && gpuHeld[m.Name] }
 		for _, m := range snap.Machines {
-			if MachineFitsNow(m, used[m.Name], j, n, now) {
+			if !takesGPU(m) && MachineFitsNow(m, used[m.Name], j, n, now) {
 				candidates = append(candidates, cand{m: m, grantedCores: n.Cores})
 			}
 		}
@@ -600,7 +606,7 @@ func Plan(snap Snapshot) []Action {
 			minCores := (n.Cores + 1) / 2
 			for _, m := range snap.Machines {
 				freeCores := bookableCores(m) - used[m.Name].Cores
-				if freeCores < minCores {
+				if freeCores < minCores || takesGPU(m) {
 					continue
 				}
 				elastic := n
@@ -611,6 +617,17 @@ func Plan(snap Snapshot) []Action {
 			}
 		}
 		if len(candidates) == 0 {
+			// A job that has waited GPUHoldAfter for GPU memory alone holds
+			// it on the machines that would otherwise take it.
+			if n.GPUMemMB > 0 && !j.CreatedAt.IsZero() && now.Sub(j.CreatedAt) >= GPUHoldAfter {
+				noGPU := n
+				noGPU.GPUMemMB = 0
+				for _, m := range snap.Machines {
+					if MachineFitsNow(m, used[m.Name], j, noGPU, now) {
+						gpuHeld[m.Name] = true
+					}
+				}
+			}
 			// Waits. An asleep machine it fits on is woken by the coordinator.
 			if w := wakeFor(snap, j, n, waking, now); w != "" && !j.Here {
 				waking[w] = waking[w].add(machines[w], j, n, n.Cores)
@@ -724,6 +741,10 @@ func Plan(snap Snapshot) []Action {
 
 	return actions
 }
+
+// GPUHoldAfter is how long a job waits for GPU memory before the jobs
+// behind it in the queue stop taking any on the machines it waits for.
+const GPUHoldAfter = time.Minute
 
 // AgeAfter is how long a P2 or P3 job waits before it is queued one class
 // higher, so a steady stream of checks can't hold exploration back forever.
