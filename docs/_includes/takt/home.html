@@ -101,6 +101,40 @@
   <p>Jobs say what they need, never where to run. Each gets a clean box: the project's container on Linux, a fresh macOS VM for Xcode, a fresh Windows 11 VM for Windows. Nothing gets installed on your machines.</p>
 </section>
 
+<section data-scene="measure">
+  <figure class="tk-scene" data-title="one machine, counted two ways">
+    <div class="tk-lanes">
+      <div class="tk-lane step" data-d="300">
+        <p class="tk-qhead">Reserved sizes, added up<span>3 running · 2 waiting</span></p>
+        <div class="tk-lh"><i class="dot"></i><b>build-box</b><span>Linux</span></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-d="0" style="--w:33.33%"></i><i class="p1 step" data-d="0" style="--w:33.33%"></i><i class="p1 step" data-d="0" style="--w:33.33%"></i></span><em><b>12</b> of 12 cores reserved · 62% busy</em></div>
+        <div class="tk-al">MEM<span class="strip"><i class="p0 step" data-d="0" style="--w:31.25%"></i><i class="p1 step" data-d="0" style="--w:25%"></i><i class="p1 step" data-d="0" style="--w:31.25%"></i></span><em><b>28G</b> of 32G reserved · 19.3G free</em></div>
+        <p class="job p0"><span class="pr">P0</span>release: checks<em>4 cores 10G</em></p>
+        <p class="job p1"><span class="pr">P1</span>api: tests<em>4 cores 8G</em></p>
+        <p class="job p1"><span class="pr">P1</span>web: build<em>4 cores 10G</em></p>
+        <p class="tk-q p1"><span class="pr">P1</span>cli: tests <em>4 GB memory unreserved, needs 6 GB</em></p>
+        <p class="tk-q p2"><span class="pr">P2</span>web: bench <em>4 GB memory unreserved, needs 5 GB</em></p>
+      </div>
+      <div class="tk-lane step" data-d="1800">
+        <p class="tk-qhead">Measured use, as Takt counts<span>5 running · 0 waiting</span></p>
+        <div class="tk-lh"><i class="dot"></i><b>build-box</b><span>Linux</span></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-d="0" style="--w:21.7%"></i><i class="p1 step" data-d="0" style="--w:17.5%"></i><i class="p1 step" data-d="0" style="--w:19.2%"></i><i class="p1 step" data-d="0" style="--w:15.8%"></i><i class="p2 step" data-d="0" style="--w:12.5%"></i><i class="keep" style="--w:3.3%"></i></span><em>jobs use <b>10.4</b> of 12 cores · pressure 8%</em></div>
+        <div class="tk-al">MEM<span class="strip"><i class="p0 step" data-d="0" style="--w:10.6%"></i><i class="p1 step" data-d="0" style="--w:9.1%"></i><i class="p1 step" data-d="0" style="--w:14.4%"></i><i class="p1 step" data-d="0" style="--w:8.4%"></i><i class="p2 step" data-d="0" style="--w:5%"></i><i class="keep" style="--w:10.6%"></i></span><em>jobs use <b>15.2G</b> of their 28.6G</em></div>
+        <p class="job p0"><span class="pr">P0</span>release: checks<em>2.6 cores 3.4G</em></p>
+        <p class="job p1"><span class="pr">P1</span>api: tests<em>2.1 cores 2.9G</em></p>
+        <p class="job p1"><span class="pr">P1</span>web: build<em>2.3 cores 4.6G</em></p>
+        <p class="job p1"><span class="pr">P1</span>cli: tests<em>1.9 cores 2.7G</em></p>
+        <p class="job p2"><span class="pr">P2</span>web: bench<em>1.5 cores 1.6G</em></p>
+      </div>
+    </div>
+    <figcaption>One Linux machine, five jobs. The first three reserve 28 GB, leaving two waiting even with 19.3 GB free. When Takt counts measured use, all five fit.</figcaption>
+  </figure>
+  <h2>Jobs start by what's really free</h2>
+  <p>Takt chooses the machine, when a job starts, and which job yields when memory gets tight. On Linux, it checks available memory and CPU load, using past runs to estimate what each job will need.</p>
+  <p>The Linux kernel shares CPU time and enforces a single memory budget for the jobs. Under memory pressure, Takt sends the newest job in the lowest priority class back to the queue. After a minute waiting for GPU memory, a job can hold room as it frees up, so smaller jobs can't keep passing it.</p>
+  <p class="tk-small">Takt also measures memory for Linux container jobs on Macs. Native macOS and Windows jobs and jobs in dedicated macOS or Windows VMs use reservations.</p>
+</section>
+
 <section data-scene="agent">
   <figure class="tk-scene" data-title="installing Takt teaches your agents">
     <div class="tk-term">
