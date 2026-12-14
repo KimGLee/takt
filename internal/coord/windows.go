@@ -46,6 +46,21 @@ func (t *tokenStore) mintFor(name, job, host string) (string, error) {
 	return tok, t.save(toks)
 }
 
+// oneJob says whether tok is a job VM's token: good for that VM's worker
+// to link up and report events, and for nothing a joined machine's token
+// does besides (the client API, the image registry).
+func (t *tokenStore) oneJob(tok string) bool {
+	h := hashToken(tok)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, x := range t.load() {
+		if x.Hash == h {
+			return x.Job != ""
+		}
+	}
+	return false
+}
+
 // ephemeralJob is the job a machine's one-job token is for, or "".
 func (t *tokenStore) ephemeralJob(name string) string {
 	t.mu.Lock()

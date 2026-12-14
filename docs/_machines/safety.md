@@ -73,6 +73,7 @@ On Linux, agent sessions get more: `takt agent` and `takt protect --self` put th
 - **Names.** A machine can't join under the name of a machine that is in the fleet: an approved request joins as the name you approved, `takt join <host>` as the name it chose, and a pasted join line is refused when its name is taken. To put a machine back after it was wiped or replaced, print its line with `takt join-command --replace <machine>`, or `takt remove <machine>` first. A machine that joins its own coordinator again shows the credential it has, and keeps its name.
 - **Revocation.** `takt remove <machine>` revokes its token at once, and the worker uninstalls itself when it next connects.
 - **The CLI and MCP** reach the coordinator through a local socket on its machine, and with the worker's token from other joined machines.
+- **Job VMs.** The worker in a Windows job's VM gets a token for that one job. With it the worker links up and reports to the event log, and nothing else: the code the job runs can read the token, and it can't submit or cancel jobs, read the fleet, or reach the image registry with it.
 
 ## Secrets
 

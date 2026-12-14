@@ -79,6 +79,9 @@ func (c *Coordinator) registryAuth(r *http.Request) string {
 	if c.tokens == nil {
 		return ""
 	}
+	if c.tokens.oneJob(tok) {
+		return "" // a job VM's token pulls and pushes no images
+	}
 	return c.tokens.machineFor(tok)
 }
 

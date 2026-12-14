@@ -65,6 +65,14 @@ func (c *Coordinator) remoteClientAPI() http.Handler {
 			http.Error(w, "unknown or revoked token: this machine isn't part of a Takt fleet; run the join command from the coordinator (takt join-command)", http.StatusUnauthorized)
 			return
 		}
+		// A job VM's token is its worker's, for one job: the worker links up
+		// and reports events for the log, and that is all. The code the job
+		// runs in the VM can read the token, so it must not be a way to
+		// submit or cancel jobs, read other jobs' logs, or sleep machines.
+		if c.tokens.oneJob(tok) && !(r.Method == http.MethodPost && r.URL.Path == "/worker/event") {
+			http.Error(w, "this token belongs to one job's VM, which can't use Takt's client API", http.StatusForbidden)
+			return
+		}
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientMachineKey{}, name)))
 	})
 }
