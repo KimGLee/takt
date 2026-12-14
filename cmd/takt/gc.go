@@ -1,60 +1,101 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"time"
 
 	"takt.now/takt/internal/scratch"
+	"takt.now/takt/internal/worker"
 )
 
 // takt gc removes the scratch folders of agent sessions long over (the
 // session hook gives each session one), and says which it kept because a
 // checkout in them holds work that is on no remote.
 
-func defineGCFlags(fs *flag.FlagSet) (dry, quiet, asJSON *bool) {
-	dry = fs.Bool("dry-run", false, "Say what would go, and remove nothing")
-	quiet = fs.Bool("quiet", false, "Print nothing")
-	asJSON = defineJSONFlag(fs)
-	return
+type gcOptions struct {
+	dry, quiet, asJSON, worktrees, cache *bool
+}
+
+func defineGCFlags(fs *flag.FlagSet) gcOptions {
+	return gcOptions{
+		dry:       fs.Bool("dry-run", false, "Say what would go, and remove nothing"),
+		quiet:     fs.Bool("quiet", false, "Print nothing"),
+		asJSON:    defineJSONFlag(fs),
+		worktrees: fs.Bool("worktrees", false, "Also remove finished Claude Code agent worktrees in this repository"),
+		cache:     fs.Bool("cache", false, "Also clean this machine's unused Takt project caches"),
+	}
 }
 
 func runGC(args []string) {
 	fs := newFlags("gc")
-	dry, quiet, asJSON := defineGCFlags(fs)
+	o := defineGCFlags(fs)
 	parseFlags("gc", fs, args)
 	noArgs("gc", fs.Args())
 	root := scratch.Root(os.Getenv)
-	swept := scratch.Sweep(root, time.Now(), *dry)
+	now := time.Now()
+	swept := scratch.Sweep(root, now, *o.dry)
+	var worktrees []scratch.Swept
+	if *o.worktrees {
+		dir, err := os.Getwd()
+		if err != nil {
+			fatal(err)
+		}
+		worktrees, err = scratch.SweepWorktrees(dir, now, *o.dry)
+		if err != nil {
+			fatal(fmt.Errorf("sweep agent worktrees in this repository: %w", err))
+		}
+	}
+	var cache *worker.CacheSweep
+	if *o.cache {
+		var log io.Writer = os.Stdout
+		if *o.quiet || *o.asJSON {
+			log = io.Discard
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Minute)
+		result, err := worker.SweepProjectCaches(ctx, log, *o.dry)
+		cancel()
+		if err != nil {
+			fatal(err)
+		}
+		cache = &result
+	}
 	switch {
-	case *quiet:
-	case *asJSON:
+	case *o.quiet:
+	case *o.asJSON:
 		if swept == nil {
 			swept = []scratch.Swept{}
 		}
 		printJSON(struct {
-			Root    string          `json:"root"`
-			DryRun  bool            `json:"dry_run"`
-			Folders []scratch.Swept `json:"folders"`
-		}{root, *dry, swept})
+			Root      string             `json:"root"`
+			DryRun    bool               `json:"dry_run"`
+			Folders   []scratch.Swept    `json:"folders"`
+			Worktrees []scratch.Swept    `json:"worktrees,omitempty"`
+			Cache     *worker.CacheSweep `json:"cache,omitempty"`
+		}{root, *o.dry, swept, worktrees, cache})
 	default:
 		removed := "removed"
-		if *dry {
+		if *o.dry {
 			removed = "would remove"
 		}
-		n := 0
-		for _, s := range swept {
+		for _, s := range append(swept, worktrees...) {
 			if s.Removed {
-				n++
 				fmt.Printf("takt: %s %s\n", removed, s.Dir)
 			} else {
 				fmt.Printf("takt: kept %s: %s\n", s.Dir, s.Kept)
 			}
 		}
-		if len(swept) == 0 {
+		if len(swept) == 0 && len(worktrees) == 0 && cache == nil {
 			fmt.Println("takt: nothing to remove: no session's scratch folder in " + root + " is past its time")
+		}
+		if cache != nil && *o.dry {
+			for _, candidate := range cache.Candidates {
+				fmt.Printf("takt: cache eligible for cleanup: %s\n", candidate)
+			}
 		}
 	}
 }

@@ -188,3 +188,16 @@ func TestIdleMirrorsGo(t *testing.T) {
 		}
 	}
 }
+
+func TestCachePreviewKeepsEmptyDirectories(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "cache", "project")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := &tidyEnv{root: root, preview: true}
+	_ = e.cacheItems(context.Background())
+	if _, err := os.Stat(project); err != nil {
+		t.Fatalf("preview removed an empty project directory: %v", err)
+	}
+}

@@ -843,11 +843,16 @@ Takt's session hook gives each Claude Code and Codex session a scratch folder of
 
 A folder holding a checkout with uncommitted changes, or with commits that are on no remote, is never removed: takt gc names it. Set TAKT_SCRATCH=off for a session without one.
 
+With --worktrees, also check this repository's Claude Code agent worktrees. A worktree must be clean, unlocked, untouched for at least three days, and merged into the default branch. Its local branch stays in Git. With --cache, run the worker's age and disk-space policy on this machine's Takt project caches.
+
 ```text
 Usage:
-  takt gc [--dry-run] [--json]
+  takt gc [--worktrees] [--cache] [--dry-run] [--json]
 
 What it does:
+  --worktrees         Also remove finished Claude Code agent worktrees in
+                      this repository
+  --cache             Also clean this machine's unused Takt project caches
   --dry-run           Say what would go, and remove nothing
   --quiet             Print nothing
 

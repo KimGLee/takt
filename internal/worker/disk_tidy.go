@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -301,6 +302,7 @@ type tidyEnv struct {
 	vmDisk     *tidyDisk // where VM images live
 	// ownedVM: this is a VM Takt owns, whose Docker is all Takt's.
 	ownedVM bool
+	preview bool // a dry run must not even remove empty project directories
 	// vmImages lists the VM image items of this OS (Windows on Linux, Tart on a Mac).
 	vmImages func(e *tidyEnv, ctx context.Context) []tidyItem
 }
@@ -355,14 +357,18 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 		dir := filepath.Join(e.root, "cache", p.Name())
 		entries, _ := os.ReadDir(dir)
 		if len(entries) == 0 {
-			_ = os.Remove(dir)
+			if !e.preview {
+				_ = os.Remove(dir)
+			}
 			continue
 		}
 		if len(entries) == 1 && entries[0].Name() == cargoTargetLockName {
 			// All its caches went: the lock of its cargo target dir is left.
-			if unlock, ok := filelock.TryLock(filepath.Join(dir, cargoTargetLockName)); ok {
-				_ = os.RemoveAll(dir)
-				unlock()
+			if !e.preview {
+				if unlock, ok := filelock.TryLock(filepath.Join(dir, cargoTargetLockName)); ok {
+					_ = os.RemoveAll(dir)
+					unlock()
+				}
 			}
 			continue
 		}
@@ -427,6 +433,43 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 			remove:  func(ctx context.Context) error { return e.docker.RemoveVolume(ctx, name) }})
 	}
 	return out
+}
+
+// CacheSweep reports a manual pass over this worker's project caches.
+type CacheSweep struct {
+	Candidates []string `json:"candidates,omitempty"`
+	FreedBytes uint64   `json:"freed_bytes"`
+}
+
+func SweepProjectCaches(ctx context.Context, log io.Writer, dry bool) (CacheSweep, error) {
+	root := cacheRoot()
+	if _, err := os.Stat(root); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return CacheSweep{}, nil
+		}
+		return CacheSweep{}, err
+	}
+	if !dry {
+		unlock, err := filelock.Lock(filepath.Join(root, ".evict.lock"))
+		if err != nil {
+			return CacheSweep{}, err
+		}
+		defer unlock()
+	}
+	e := newTidyEnv(ctx, root, true)
+	e.preview = dry
+	if dry {
+		var plan CacheSweep
+		for _, item := range e.cacheItems(ctx) {
+			if item.disk.refresh(); item.due() {
+				plan.Candidates = append(plan.Candidates, item.what)
+			}
+		}
+		slices.Sort(plan.Candidates)
+		return plan, ctx.Err()
+	}
+	report := runTidy(ctx, []tidyStep{{tidyCaches, e.cacheItems}}, log)
+	return CacheSweep{FreedBytes: report.total()}, ctx.Err()
 }
 
 // measure adds up, per disk, what the policy could remove: job checkouts,

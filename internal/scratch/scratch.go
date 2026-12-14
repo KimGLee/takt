@@ -142,7 +142,9 @@ func Sweep(root string, now time.Time, dry bool) []Swept {
 			continue
 		}
 		if s.PID > 0 && alive(s.PID, s.Since) {
-			_ = os.Chtimes(filepath.Join(dir, marker), now, now)
+			if !dry {
+				_ = os.Chtimes(filepath.Join(dir, marker), now, now)
+			}
 			continue
 		}
 		if now.Sub(st.ModTime()) < KeepFor {

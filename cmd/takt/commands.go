@@ -537,10 +537,11 @@ var commands = []*command{
 		summary: "Remove the scratch folders of agent sessions long over",
 		about:   "Remove the scratch folders of agent sessions that are long over.",
 		details: "Takt's session hook gives each Claude Code and Codex session a scratch folder of its own ($TAKT_SCRATCH, in ~/.cache/takt/scratch, or in TAKT_SCRATCH_DIR when that is set) and turns away commands that would make a new folder under ~/.cache or /tmp instead. A folder goes three days after its session ended; each new session removes the ones past their time, and takt gc does it now." +
-			"\n\nA folder holding a checkout with uncommitted changes, or with commits that are on no remote, is never removed: takt gc names it. Set TAKT_SCRATCH=off for a session without one.",
-		usage:   []string{"takt gc [--dry-run] [--json]"},
+			"\n\nA folder holding a checkout with uncommitted changes, or with commits that are on no remote, is never removed: takt gc names it. Set TAKT_SCRATCH=off for a session without one." +
+			"\n\nWith --worktrees, also check this repository's Claude Code agent worktrees. A worktree must be clean, unlocked, untouched for at least three days, and merged into the default branch. Its local branch stays in Git. With --cache, run the worker's age and disk-space policy on this machine's Takt project caches.",
+		usage:   []string{"takt gc [--worktrees] [--cache] [--dry-run] [--json]"},
 		flags:   func(fs *flag.FlagSet) { defineGCFlags(fs) },
-		options: []optionGroup{{"What it does", []string{"dry-run", "quiet"}}, {"Output", []string{"json"}}},
+		options: []optionGroup{{"What it does", []string{"worktrees", "cache", "dry-run", "quiet"}}, {"Output", []string{"json"}}},
 	},
 	{
 		name: "hook", group: "Agents",
