@@ -127,8 +127,17 @@ func TestStartedJobsKeepTheirMachineBusyInTheSameTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.scheduleTick()
+	// mac-mini has no worker behind it here: the start fails at its link and
+	// the job goes back to the queue, sometimes before this looks.
 	if j, _, _ := c.store.GetJob("starts"); j.Machine != "mac-mini" {
-		t.Fatalf("the job didn't start on mac-mini: %s on %q", j.State, j.Machine)
+		st, _ := c.Status()
+		why := ""
+		for _, q := range st.Queued {
+			why += q.WaitReason
+		}
+		if !strings.Contains(why, "mac-mini to reconnect") {
+			t.Fatalf("the job didn't start on mac-mini: %s on %q (%s)", j.State, j.Machine, why)
+		}
 	}
 	if n := got(slept); n != "" {
 		t.Fatalf("%s was put to sleep in the tick that started a job there", n)
