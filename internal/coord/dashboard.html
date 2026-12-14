@@ -2325,6 +2325,20 @@ function keepHTML(value, total, room, tip) {
 function allocParts(m, rows) {
   const cpuLive = rows.length ? rows.some(f => f.useCores !== undefined) : !!m.cpu_psi_measured;
   const memLive = rows.length ? rows.some(f => f.useMem !== undefined) : !!m.mem_measured;
+  // On a live strip, jobs that aren't measured together take at most what
+  // the measured ones leave of the machine: a job that just started
+  // reserved cores it doesn't use yet, and the strip never says the jobs use
+  // more than the machine has.
+  const fit = (live, total, bar, used) => {
+    if (!live || !total) return rows;
+    const measured = rows.reduce((a, f) => a + (f[used] !== undefined ? f[bar] : 0), 0);
+    const rest = rows.reduce((a, f) => a + (f[used] === undefined ? f[bar] : 0), 0);
+    const room = Math.max(0, total - measured);
+    if (rest <= room) return rows;
+    return rows.map(f => f[used] !== undefined ? f : { ...f, [bar]: f[bar] * room / rest });
+  };
+  rows = fit(cpuLive, m.cores || 0, 'barCores', 'useCores');
+  rows = fit(memLive, m.mem_total_mb || 0, 'barMem', 'useMem');
   const mem = rows.reduce((a, f) => a + f.barMem, 0);
   const cores = rows.reduce((a, f) => a + f.barCores, 0);
   // Scale to the larger of the machine and its jobs, so an overcommitted strip still fits.
