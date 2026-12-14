@@ -401,9 +401,45 @@ func ordinaryMemMB(j model.Job, history map[string]model.HistoryStats, n model.N
 		typ = max(typ, p50)
 	}
 	if typ <= 0 {
+		typ = similarOrdinaryMemMB(j, history)
+	}
+	if typ <= 0 {
 		return n.MemMB
 	}
 	return max(typ, MinTypicalMemMB) + n.SidecarMemMB
+}
+
+// similarOrdinaryMemMB is what a job with no runs of its own is expected
+// to use, from its project's other jobs of the same family (the same
+// command and features under names that vary per run): the 75th
+// percentile of what each of those used. 0 when there are too few to say.
+// It holds whatever the job asked: an ask sets its limit, and what similar
+// jobs really used says more about the room it will take.
+func similarOrdinaryMemMB(j model.Job, history map[string]model.HistoryStats) int {
+	if j.Family == "" || j.Project == "" {
+		return 0
+	}
+	var mems []float64
+	runs := 0
+	for _, h := range history {
+		if h.Family != j.Family || h.Project != j.Project || h.Kind == j.Kind || h.SizeRuns == 0 {
+			continue
+		}
+		if h.CapKillMB > 0 && h.CapKillMB >= h.PeakMemMB {
+			continue
+		}
+		runs += h.SizeRuns
+		if m := max(h.P50MemMB, 0); m > 0 {
+			mems = append(mems, float64(m))
+		} else if h.PeakMemMB > 0 {
+			mems = append(mems, float64(h.PeakMemMB))
+		}
+	}
+	if runs < MinSimilarRuns || len(mems) == 0 {
+		return 0
+	}
+	sort.Float64s(mems)
+	return int(percentile(mems, 0.75))
 }
 
 // OverAskHint returns a plain-English suggestion when a job asks far more RAM than history shows.

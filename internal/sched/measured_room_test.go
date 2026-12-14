@@ -134,3 +134,21 @@ func TestShortOfMemoryAtTheJobsCeiling(t *testing.T) {
 		t.Fatalf("pressure below the ceiling: want nothing, got %q", why)
 	}
 }
+
+// A job under a new name, with a big ask, is expected to use what its
+// project's similar jobs used, not what it asked.
+func TestTypicalFromSimilarJobs(t *testing.T) {
+	j := model.Job{Kind: "render shot 9", Project: "film", Family: "render", Needs: model.Needs{MemMB: 16384}}
+	hist := map[string]model.HistoryStats{}
+	for i, peak := range []int{2000, 2400, 3000, 9000} {
+		k := string(rune('a' + i))
+		hist[k] = model.HistoryStats{Kind: "render shot " + k, Project: "film", Family: "render", SizeRuns: 1, PeakMemMB: peak, P95MemMB: peak, P50MemMB: peak}
+	}
+	n := EffectiveNeeds(j, hist)
+	if n.MemMB != 16384 {
+		t.Fatalf("its limit is %d, want what it asked", n.MemMB)
+	}
+	if n.TypicalMemMB < 3000 || n.TypicalMemMB > 9000 {
+		t.Fatalf("typical %d, want the similar jobs' 75th percentile", n.TypicalMemMB)
+	}
+}
