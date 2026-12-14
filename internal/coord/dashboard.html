@@ -657,7 +657,8 @@ header {
   overflow: hidden;
   text-overflow: ellipsis;
   margin-top: 6px;
-  animation: smoothExit 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  /* Stays long enough to read, then folds away. */
+  animation: smoothExit 600ms cubic-bezier(0.22, 1, 0.36, 1) 3s forwards;
 }
 .exit-chip.failed { background: var(--red-soft); color: var(--red); }
 .exit-chip.cancelled { background: var(--amber-soft); color: var(--amber); }
