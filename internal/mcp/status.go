@@ -135,6 +135,9 @@ func machineLine(m model.MachineStatus) string {
 		}
 		if m.InteractiveOn {
 			line += ", interactive"
+			if m.InteractiveKeepCores != 0 || m.InteractiveKeepMemMB != 0 {
+				line += fmt.Sprintf(" (keeps %d cores, %s)", m.InteractiveCores, gb(m.InteractiveMemMB))
+			}
 		}
 	}
 	for _, r := range m.Readiness {

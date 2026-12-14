@@ -142,17 +142,25 @@ type Machine struct {
 	// MaxWakeTries Takt stops sending it wake packets (see WontWake) until
 	// it connects again by itself.
 	WakeFailures int         `json:"wake_failures,omitempty"`
-	Readiness    []ReadyItem `json:"readiness,omitempty"`      // what it still needs before it takes some or all jobs
-	EphemeralJob string      `json:"ephemeral_job,omitempty"`  // a Windows job's VM: it runs that job only, and goes with it
-	State        string      `json:"state,omitempty"`          // filled in for status: see MachineState
-	AutoSleep    bool        `json:"auto_sleep,omitempty"`     // sleep it when idle, wake it when work needs it
-	Interactive  *bool       `json:"interactive,omitempty"`    // someone uses it: keep it responsive (nil: never set, see InteractiveMode)
-	Laptop       bool        `json:"laptop,omitempty"`         // it has a battery: Interactive mode is on unless someone turned it off
-	Headless     bool        `json:"headless,omitempty"`       // nobody sits at it (a cloud VM, a server with no display and nobody logged in at it): no desktop advice
-	VMDisks      []VMDisk    `json:"vm_disks,omitempty"`       // the disks of the VMs Takt runs jobs in here, as last read
-	WorkDisk     *VMDisk     `json:"work_disk,omitempty"`      // the disk jobs write to here (its cache dir's or Docker's, whichever has less free), as last probed
-	WindowsVMs   *bool       `json:"windows_vms,omitempty"`    // it runs Windows jobs in VMs (nil: never set, off)
-	VMsByDefault bool        `json:"vms_by_default,omitempty"` // a Windows machine whose setup installed what its VMs need: they turn on once it can run them
+	Readiness    []ReadyItem `json:"readiness,omitempty"`     // what it still needs before it takes some or all jobs
+	EphemeralJob string      `json:"ephemeral_job,omitempty"` // a Windows job's VM: it runs that job only, and goes with it
+	State        string      `json:"state,omitempty"`         // filled in for status: see MachineState
+	AutoSleep    bool        `json:"auto_sleep,omitempty"`    // sleep it when idle, wake it when work needs it
+	Interactive  *bool       `json:"interactive,omitempty"`   // someone uses it: keep it responsive (nil: never set, see InteractiveMode)
+	// AutoSleepAfterSec is how long it stays idle before auto-sleep puts
+	// it to sleep (0: DefaultAutoSleepAfter, see SleepsAfter).
+	// InteractiveKeepCores and InteractiveKeepMemMB are what Interactive
+	// mode keeps for the person at it (0: Takt's own share, see
+	// sched.KeepCores and sched.KeepMemMB).
+	AutoSleepAfterSec    int      `json:"auto_sleep_after_sec,omitempty"`
+	InteractiveKeepCores int      `json:"interactive_keep_cores,omitempty"`
+	InteractiveKeepMemMB int      `json:"interactive_keep_mem_mb,omitempty"`
+	Laptop               bool     `json:"laptop,omitempty"`         // it has a battery: Interactive mode is on unless someone turned it off
+	Headless             bool     `json:"headless,omitempty"`       // nobody sits at it (a cloud VM, a server with no display and nobody logged in at it): no desktop advice
+	VMDisks              []VMDisk `json:"vm_disks,omitempty"`       // the disks of the VMs Takt runs jobs in here, as last read
+	WorkDisk             *VMDisk  `json:"work_disk,omitempty"`      // the disk jobs write to here (its cache dir's or Docker's, whichever has less free), as last probed
+	WindowsVMs           *bool    `json:"windows_vms,omitempty"`    // it runs Windows jobs in VMs (nil: never set, off)
+	VMsByDefault         bool     `json:"vms_by_default,omitempty"` // a Windows machine whose setup installed what its VMs need: they turn on once it can run them
 	// WindowsVMHost is what a Windows machine lacks to run Windows VMs
 	// itself (QEMU on the Windows Hypervisor Platform): nil from a worker
 	// too old to say, or a machine that isn't Windows.
@@ -617,6 +625,41 @@ func (m Machine) InteractiveMode() bool {
 		return *m.Interactive
 	}
 	return m.Laptop
+}
+
+// An auto-sleep machine sleeps after DefaultAutoSleepAfter idle, unless
+// someone set another time for it, from MinAutoSleepAfter to
+// MaxAutoSleepAfter.
+const (
+	DefaultAutoSleepAfter = 10 * time.Minute
+	MinAutoSleepAfter     = time.Minute
+	MaxAutoSleepAfter     = 24 * time.Hour
+)
+
+// SleepsAfter is how long m stays idle before auto-sleep puts it to sleep.
+func (m Machine) SleepsAfter() time.Duration {
+	if m.AutoSleepAfterSec > 0 {
+		return time.Duration(m.AutoSleepAfterSec) * time.Second
+	}
+	return DefaultAutoSleepAfter
+}
+
+// IdleWords says an idle time as people do: "10 minutes", "1 hour", "90
+// minutes".
+func IdleWords(d time.Duration) string {
+	unit := func(n time.Duration, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
+	}
+	switch {
+	case d >= time.Hour && d%time.Hour == 0:
+		return unit(d/time.Hour, "hour")
+	case d >= time.Minute && d%time.Minute == 0:
+		return unit(d/time.Minute, "minute")
+	}
+	return d.String()
 }
 
 // WindowsVMsOn says whether someone turned Windows VMs on for m: only then
@@ -1178,6 +1221,12 @@ type MachineStatus struct {
 	InteractiveOn    bool `json:"interactive_on,omitempty"`
 	InteractiveCores int  `json:"interactive_cores,omitempty"`
 	InteractiveMemMB int  `json:"interactive_mem_mb,omitempty"`
+	// KeepCores and KeepMemMB are what Interactive mode keeps there, on or
+	// off, and SleepAfterSec how long auto-sleep waits, for its menu on
+	// the dashboard.
+	KeepCores     int `json:"keep_cores,omitempty"`
+	KeepMemMB     int `json:"keep_mem_mb,omitempty"`
+	SleepAfterSec int `json:"sleep_after_sec,omitempty"`
 	// SleepWhyNot says what keeps Takt from sleeping and waking it, for a
 	// machine other than the coordinator's own that can't; "" when it can.
 	SleepWhyNot string `json:"sleep_why_not,omitempty"`

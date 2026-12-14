@@ -203,6 +203,7 @@ func (c *Coordinator) trackRun(j model.Job) func() {
 func keepCoordinatorFields(updated *model.Machine, cur model.Machine) {
 	updated.AsleepSince, updated.AutoSleep, updated.PausedSince = cur.AsleepSince, cur.AutoSleep, cur.PausedSince
 	updated.Interactive, updated.InteractiveApplied = cur.Interactive, cur.InteractiveApplied
+	updated.AutoSleepAfterSec, updated.InteractiveKeepCores, updated.InteractiveKeepMemMB = cur.AutoSleepAfterSec, cur.InteractiveKeepCores, cur.InteractiveKeepMemMB
 	updated.WindowsVMs, updated.MacOSVMs, updated.LinuxVM = cur.WindowsVMs, cur.MacOSVMs, cur.LinuxVM
 	// A Windows job's own worker says nothing of its job in its probe: lose
 	// this and it shows up as a machine of its own and gets settings.

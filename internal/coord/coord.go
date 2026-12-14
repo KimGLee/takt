@@ -1790,6 +1790,7 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 		item.State = m.MachineState()
 		item.Runs = m.Capabilities()
 		item.InteractiveOn, item.InteractiveCores, item.InteractiveMemMB = m.InteractiveMode(), sched.InteractiveCores(m), sched.InteractiveMem(m)
+		item.KeepCores, item.KeepMemMB, item.SleepAfterSec = sched.KeepCores(m), sched.KeepMemMB(m), int(m.SleepsAfter()/time.Second)
 		if !m.Coordinator {
 			item.SleepWhyNot = m.Power.WhyNot()
 		}
@@ -2067,6 +2068,10 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			WindowsVMs  *bool `json:"windows_vms"`
 			MacOSVMs    *bool `json:"macos_vms"`
 			LinuxVM     *bool `json:"linux_vm"`
+			// The values beside the switches; 0 is Takt's own again.
+			AutoSleepAfterSec    *int `json:"auto_sleep_after_sec"`
+			InteractiveKeepCores *int `json:"interactive_keep_cores"`
+			InteractiveKeepMemMB *int `json:"interactive_keep_mem_mb"`
 			// MCP names the agent session that asks, for the log line.
 			MCP string `json:"mcp"`
 		}
@@ -2084,6 +2089,12 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		}
 		if in.Interactive != nil && err == nil {
 			err = c.SetInteractive(r.PathValue("name"), *in.Interactive, from)
+		}
+		if in.AutoSleepAfterSec != nil && err == nil {
+			err = c.SetAutoSleepAfter(r.PathValue("name"), time.Duration(*in.AutoSleepAfterSec)*time.Second, from)
+		}
+		if (in.InteractiveKeepCores != nil || in.InteractiveKeepMemMB != nil) && err == nil {
+			err = c.SetInteractiveKeep(r.PathValue("name"), in.InteractiveKeepCores, in.InteractiveKeepMemMB, from)
 		}
 		for key, on := range map[string]*bool{"windows_vms": in.WindowsVMs, "macos_vms": in.MacOSVMs, "linux_vm": in.LinuxVM} {
 			if on != nil && err == nil {

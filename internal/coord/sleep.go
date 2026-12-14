@@ -15,12 +15,14 @@ import (
 
 // Takt can put a machine to sleep and wake it with a magic packet, when the
 // machine reports it can be woken (power.Info). With auto-sleep on, a machine
-// that has been idle for AutoSleepAfter with nothing queued it could run goes
-// to sleep, and a queued job no awake machine can take wakes it.
+// that has been idle for its SleepsAfter (AutoSleepAfter unless someone set
+// another time for it) with nothing queued it could run goes to sleep, and a
+// queued job no awake machine can take wakes it.
 
 const (
-	// AutoSleepAfter is how long a machine with auto-sleep on stays idle first.
-	AutoSleepAfter = 10 * time.Minute
+	// AutoSleepAfter is how long a machine with auto-sleep on stays idle
+	// first, unless someone set another time for it (SetAutoSleepAfter).
+	AutoSleepAfter = model.DefaultAutoSleepAfter
 	// WakeTimeout is how long Wake waits for the worker to dial back in.
 	WakeTimeout = 3 * time.Minute
 	// rewakeAfter keeps auto-wake from sending packets every tick. Short: a
@@ -315,6 +317,42 @@ func (c *Coordinator) SetAutoSleep(name string, on bool, from string) error {
 	return c.store.UpsertMachine(m)
 }
 
+// SetAutoSleepAfter sets how long a machine stays idle before auto-sleep
+// puts it to sleep, from model.MinAutoSleepAfter to model.MaxAutoSleepAfter,
+// and logs who asked, as SetAutoSleep does. 0 is Takt's own time again
+// (model.DefaultAutoSleepAfter). It stays set while auto-sleep is off.
+func (c *Coordinator) SetAutoSleepAfter(name string, after time.Duration, from string) error {
+	m, ok, err := c.store.GetMachine(name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("no machine named %q", name)
+	}
+	if m.Coordinator {
+		return errors.New("the coordinator's own machine never sleeps")
+	}
+	if m.Power != nil && m.Power.SleepsItself {
+		return fmt.Errorf("%s sleeps by its own timer, set in its system's power settings", name)
+	}
+	if after != 0 && (after < model.MinAutoSleepAfter || after > model.MaxAutoSleepAfter) {
+		return fmt.Errorf("a machine can sleep after 1 minute to 24 hours idle, not %s", model.IdleWords(after))
+	}
+	sec := int(after / time.Second)
+	if after == model.DefaultAutoSleepAfter {
+		sec = 0
+	}
+	if m.AutoSleepAfterSec != sec {
+		if from == "" {
+			from = "an API call"
+		}
+		was := m.SleepsAfter()
+		m.AutoSleepAfterSec = sec
+		fmt.Fprintf(os.Stderr, "takt: %s sleeps after %s idle (%s before), from %s\n", name, model.IdleWords(m.SleepsAfter()), model.IdleWords(was), from)
+	}
+	return c.store.UpsertMachine(m)
+}
+
 func (c *Coordinator) runningOn(name string) int {
 	running, _ := c.store.ListJobsByStates(model.StateRunning)
 	n := 0
@@ -406,15 +444,15 @@ func (c *Coordinator) powerTickLocked(machines []model.Machine, running, unplace
 			continue
 		}
 		// Jobs off means its person may be using it: it sleeps only once
-		// its worker says nobody has for AutoSleepAfter, and is left awake
+		// its worker says nobody has for its SleepsAfter, and is left awake
 		// where the worker can't tell.
-		if m.Paused() && (m.InputIdleSec == nil || time.Duration(*m.InputIdleSec)*time.Second < AutoSleepAfter) {
+		if m.Paused() && (m.InputIdleSec == nil || time.Duration(*m.InputIdleSec)*time.Second < m.SleepsAfter()) {
 			continue
 		}
 		if m.Power.SleepsItself {
 			continue // one that sleeps by its own timer goes when idle, by itself
 		}
-		if c.keepsAwakeLocked(m, unplaced, history, now) != "" || now.Sub(c.lastBusy[m.Name]) < AutoSleepAfter {
+		if c.keepsAwakeLocked(m, unplaced, history, now) != "" || now.Sub(c.lastBusy[m.Name]) < m.SleepsAfter() {
 			continue
 		}
 		wanted := false

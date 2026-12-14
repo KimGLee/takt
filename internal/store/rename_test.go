@@ -24,7 +24,7 @@ func TestRenamingAMachineMovesEverythingItOwns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(s.UpsertMachine(model.Machine{Name: "local", Cores: 8, AutoSleep: true, PausedSince: now}))
+	must(s.UpsertMachine(model.Machine{Name: "local", Cores: 8, AutoSleep: true, PausedSince: now, AutoSleepAfterSec: 1800, InteractiveKeepCores: 4, InteractiveKeepMemMB: 8192}))
 	must(s.UpsertMachine(model.Machine{Name: "workstation", Cores: 24, Coordinator: true}))
 	must(s.SaveJob(model.Job{ID: "j1", State: model.StateRunning, Machine: "local", CreatedAt: now}))
 	must(s.RecordRun(Run{Project: "app", Kind: "check", Machine: "local", DurationSec: 60, Outcome: "done", At: now}))
@@ -41,6 +41,9 @@ func TestRenamingAMachineMovesEverythingItOwns(t *testing.T) {
 	m, _, _ := s.GetMachine("workstation")
 	if m.Cores != 24 || !m.Coordinator || !m.AutoSleep || !m.Paused() {
 		t.Fatalf("workstation: %+v", m)
+	}
+	if m.AutoSleepAfterSec != 1800 || m.InteractiveKeepCores != 4 || m.InteractiveKeepMemMB != 8192 {
+		t.Fatalf("workstation lost when it sleeps or what Interactive keeps: %+v", m)
 	}
 	if j, _, _ := s.GetJob("j1"); j.Machine != "workstation" {
 		t.Fatalf("job on %q", j.Machine)

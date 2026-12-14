@@ -38,7 +38,7 @@ A machine is **feasible** for a job only if all of these hold:
 
 - **Constraints.** It is online, not asleep (or its lid closed), not stopped by its owner, not in a failure cooldown, and has every feature the job needs (`darwin`, `windows`, `cuda`, `arm64`...). A job in its project's container gets `browser` from its image, not from the machine, so any machine that runs containers, a Mac's Linux VM included, takes it. Before such a job runs, the worker checks its image has a Chromium (on its `PATH` or in Playwright's cache), once per image; if it has none, the job fails at once, since every machine builds the same image, and says to add it to the project's `.devcontainer/` (which Takt uses before a root `Dockerfile`), not to a production image. Jobs name needs, never machines.
 - **Reservations.** Its reserved cores, memory and GPU memory, plus this job's, fit what it may book. Interactive mode takes cores and memory out of the bookable total.
-- **Live memory floor.** Measured `MemAvailable` covers the job plus headroom (5% of RAM, between 512 MB and 2 GB; 4 GB in Interactive mode), and Linux memory pressure (PSI `some avg10`) is under 10%. Reservations alone can't see processes outside Takt; this check can.
+- **Live memory floor.** Measured `MemAvailable` covers the job plus headroom (5% of RAM, between 512 MB and 2 GB; in Interactive mode what it keeps for the person, 4 GB unless set for the machine), and Linux memory pressure (PSI `some avg10`) is under 10%. Reservations alone can't see processes outside Takt; this check can.
 - **Limits per kind.** At most two macOS VMs per Mac and two Windows VMs per host. 
 
 A request no machine can ever satisfy is clamped to the most the biggest feasible machine could give, and the job says so when it asked for that size (`--mem`); a size Takt chose itself, such as a Windows job's 4 GB, is clamped without a word. A job whose needs no machine has, and no setting could give, is rejected at submit with the reason.
@@ -76,7 +76,7 @@ A Windows job prefers a joined Windows machine with room over a VM, since it sta
 
 Sleeping machines are capacity too. When a job has no feasible awake machine, or the best one would have to overcommit, and an asleep machine with auto-sleep on would take it outright, the coordinator wakes that machine with Wake-on-LAN and holds the job for it. Jobs held for the same machine count against it, so one wake isn't promised to more work than fits. If the machine isn't back within 3 minutes, the job overcommits after all.
 
-An auto-sleep machine sleeps after 10 minutes with no jobs, when nothing queued could run on it.
+An auto-sleep machine sleeps after 10 minutes with no jobs (or the time set for it with `takt machine set MACHINE --auto-sleep-after`), when nothing queued could run on it.
 
 ## Learned sizing
 

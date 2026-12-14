@@ -384,6 +384,7 @@ A joined machine can change its own settings. The coordinator's machine can chan
 ```text
 Usage:
   takt machine set MACHINE OPTION on|off...
+  takt machine set MACHINE OPTION VALUE...
   takt machine check MACHINE
 
 Commands:
@@ -398,28 +399,42 @@ Global options:
 
 ### takt machine set
 
-Turn a machine's settings on or off.
+Change a machine's settings.
 
-Each option takes on or off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine.
+Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine.
 
 ```text
 Examples:
   takt machine set mac-mini --interactive on
+  takt machine set mac-mini --interactive-cores 4 --interactive-mem 8G
   takt machine set build-box --jobs off
   takt machine set build-box --windows on --auto-sleep on
+  takt machine set build-box --auto-sleep-after 30m
 
 Usage:
   takt machine set MACHINE OPTION on|off...
+  takt machine set MACHINE OPTION VALUE...
 
 How Takt uses it:
   --jobs on|off       Run jobs there, or nothing (its running jobs go back
                       to the queue)
   --auto-sleep on|off
-                      Sleep it after 30 idle minutes, and wake it when
+                      Sleep it when idle (after 10 minutes unless
+                      --auto-sleep-after says otherwise), and wake it when
                       queued work needs it
+  --auto-sleep-after TIME
+                      How long it stays idle before auto-sleep puts it to
+                      sleep, such as 5m or 1h, from 1m to 24h (default: 10m)
   --interactive on|off
-                      Someone uses it: Takt keeps 2 cores (1 on 4 or fewer)
-                      and 4 GB free, and runs jobs at the lowest priority
+                      Someone uses it: Takt keeps cores and memory free for
+                      them, and runs jobs at the lowest priority
+  --interactive-cores N
+                      How many cores Interactive mode keeps free, from 1 to
+                      all but one (default: 2, or 1 on a machine with 4 or
+                      fewer)
+  --interactive-mem SIZE
+                      How much memory Interactive mode keeps free, such as
+                      8G, from 1G to all but 1G (default: 4G)
 
 What it runs in VMs:
   --windows on|off    Run Windows jobs there in VMs (x86_64 Linux with KVM,

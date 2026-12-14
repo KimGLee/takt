@@ -150,13 +150,18 @@ func defineInitFlags(fs *flag.FlagSet) *initOptions {
 
 type machineSetOptions struct {
 	auto, jobs, interactive, windows, macos, linuxVM *string
+	// The values beside the switches: "" is not asked, "default" Takt's own.
+	autoAfter, keepCores, keepMem *string
 }
 
 func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 	return &machineSetOptions{
 		jobs:        fs.String("jobs", "", "Run jobs there, or nothing (its running jobs go back to the queue)"),
-		auto:        fs.String("auto-sleep", "", "Sleep it after 30 idle minutes, and wake it when queued work needs it"),
-		interactive: fs.String("interactive", "", "Someone uses it: Takt keeps 2 cores (1 on 4 or fewer) and 4 GB free, and runs jobs at the lowest priority"),
+		auto:        fs.String("auto-sleep", "", "Sleep it when idle (after 10 minutes unless --auto-sleep-after says otherwise), and wake it when queued work needs it"),
+		autoAfter:   fs.String("auto-sleep-after", "", "How long it stays idle before auto-sleep puts it to sleep, such as 5m or 1h, from 1m to 24h (default: 10m)"),
+		interactive: fs.String("interactive", "", "Someone uses it: Takt keeps cores and memory free for them, and runs jobs at the lowest priority"),
+		keepCores:   fs.String("interactive-cores", "", "How many cores Interactive mode keeps free, from 1 to all but one (default: 2, or 1 on a machine with 4 or fewer)"),
+		keepMem:     fs.String("interactive-mem", "", "How much memory Interactive mode keeps free, such as 8G, from 1G to all but 1G (default: 4G)"),
 		windows:     fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
 		macos:       fs.String("macos", "", "Run macOS jobs there in VMs (a Mac). On by default"),
 		linuxVM:     fs.String("linux-vm", "", "Run container jobs in its Linux VM (a Mac, on by default; Windows, off by default)"),
@@ -335,22 +340,24 @@ var commands = []*command{
 		summary: "Change a machine: jobs, auto-sleep, Interactive, VMs",
 		about:   "Change how Takt uses a machine.",
 		details: "A joined machine can change its own settings. The coordinator's machine can change any machine's.",
-		usage:   []string{"takt machine set MACHINE OPTION on|off...", "takt machine check MACHINE"},
+		usage:   []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE...", "takt machine check MACHINE"},
 	},
 	{
 		name: "machine set", group: "Machines",
 		summary: "Turn jobs, auto-sleep, Interactive or VMs on or off",
-		about:   "Turn a machine's settings on or off.",
-		details: "Each option takes on or off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine.",
+		about:   "Change a machine's settings.",
+		details: "Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine.",
 		examples: []string{
 			"takt machine set mac-mini --interactive on",
+			"takt machine set mac-mini --interactive-cores 4 --interactive-mem 8G",
 			"takt machine set build-box --jobs off",
 			"takt machine set build-box --windows on --auto-sleep on",
+			"takt machine set build-box --auto-sleep-after 30m",
 		},
-		usage: []string{"takt machine set MACHINE OPTION on|off..."},
+		usage: []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE..."},
 		flags: func(fs *flag.FlagSet) { defineMachineSetFlags(fs) },
 		options: []optionGroup{
-			{"How Takt uses it", []string{"jobs on|off", "auto-sleep on|off", "interactive on|off"}},
+			{"How Takt uses it", []string{"jobs on|off", "auto-sleep on|off", "auto-sleep-after TIME", "interactive on|off", "interactive-cores N", "interactive-mem SIZE"}},
 			{"What it runs in VMs", []string{"windows on|off", "macos on|off", "linux-vm on|off"}},
 		},
 	},

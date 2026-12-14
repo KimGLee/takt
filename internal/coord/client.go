@@ -569,6 +569,26 @@ func (c *Client) SetAutoSleep(ctx context.Context, name string, on bool) error {
 	return c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/settings", map[string]bool{"auto_sleep": on}, nil)
 }
 
+// SetAutoSleepAfter sets how long a machine stays idle before auto-sleep
+// puts it to sleep; 0 is Takt's own time again.
+func (c *Client) SetAutoSleepAfter(ctx context.Context, name string, after time.Duration) error {
+	return c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/settings", map[string]int{"auto_sleep_after_sec": int(after / time.Second)}, nil)
+}
+
+// SetInteractiveKeep sets the cores and the memory Interactive mode keeps
+// on a machine for the person at it. A nil one stays as it is; 0 is Takt's
+// own share again.
+func (c *Client) SetInteractiveKeep(ctx context.Context, name string, cores, memMB *int) error {
+	body := map[string]int{}
+	if cores != nil {
+		body["interactive_keep_cores"] = *cores
+	}
+	if memMB != nil {
+		body["interactive_keep_mem_mb"] = *memMB
+	}
+	return c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/settings", body, nil)
+}
+
 // SetPaused stops using a machine (on), or uses it again. An empty name
 // means this machine, which works on a joined machine (its token names it).
 func (c *Client) SetPaused(ctx context.Context, name string, on bool) (PauseResult, error) {

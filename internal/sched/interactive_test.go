@@ -118,3 +118,56 @@ func TestPlanLeavesTheInteractiveShareFree(t *testing.T) {
 		t.Fatalf("placed %+v, want 2 cores on the laptop", acts)
 	}
 }
+
+// Someone set what Interactive mode keeps on a machine: the scheduler books
+// around that share, not Takt's 2 cores and 4 GB, and never more than the
+// machine can spare.
+func TestInteractiveModeKeepsTheShareSetForTheMachine(t *testing.T) {
+	now := time.Now()
+	job := model.Job{ID: "j", Kind: "build"}
+	m := model.Machine{Name: "laptop", Cores: 8, MemTotalMB: 32768, MemAvailMB: 30000, Online: true, Interactive: on(true),
+		InteractiveKeepCores: 4, InteractiveKeepMemMB: 8192}
+	if c, mem := InteractiveCores(m), InteractiveMem(m); c != 4 || mem != 8192 {
+		t.Fatalf("keeps %d cores and %d MB, want 4 and 8192", c, mem)
+	}
+	// 4 of 8 cores are bookable: a job that needs at least 5 never fits, and 2 more
+	// beside 4 reserved overcommit.
+	if MachineFitsStatic(m, job, model.Needs{Cores: 10, MemMB: 1024}, now) {
+		t.Fatal("a machine keeping 4 of 8 cores took a job needing at least 5")
+	}
+	if got := explainRefusal(m, Usage{}, job, model.Needs{Cores: 10, MemMB: 1024}, now); !strings.Contains(got, "keeps 4 for interactive use") {
+		t.Fatalf("refusal %q doesn't say it keeps 4 cores", got)
+	}
+	if !overcommits(m, Usage{Cores: 4}, 2) {
+		t.Fatal("4+2 cores on a machine that books 4 didn't count as overcommitting")
+	}
+	// 8 GB stays unbooked, and free.
+	if MachineFitsNow(m, Usage{MemMB: 22000}, job, model.Needs{Cores: 1, MemMB: 4096}, now) {
+		t.Fatal("it booked into the 8 GB it keeps")
+	}
+	m.MemAvailMB = 11000
+	if MachineFitsNow(m, Usage{}, job, model.Needs{Cores: 1, MemMB: 4096}, now) {
+		t.Fatal("with 11 GB free it took a 4 GB job, leaving under the 8 GB it keeps")
+	}
+	if got := explainRefusal(m, Usage{}, job, model.Needs{Cores: 1, MemMB: 4096}, now); !strings.Contains(got, "plus 8 GB kept for interactive use") {
+		t.Fatalf("refusal %q doesn't keep 8 GB free", got)
+	}
+	// Less than Takt's own share: 1 core and 1 GB leave more for jobs.
+	m.MemAvailMB = 30000
+	m.InteractiveKeepCores, m.InteractiveKeepMemMB = 1, 1024
+	if !MachineFitsNow(m, Usage{Cores: 4, MemMB: 26000}, job, model.Needs{Cores: 3, MemMB: 4096}, now) || overcommits(m, Usage{Cores: 4}, 3) {
+		t.Fatal("keeping 1 core and 1 GB, 3 more cores and 4 GB beside 4 and 26 GB didn't fit")
+	}
+
+	// Off, it keeps nothing, whatever is set; the share is still known.
+	off := m
+	off.Interactive = on(false)
+	if InteractiveCores(off) != 0 || InteractiveMem(off) != 0 || KeepCores(off) != 1 || KeepMemMB(off) != 1024 {
+		t.Fatalf("Interactive off: books %d cores and %d MB, would keep %d and %d", InteractiveCores(off), InteractiveMem(off), KeepCores(off), KeepMemMB(off))
+	}
+	// A machine that got smaller since: never all its cores, and 1 GB stays for jobs.
+	small := model.Machine{Cores: 4, MemTotalMB: 8192, Interactive: on(true), InteractiveKeepCores: 16, InteractiveKeepMemMB: 16384}
+	if c, mem := InteractiveCores(small), InteractiveMem(small); c != 3 || mem != 8192-MinKeepMemMB {
+		t.Fatalf("a 4-core, 8 GB machine set to keep 16 cores and 16 GB keeps %d and %d MB", c, mem)
+	}
+}

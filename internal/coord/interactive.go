@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"takt.now/takt/internal/model"
+	"takt.now/takt/internal/sched"
 )
 
 // SetInteractive turns a machine's Interactive mode on or off and logs who
@@ -41,6 +42,61 @@ func (c *Coordinator) SetInteractive(name string, on bool, from string) error {
 	}
 	c.triggerTick()
 	c.applyInteractive(name)
+	return nil
+}
+
+// SetInteractiveKeep sets what Interactive mode keeps on a machine for the
+// person at it, and logs who asked. A nil value stays as it is; 0 is Takt's
+// own share again. Cores go from 1 to all but one of the machine's, memory
+// from sched.MinKeepMemMB to all but that much of it (sched.MaxKeepMemMB).
+// The values stay set while Interactive mode is off, and the scheduler books
+// by them from its next tick. Nothing is saved when either is out of bounds.
+func (c *Coordinator) SetInteractiveKeep(name string, cores, memMB *int, from string) error {
+	m, ok, err := c.store.GetMachine(name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("no machine named %q", name)
+	}
+	was := m
+	if cores != nil {
+		switch n := *cores; {
+		case n == 0:
+		case m.Cores < 2:
+			return fmt.Errorf("%s has %d cores, so Interactive mode can't keep any free", name, m.Cores)
+		case n < 1 || n > m.Cores-1:
+			return fmt.Errorf("Interactive mode can keep 1 to %d of %s's %d cores, not %d", m.Cores-1, name, m.Cores, n)
+		}
+		m.InteractiveKeepCores = *cores
+		if sched.KeepCores(m) == sched.KeepCores(model.Machine{Cores: m.Cores}) {
+			m.InteractiveKeepCores = 0 // Takt's own share: nothing to remember
+		}
+	}
+	if memMB != nil {
+		switch n, most := *memMB, sched.MaxKeepMemMB(m); {
+		case n == 0:
+		case most < sched.MinKeepMemMB:
+			return fmt.Errorf("%s has %s of memory, too little to set what Interactive mode keeps", name, sched.GB(m.MemTotalMB))
+		case n < sched.MinKeepMemMB || n > most:
+			return fmt.Errorf("Interactive mode can keep %s to %s of %s's %s of memory, not %s", sched.GB(sched.MinKeepMemMB), sched.GB(most), name, sched.GB(m.MemTotalMB), sched.GB(n))
+		}
+		m.InteractiveKeepMemMB = *memMB
+		if *memMB == sched.InteractiveMemMB {
+			m.InteractiveKeepMemMB = 0
+		}
+	}
+	if m.InteractiveKeepCores != was.InteractiveKeepCores || m.InteractiveKeepMemMB != was.InteractiveKeepMemMB {
+		if from == "" {
+			from = "an API call"
+		}
+		fmt.Fprintf(os.Stderr, "takt: Interactive mode keeps %d cores and %s on %s (%d and %s before), from %s\n",
+			sched.KeepCores(m), sched.GB(sched.KeepMemMB(m)), name, sched.KeepCores(was), sched.GB(sched.KeepMemMB(was)), from)
+	}
+	if err := c.store.UpsertMachine(m); err != nil {
+		return err
+	}
+	c.triggerTick()
 	return nil
 }
 

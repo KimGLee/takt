@@ -329,6 +329,8 @@ header {
 .mm-row .wake-btn { justify-self: start; padding: 5px 9px; }
 .mm-row .mm-info { justify-self: start; font: 500 11px/1 "Inter", sans-serif; padding: 5px 0; }
 .mm-why { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+/* A value in a line of the menu (how long, how much): a button-like select. */
+.mm-why select.wake-btn { padding: 2px 4px; margin: 0 2px; background: var(--surface); max-width: 100%; }
 .mm-note { color: var(--muted); overflow-wrap: anywhere; }
 .mm-sep { height: 1px; background: var(--line); }
 .mm-status { color: var(--muted); font: 500 11px/1.3 "Inter", sans-serif; overflow-wrap: anywhere; }
@@ -1375,6 +1377,45 @@ document.addEventListener('click', async (e) => {
   const again = [...document.querySelectorAll(`.wake-btn[data-cap="${key}"][data-machine="${CSS.escape(name)}"]`)].find(b => b.getClientRects().length);
   if (again) again.focus();
 }, true);
+// A value in the menu, as takt machine set --auto-sleep-after,
+// --interactive-cores and --interactive-mem. The answer is what the machine
+// has now; a refusal says why under the menu, and the value goes back.
+// While someone chooses, redraws leave the open list alone (see setHTML).
+let pickingValue = false;
+for (const ev of ['pointerdown', 'keydown']) {
+  document.addEventListener(ev, (e) => { if (e.target.closest && e.target.closest('select[data-value]')) pickingValue = e.key !== 'Escape'; }, true);
+}
+document.addEventListener('blur', (e) => { if (e.target.closest && e.target.closest('select[data-value]')) pickingValue = false; }, true);
+document.addEventListener('change', async (e) => {
+  const sel = e.target.closest('select[data-value]');
+  if (!sel) return;
+  pickingValue = false;
+  const name = sel.dataset.machine, kind = sel.dataset.value, v = Number(sel.value);
+  const was = [...sel.options].find(o => o.defaultSelected);
+  sel.disabled = true;
+  let msg = 'Changing it failed';
+  try {
+    const { ok, out } = kind === 'sleep-after'
+      ? await postJSON('/api/auto-sleep-after', { machine: name, seconds: v })
+      : await postJSON('/api/interactive-keep', { machine: name, [kind === 'keep-cores' ? 'cores' : 'mem_mb']: v });
+    if (ok) {
+      const { machine, error, ...now } = out;
+      menuMsg.delete(name);
+      patchMachine(name, now);
+      msg = '';
+    } else if (out.error) {
+      msg = out.error;
+    }
+  } catch (err) {}
+  if (msg) {
+    if (was) sel.value = was.value;
+    sel.disabled = false;
+    menuMsg.set(name, msg);
+    if (lastStatus) render(lastStatus);
+  }
+  const again = [...document.querySelectorAll(`select[data-value="${kind}"][data-machine="${CSS.escape(name)}"]`)].find(s => s.getClientRects().length);
+  if (again) again.focus();
+}, true);
 // Open or close a machine's Can't auto-sleep card.
 const powerOpen = new Set((params.get('power') || '').split(',').filter(Boolean));
 const powerUi = new Map(); // machine -> { busy, msg, copied, copiedAt }: survives redraws
@@ -1513,7 +1554,7 @@ function autoBtn(m) {
   const on = !!m.auto_sleep;
   const p = m.power || {};
   // A Windows machine whose only sleep is Modern Standby sleeps by its own timer.
-  const when = p.sleeps_itself ? `by Windows' own timer after ${p.idle_sleep_min} idle minutes` : 'after 30 idle minutes';
+  const when = p.sleeps_itself ? `by Windows' own timer after ${p.idle_sleep_min} idle minutes` : `after ${fmtIdle(m.sleep_after_sec || 600)} idle`;
   const tip = on ? `Auto-sleep on: it sleeps ${when}, and Takt wakes it for work` : `Auto-sleep off: Takt never puts it to sleep. Turn on to let it sleep ${when} and wake it for work`;
   return `<button class="wake-btn" type="button" data-autosleep="${esc(m.name)}" aria-pressed="${on}" title="${esc(tip)}">Auto-sleep</button>`;
 }
@@ -1611,9 +1652,43 @@ const capNotes = {
   macos_vms: [`macOS jobs, each in a fresh VM`, `Takt sends this Mac no macOS jobs and downloads no macOS images`],
   linux_vm: [`Container jobs run in one Linux VM that starts when a job needs it (WSL 2 on Windows) and stops when idle`, `Takt sends this machine no container jobs`],
 };
+// An idle time in words: "10 minutes", "1 hour".
+const fmtIdle = (sec) => {
+  const [n, unit] = sec % 3600 === 0 ? [sec / 3600, 'hour'] : sec % 60 === 0 ? [sec / 60, 'minute'] : [sec, 'second'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+};
+// The values a machine's menu offers: how long auto-sleep waits (seconds),
+// and the cores and memory (MB) Interactive mode keeps, up to what the
+// coordinator takes for this machine. The value it has is always among them.
+const sleepAfterChoices = [60, 300, 600, 900, 1800, 3600, 7200, 14400];
+const keepCoresChoices = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+const keepMemChoices = [1, 2, 4, 6, 8, 12, 16, 24, 32, 48, 64].map(g => g * 1024);
+function valueSelect(m, kind, label, current, choices, fmt) {
+  const all = [...new Set([...choices, current])].sort((a, b) => a - b);
+  return `<select class="wake-btn" data-value="${kind}" data-machine="${esc(m.name)}" aria-label="${esc(label)}">${all.map(v => `<option value="${v}"${v === current ? ' selected' : ''}>${esc(fmt(v))}</option>`).join('')}</select>`;
+}
+// The values beside the Auto-sleep and Interactive toggles, a line each:
+// they stay set while the toggle is off. None for a machine that can't
+// have them (one nothing can sleep, or that sleeps by its own timer; one
+// too small to keep a share).
+function menuValuesHTML(m) {
+  const name = machineLabel(m);
+  let out = '';
+  if (sleepState(m) !== 'none' && !(m.power && m.power.sleeps_itself)) {
+    const after = valueSelect(m, 'sleep-after', `How long ${name} stays idle before it sleeps`, m.sleep_after_sec || 600, sleepAfterChoices, fmtIdle);
+    out += `<div class="mm-row"><span class="mm-info">Auto-sleep</span><span class="mm-why">after ${after} idle</span></div>`;
+  }
+  const cores = (m.cores || 0) >= 2 && m.keep_cores
+    ? valueSelect(m, 'keep-cores', `Cores Interactive keeps free on ${name}`, m.keep_cores, keepCoresChoices.filter(n => n < m.cores), n => `${n} ${n === 1 ? 'core' : 'cores'}`) : '';
+  const mem = (m.mem_total_mb || 0) >= 2048 && m.keep_mem_mb
+    ? valueSelect(m, 'keep-mem', `Memory Interactive keeps free on ${name}`, m.keep_mem_mb, keepMemChoices.filter(mb => mb <= m.mem_total_mb - 1024), fmtMem) : '';
+  if (cores || mem) out += `<div class="mm-row"><span class="mm-info">Interactive</span><span class="mm-why">keeps ${[cores, mem].filter(Boolean).join(' and ')} free</span></div>`;
+  return out;
+}
 // menuHTML is a machine's open menu: Run jobs here (turning it off stops
-// the jobs running here and sends them back to the queue), then what it
-// runs. Settings the machine can never have aren't listed.
+// the jobs running here and sends them back to the queue), the values
+// beside its toggles, then what it runs. Settings the machine can never
+// have aren't listed.
 function menuHTML(m) {
   if (menuOpen !== m.name) return '';
   const { paused } = machineState(m);
@@ -1645,6 +1720,7 @@ function menuHTML(m) {
   const noSleep = sleepState(m) === 'none' ? `<div class="mm-note">${esc(noSleepWhy(m))}</div>` : '';
   return `<div class="m-menu" id="menu-${esc(m.name)}" role="group" aria-label="${esc(`Settings for ${name}`)}">
     <div class="mm-row">${use}</div>${noSleep}
+    ${menuValuesHTML(m)}
     <div class="mm-sep"></div>
     <div class="mm-head">Runs</div>
     <div class="mm-row">${containers}</div>
@@ -2778,6 +2854,7 @@ function setHTML(el, html) {
   if (!el || el.dataset.html === html) return;
   const sel = window.getSelection();
   if (sel && !sel.isCollapsed && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+  if (pickingValue && el.contains(document.activeElement)) return; // a value's list is open in it
   el.innerHTML = html;
   el.dataset.html = html;
 }

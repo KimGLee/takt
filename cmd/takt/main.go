@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -687,6 +688,12 @@ func runMachines(stateDir string) {
 		desk := ""
 		if m.InteractiveMode() {
 			desk = "  interactive"
+			if m.InteractiveKeepCores != 0 || m.InteractiveKeepMemMB != 0 {
+				desk += " (keeps " + keepWords(m) + ")"
+			}
+		}
+		if m.AutoSleep && m.AutoSleepAfterSec != 0 {
+			desk += "  sleeps after " + model.IdleWords(m.SleepsAfter()) + " idle"
 		}
 		fmt.Printf("%-18s %-20s %s/%-6s %2d cores  %5d/%5d MB avail%s  features=%s\n",
 			label, state, m.OS, m.Arch, m.Cores, m.MemAvailMB, m.MemTotalMB, desk, strings.Join(m.Features, ","))
@@ -1347,7 +1354,11 @@ func runMachineSet(stateDir string, args []string) {
 			fmt.Printf("takt: %s can't auto-sleep: %s\n", displayMachineName(ms.Machine), ms.SleepWhyNot)
 			return
 		}
-		fmt.Printf("takt: %s can auto-sleep\n", displayMachineName(ms.Machine))
+		after := ""
+		if ms.AutoSleepAfterSec != 0 {
+			after = ", after " + model.IdleWords(ms.SleepsAfter()) + " idle"
+		}
+		fmt.Printf("takt: %s can auto-sleep%s\n", displayMachineName(ms.Machine), after)
 		return
 	}
 	if len(args) == 0 || args[0] != "set" {
@@ -1382,24 +1393,63 @@ func runMachineSet(stateDir string, args []string) {
 		}
 		set = set || v != ""
 	}
-	if !set {
+	values, err := parseMachineValues(*o.autoAfter, *o.keepCores, *o.keepMem)
+	if err != nil {
+		fatal(usageErr("machine set", err.Error()))
+	}
+	if !set && !values.any() {
 		fatal(usageErr("machine set", "say what to turn on or off"))
 	}
-	if name == "" && (*auto != "" || *interactive != "" || *windows != "" || *macos != "" || *linuxVM != "") {
+	if name == "" && (values.any() || *auto != "" || *interactive != "" || *windows != "" || *macos != "" || *linuxVM != "") {
 		fatal(usageErr("machine set", "name the machine: takt machine set MACHINE ..."))
 	}
+	client := coord.NewClient(stateDir)
+	// machine reads it again, for what it keeps and when it sleeps now.
+	machine := func() model.Machine {
+		ms, _ := client.Machines(context.Background())
+		for _, m := range ms {
+			if m.Name == name {
+				return m
+			}
+		}
+		return model.Machine{Name: name}
+	}
+	// The values go before their switches, so what the switch says is current.
+	if values.after != nil {
+		if err := client.SetAutoSleepAfter(context.Background(), name, *values.after); err != nil {
+			fatal(machineErr(name, err))
+		}
+		m := machine()
+		line := fmt.Sprintf("takt: %s sleeps after %s idle", name, model.IdleWords(m.SleepsAfter()))
+		if !m.AutoSleep && *auto != "on" {
+			line += fmt.Sprintf(", once auto-sleep is on (takt machine set %s --auto-sleep on)", name)
+		}
+		fmt.Println(line)
+	}
+	if values.cores != nil || values.memMB != nil {
+		if err := client.SetInteractiveKeep(context.Background(), name, values.cores, values.memMB); err != nil {
+			fatal(machineErr(name, err))
+		}
+		if m := machine(); *interactive == "" {
+			line := fmt.Sprintf("takt: Interactive mode keeps %s free on %s", keepWords(m), name)
+			if !m.InteractiveMode() {
+				line += fmt.Sprintf(", once it is on (takt machine set %s --interactive on)", name)
+			}
+			fmt.Println(line)
+		}
+	}
 	if *auto != "" {
-		if err := coord.NewClient(stateDir).SetAutoSleep(context.Background(), name, *auto == "on"); err != nil {
+		if err := client.SetAutoSleep(context.Background(), name, *auto == "on"); err != nil {
 			fatal(machineErr(name, err))
 		}
 		fmt.Printf("takt: auto-sleep %s for %s\n", *auto, name)
 	}
 	if *interactive != "" {
-		if err := coord.NewClient(stateDir).SetInteractive(context.Background(), name, *interactive == "on"); err != nil {
+		if err := client.SetInteractive(context.Background(), name, *interactive == "on"); err != nil {
 			fatal(machineErr(name, err))
 		}
 		if *interactive == "on" {
-			fmt.Printf("takt: %s is in Interactive mode. Takt keeps 2 cores (1 on a machine with 4 or fewer) and 4 GB free for you there, and runs its jobs at the lowest priority, including the ones already running.\n", name)
+			fmt.Printf("takt: %s is in Interactive mode. Takt keeps %s free for you there, and runs its jobs at the lowest priority, including the ones already running.\n", name, keepWords(machine()))
 		} else {
 			fmt.Printf("takt: Interactive mode is off for %s. Its jobs, including the ones already running, run at normal priority and may use all of it.\n", name)
 		}
@@ -1419,6 +1469,64 @@ func runMachineSet(stateDir string, args []string) {
 	if *jobs != "" {
 		runStopUsing(stateDir, name, *jobs == "off")
 	}
+}
+
+// machineValues are the values takt machine set takes beside its switches:
+// nil where the flag wasn't given, 0 for default (Takt's own again).
+type machineValues struct {
+	after        *time.Duration
+	cores, memMB *int
+}
+
+func (v machineValues) any() bool { return v.after != nil || v.cores != nil || v.memMB != nil }
+
+// parseMachineValues reads --auto-sleep-after (5m, 1h30m), --interactive-cores
+// (a count) and --interactive-mem (8G, 512M); each also takes default. The
+// coordinator checks them against the machine's size.
+func parseMachineValues(after, cores, mem string) (machineValues, error) {
+	var v machineValues
+	zero := 0
+	if after != "" {
+		var d time.Duration
+		if after != "default" {
+			var err error
+			if d, err = time.ParseDuration(after); err != nil || d < model.MinAutoSleepAfter || d > model.MaxAutoSleepAfter {
+				return v, fmt.Errorf("--auto-sleep-after takes a time from 1m to 24h, such as 5m or 1h, or default")
+			}
+		}
+		v.after = &d
+	}
+	if cores != "" {
+		v.cores = &zero
+		if cores != "default" {
+			n, err := strconv.Atoi(cores)
+			if err != nil || n < 1 {
+				return v, fmt.Errorf("--interactive-cores takes a number of cores, 1 or more, or default")
+			}
+			v.cores = &n
+		}
+	}
+	if mem != "" {
+		v.memMB = &zero
+		if mem != "default" {
+			mb, ok := config.ParseMemMB(mem)
+			if !ok {
+				return v, fmt.Errorf("--interactive-mem takes a size such as 8G or 512M, or default")
+			}
+			v.memMB = &mb
+		}
+	}
+	return v, nil
+}
+
+// keepWords is what Interactive mode keeps on m: "2 cores and 4 GB".
+func keepWords(m model.Machine) string {
+	cores := sched.KeepCores(m)
+	unit := "cores"
+	if cores == 1 {
+		unit = "core"
+	}
+	return fmt.Sprintf("%d %s and %s", cores, unit, sched.GB(sched.KeepMemMB(m)))
 }
 
 // runStopUsing stops using a machine (on) or uses it again; an empty name

@@ -15,7 +15,14 @@ takt sleep build-box
 takt wake build-box
 ```
 
-With auto-sleep on, a machine sleeps after 10 minutes without jobs, when nothing queued could run on it. When queued work has no room on an awake machine without overcommitting it, the coordinator sends a Wake-on-LAN packet and holds the job for that machine for up to 3 minutes.
+With auto-sleep on, a machine sleeps after 10 minutes without jobs, when nothing queued could run on it. To change how long one machine waits, from 1 minute to 24 hours:
+
+```sh
+takt machine set build-box --auto-sleep-after 30m
+takt machine set build-box --auto-sleep-after default
+```
+
+It stays set while auto-sleep is off. When queued work has no room on an awake machine without overcommitting it, the coordinator sends a Wake-on-LAN packet and holds the job for that machine for up to 3 minutes.
 
 Packets don't cross routers, so another awake machine on the same network sends them. A machine that doesn't come back after 3 tries is marked **won't wake**, and jobs only it can run wait until it connects again. Wake-on-LAN on laptops that use Modern Standby isn't verified yet.
 
@@ -33,7 +40,7 @@ A per-user install has no administrator, so it changes nothing: the dashboard sh
 
 ### On the dashboard
 
-Where auto-sleep works, a machine has an **Auto-sleep** toggle. Where something only you can fix stops it, such as the cable in a USB adapter instead of the built-in port, or Wake-on-LAN off in the firmware, the Auto-sleep button is dashed, and opens what to do. Where nothing can make a machine sleep and wake, such as a Mac without built-in Ethernet, a virtual machine or the coordinator's machine, it has no Auto-sleep at all, and its ⋯ menu says why. Such a machine runs jobs either way. Takt never sleeps a machine running jobs.
+Where auto-sleep works, a machine has an **Auto-sleep** toggle, and its ⋯ menu says after how long it sleeps, which you can change there. Where something only you can fix stops it, such as the cable in a USB adapter instead of the built-in port, or Wake-on-LAN off in the firmware, the Auto-sleep button is dashed, and opens what to do. Where nothing can make a machine sleep and wake, such as a Mac without built-in Ethernet, a virtual machine or the coordinator's machine, it has no Auto-sleep at all, and its ⋯ menu says why. Such a machine runs jobs either way. Takt never sleeps a machine running jobs.
 
 ## A Windows PC between jobs
 
@@ -58,6 +65,15 @@ takt machine set laptop --interactive on
 ```
 
 For a machine someone is using. Takt keeps 2 cores (1 on a machine with 4 or fewer) and 4 GB of memory free for the person, stops overcommitting its CPU sooner, and runs its jobs at the lowest CPU and IO priority. It takes effect at once, for running jobs too. It's on by default on laptops.
+
+To keep more or less on one machine, here or in its ⋯ menu on the dashboard:
+
+```sh
+takt machine set laptop --interactive-cores 4 --interactive-mem 8G
+takt machine set laptop --interactive-cores default --interactive-mem default
+```
+
+Cores go from 1 to all but one of the machine's, memory from 1 GB to all but 1 GB of it. Both stay set while Interactive mode is off.
 
 On Linux, container jobs yield too after a one-time setup that `takt status` prints:
 

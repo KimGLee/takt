@@ -28,8 +28,9 @@ import (
 //     Ethernet), only a quiet line in its ⋯ menu that says why;
 //     a machine not used says "jobs off" on its row, never "stopped since";
 //     a cloud VM shows no Interactive setup note
-//   - the ⋯ menu under the machine's head: Run jobs here, Containers, and
-//     only the VM settings the machine can have, as toggles
+//   - the ⋯ menu under the machine's head: Run jobs here, how long
+//     auto-sleep waits and what Interactive keeps as values to choose,
+//     Containers, and only the VM settings the machine can have, as toggles
 //     where the machine can't have them; a toggle asks the coordinator,
 //     Escape and a click outside close it
 //   - the stats strip's CPU as usage and "load", memory as "% · free" and
@@ -531,15 +532,45 @@ document.getElementById('f').addEventListener('load', () => {
       gpu: menuRows(gm),
       notUsed: (() => { const t = scope('thinkpad') && scope('thinkpad').querySelector('.paused-tag'); return shown(t) && t.textContent === 'jobs off'; })() && !scope('gpu-box').querySelector('.paused-tag'),
     };
+    // The values beside the toggles: how long auto-sleep waits and what
+    // Interactive keeps, each a select with what the machine has now.
+    // Changing one asks the coordinator and shows its answer.
+    if (gm) {
+      const val = (k) => { const mm = menuOf('gpu-box'); return mm && mm.querySelector('select[data-value="' + k + '"]'); };
+      res.menu.values = ['sleep-after', 'keep-cores', 'keep-mem'].map(k => val(k) ? val(k).value + '=' + val(k).selectedOptions[0].textContent : 'missing').join(',');
+      res.menu.coreChoices = val('keep-cores') ? [...val('keep-cores').options].map(o => o.value).join(' ') : 'missing';
+      let asked = '';
+      fw.fetch = async (url, opts) => {
+        asked = url + ' ' + opts.headers['X-Takt'] + ' ' + opts.body;
+        return { ok: true, json: async () => ({ machine: 'gpu-box', sleep_after_sec: 1800, keep_cores: 2, keep_mem_mb: 4096 }) };
+      };
+      if (val('sleep-after')) {
+        val('sleep-after').value = '1800';
+        val('sleep-after').dispatchEvent(new fw.Event('change', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 40));
+        const auto = head('gpu-box').querySelector('[data-autosleep]');
+        res.menu.valueSet = asked === '/api/auto-sleep-after 1 {"machine":"gpu-box","seconds":1800}' && !!val('sleep-after') && val('sleep-after').value === '1800'
+          && !!auto && /after 30 minutes idle/.test(auto.title);
+      }
+      // A refusal says why under the menu, and the value goes back.
+      fw.fetch = async () => ({ ok: false, json: async () => ({ error: 'gpu-box has 12 cores' }) });
+      if (val('keep-cores')) {
+        val('keep-cores').value = '8';
+        val('keep-cores').dispatchEvent(new fw.Event('change', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 40));
+        res.menu.valueRefused = !!val('keep-cores') && val('keep-cores').value === '2' && !val('keep-cores').disabled
+          && menuOf('gpu-box').querySelector('.mm-status').textContent === 'gpu-box has 12 cores';
+      }
+    }
     // Toggling Windows VMs asks the coordinator and says what it does;
     // Escape closes the menu and gives its button the focus back.
-    if (gm) {
+    if (menuOf('gpu-box')) {
       let asked = '';
       fw.fetch = async (url, opts) => {
         asked = url + ' ' + opts.headers['X-Takt'] + ' ' + opts.body;
         return { ok: true, json: async () => ({ machine: 'gpu-box', capabilities: [{ key: 'windows_vms', label: 'Windows VMs', on: false }, { key: 'macos_vms', label: 'macOS VMs', why_not: 'only on a Mac' }] }) };
       };
-      gm.querySelector('[data-cap="windows_vms"]').dispatchEvent(click());
+      menuOf('gpu-box').querySelector('[data-cap="windows_vms"]').dispatchEvent(click());
       await new Promise(r => setTimeout(r, 40));
       const now = menuOf('gpu-box');
       res.menu.toggled = asked === '/api/capability 1 {"machine":"gpu-box","key":"windows_vms","on":false}' && !!now
@@ -813,6 +844,8 @@ type layoutResult struct {
 	Menu      struct {
 		Open, NotUsed, Toggled, Escape, Outside bool
 		GPU, Mac, Thinkpad                      string
+		Values, CoreChoices                     string
+		ValueSet, ValueRefused                  bool
 	} `json:"menu"`
 	OffRow  []string `json:"offRow"`
 	StaleOK bool     `json:"staleOK"`
@@ -922,8 +955,12 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 	// The ⋯ menu: what the machine runs, with what it can't have greyed.
 	mm := m.Menu
 	check(mm.Open, "gpu-box's menu isn't open under its head with its button expanded")
-	check(mm.GPU == "Run jobs here(on),Containers,Windows VMs(on)", "gpu-box's menu %q", mm.GPU)
-	check(mm.Mac == "Run jobs here(on),Containers,macOS VMs(on),Linux VM for containers(on)", "mac-studio's menu %q", mm.Mac)
+	check(mm.GPU == "Run jobs here(on),Auto-sleep,Interactive,Containers,Windows VMs(on)", "gpu-box's menu %q", mm.GPU)
+	check(mm.Mac == "Run jobs here(on),Auto-sleep,Interactive,Containers,macOS VMs(on),Linux VM for containers(on)", "mac-studio's menu %q", mm.Mac)
+	check(mm.Values == "600=10 minutes,2=2 cores,4096=4G", "gpu-box's menu values %q, want Takt's own", mm.Values)
+	check(mm.CoreChoices == "1 2 3 4 6 8", "gpu-box (12 cores) offers to keep %q cores", mm.CoreChoices)
+	check(mm.ValueSet, "choosing 30 minutes in the menu didn't ask the coordinator, show it, and say so on Auto-sleep")
+	check(mm.ValueRefused, "a refused value didn't go back and say why under the menu")
 	check(mm.Thinkpad == "Run jobs here(off)", "thinkpad's menu starts %q, want Run jobs here off", mm.Thinkpad)
 	check(mm.NotUsed, "thinkpad's row doesn't say \"jobs off\", or gpu-box's does")
 	check(mm.Toggled, "turning Windows VMs off from the menu didn't ask the coordinator and say the image is deleted")

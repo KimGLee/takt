@@ -78,21 +78,29 @@ func fmtGB(mb int) string {
 	}
 }
 
+// GB says an amount of memory as refusals do: "512 MB", "1.5 GB", "4 GB".
+func GB(mb int) string { return fmtGB(mb) }
+
 // InteractiveMemMB is the memory Takt keeps unbooked, and free, on a machine
-// in Interactive mode, for the person using it.
+// in Interactive mode, for the person using it, unless someone set another
+// amount for the machine (model.Machine.InteractiveKeepMemMB).
 const InteractiveMemMB = 4096
 
-// InteractiveCores is how many of m's cores Takt keeps unbooked for the person
-// using it in Interactive mode: 2, or 1 on a machine with 4 cores or fewer, and
-// never all of them.
-func InteractiveCores(m model.Machine) int {
-	if !m.InteractiveMode() {
-		return 0
-	}
+// MinKeepMemMB is the least memory someone can have Interactive mode keep,
+// and the least it leaves for jobs.
+const MinKeepMemMB = 1024
+
+// KeepCores is how many of m's cores Interactive mode keeps unbooked for the
+// person using it, on or off: what someone set for the machine, else 2, or
+// 1 on a machine with 4 cores or fewer, and never all of them.
+func KeepCores(m model.Machine) int {
 	c := m.Cores
 	r := 2
 	if c <= 4 {
 		r = 1
+	}
+	if m.InteractiveKeepCores > 0 {
+		r = m.InteractiveKeepCores
 	}
 	if r >= c {
 		r = c - 1
@@ -100,12 +108,42 @@ func InteractiveCores(m model.Machine) int {
 	return max(r, 0)
 }
 
-// InteractiveMem is the memory Takt keeps unbooked on m for its person, or 0.
+// KeepMemMB is the memory Interactive mode keeps unbooked on m, on or off:
+// what someone set for the machine, never more than MaxKeepMemMB, else
+// InteractiveMemMB.
+func KeepMemMB(m model.Machine) int {
+	k := m.InteractiveKeepMemMB
+	if k <= 0 {
+		return InteractiveMemMB
+	}
+	if m.MemTotalMB > 0 {
+		k = min(k, MaxKeepMemMB(m))
+	}
+	return k
+}
+
+// MaxKeepMemMB is the most memory someone can have Interactive mode keep on
+// m: all of it but MinKeepMemMB, which stays for jobs.
+func MaxKeepMemMB(m model.Machine) int {
+	return max(m.MemTotalMB-MinKeepMemMB, 0)
+}
+
+// InteractiveCores is how many of m's cores Takt keeps unbooked for the person
+// using it in Interactive mode (KeepCores), or 0.
+func InteractiveCores(m model.Machine) int {
+	if !m.InteractiveMode() {
+		return 0
+	}
+	return KeepCores(m)
+}
+
+// InteractiveMem is the memory Takt keeps unbooked on m for its person
+// (KeepMemMB), or 0.
 func InteractiveMem(m model.Machine) int {
 	if !m.InteractiveMode() {
 		return 0
 	}
-	return InteractiveMemMB
+	return KeepMemMB(m)
 }
 
 // bookableCores are the cores jobs may reserve on m: all of them, less what
@@ -122,7 +160,7 @@ func bookableMemMB(m model.Machine) int {
 func memHeadroomMB(m model.Machine) int {
 	if m.InteractiveMode() {
 		// Interactive mode keeps this much really free, not only unbooked.
-		return InteractiveMemMB
+		return KeepMemMB(m)
 	}
 	if m.MemTotalMB > 0 {
 		prop := m.MemTotalMB / 20 // 5% of total RAM

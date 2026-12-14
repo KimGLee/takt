@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"takt.now/takt/internal/sched"
 )
 
 //go:embed dashboard.html
@@ -60,6 +62,10 @@ func (c *Coordinator) WebHandler() http.Handler {
 		Machine string `json:"machine"`
 		On      *bool  `json:"on"`
 		Key     string `json:"key,omitempty"` // which capability, for /api/capability
+		// The values in a machine's menu; 0 is Takt's own again.
+		Seconds *int `json:"seconds,omitempty"` // for /api/auto-sleep-after
+		Cores   *int `json:"cores,omitempty"`   // for /api/interactive-keep
+		MemMB   *int `json:"mem_mb,omitempty"`  // for /api/interactive-keep
 	}
 	machineFrom := func(w http.ResponseWriter, r *http.Request, what string) (dashReq, bool) {
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -146,6 +152,44 @@ func (c *Coordinator) WebHandler() http.Handler {
 			return
 		}
 		writeJSON(w, map[string]any{"machine": req.Machine, "auto_sleep": *req.On}, nil)
+	})
+	// The same as takt machine set <m> --auto-sleep-after, and --interactive-cores
+	// and --interactive-mem: the values in a machine's menu. They answer
+	// what the machine has now.
+	menuValues := func(name string) map[string]any {
+		m, _, _ := c.store.GetMachine(name)
+		return map[string]any{"machine": name, "sleep_after_sec": int(m.SleepsAfter() / time.Second), "keep_cores": sched.KeepCores(m), "keep_mem_mb": sched.KeepMemMB(m),
+			"interactive_cores": sched.InteractiveCores(m), "interactive_mem_mb": sched.InteractiveMem(m)}
+	}
+	mux.HandleFunc("POST /api/auto-sleep-after", func(w http.ResponseWriter, r *http.Request) {
+		req, ok := machineFrom(w, r, "changing auto-sleep")
+		if !ok {
+			return
+		}
+		if req.Seconds == nil {
+			http.Error(w, `{"error":"after how long?"}`, http.StatusBadRequest)
+			return
+		}
+		if err := c.SetAutoSleepAfter(req.Machine, time.Duration(*req.Seconds)*time.Second, "the dashboard ("+r.RemoteAddr+")"); err != nil {
+			conflict(w, err)
+			return
+		}
+		writeJSON(w, menuValues(req.Machine), nil)
+	})
+	mux.HandleFunc("POST /api/interactive-keep", func(w http.ResponseWriter, r *http.Request) {
+		req, ok := machineFrom(w, r, "changing Interactive mode")
+		if !ok {
+			return
+		}
+		if req.Cores == nil && req.MemMB == nil {
+			http.Error(w, `{"error":"how much?"}`, http.StatusBadRequest)
+			return
+		}
+		if err := c.SetInteractiveKeep(req.Machine, req.Cores, req.MemMB, "the dashboard ("+r.RemoteAddr+")"); err != nil {
+			conflict(w, err)
+			return
+		}
+		writeJSON(w, menuValues(req.Machine), nil)
 	})
 	// The same as takt machine set <m> --interactive on|off.
 	mux.HandleFunc("POST /api/interactive", func(w http.ResponseWriter, r *http.Request) {
