@@ -20,7 +20,7 @@ import (
 
 const (
 	// AutoSleepAfter is how long a machine with auto-sleep on stays idle first.
-	AutoSleepAfter = 30 * time.Minute
+	AutoSleepAfter = 10 * time.Minute
 	// WakeTimeout is how long Wake waits for the worker to dial back in.
 	WakeTimeout = 3 * time.Minute
 	// rewakeAfter keeps auto-wake from sending packets every tick. Short: a

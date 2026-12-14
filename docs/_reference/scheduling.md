@@ -76,7 +76,7 @@ A Windows job prefers a joined Windows machine with room over a VM, since it sta
 
 Sleeping machines are capacity too. When a job has no feasible awake machine, or the best one would have to overcommit, and an asleep machine with auto-sleep on would take it outright, the coordinator wakes that machine with Wake-on-LAN and holds the job for it. Jobs held for the same machine count against it, so one wake isn't promised to more work than fits. If the machine isn't back within 3 minutes, the job overcommits after all.
 
-An auto-sleep machine sleeps after 30 minutes with no jobs, when nothing queued could run on it.
+An auto-sleep machine sleeps after 10 minutes with no jobs, when nothing queued could run on it.
 
 ## Learned sizing
 
