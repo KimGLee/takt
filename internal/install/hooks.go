@@ -71,6 +71,11 @@ func AddHook(path, takt string) (changed bool, err error) {
 	return editHooks(path, func(hooks map[string]any) (bool, error) {
 		changed := false
 		for _, th := range taktHooks {
+			// Claude Code registers tools in settings.json. Keep Codex's
+			// hooks.json matcher stable so an upgrade preserves trust.
+			if th == preToolHook && filepath.Base(path) == "settings.json" {
+				th.matcher = "Bash|Write"
+			}
 			list, err := eventList(path, hooks, th.event)
 			if err != nil {
 				return false, err
@@ -89,6 +94,7 @@ func AddHook(path, takt string) (changed bool, err error) {
 // cmd when there is one (takt moved), else adds a group with it.
 func addTaktHook(list []any, th taktHook, cmd string) ([]any, bool) {
 	found, changed := false, false
+	legacyShared, coversWrite := false, false
 	for _, g := range list {
 		group, _ := g.(map[string]any)
 		hooks, _ := group["hooks"].([]any)
@@ -96,6 +102,19 @@ func addTaktHook(list []any, th taktHook, cmd string) ([]any, bool) {
 			entry, _ := h.(map[string]any)
 			if c, _ := entry["command"].(string); entry != nil && hookProgram(c, th.args) != "" {
 				found = true
+				if th.matcher == "Bash|Write" {
+					switch group["matcher"] {
+					case "Bash":
+						if len(hooks) == 1 {
+							group["matcher"] = th.matcher
+							changed, coversWrite = true, true
+						} else {
+							legacyShared = true
+						}
+					case "Write", "Bash|Write", nil, "":
+						coversWrite = true
+					}
+				}
 				if c != cmd {
 					entry["command"] = cmd
 					changed = true
@@ -103,11 +122,13 @@ func addTaktHook(list []any, th taktHook, cmd string) ([]any, bool) {
 			}
 		}
 	}
-	if found {
+	if found && (!legacyShared || coversWrite) {
 		return list, changed
 	}
 	group := map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd, "timeout": 10}}}
-	if th.matcher != "" {
+	if legacyShared {
+		group["matcher"] = "Write"
+	} else if th.matcher != "" {
 		group["matcher"] = th.matcher
 	}
 	return append(list, group), true

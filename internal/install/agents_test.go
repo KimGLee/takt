@@ -87,7 +87,11 @@ func TestSetupAgentsAndRemoveThem(t *testing.T) {
 	}
 
 	for _, rel := range []string{".claude/settings.json", ".codex/hooks.json"} {
-		if got := preToolCommands(t, filepath.Join(home, rel)); len(got) != 1 || got[0] != "Bash: /opt/takt hook pre-tool" {
+		matcher := "Bash"
+		if strings.HasPrefix(rel, ".claude/") {
+			matcher += "|Write"
+		}
+		if got := preToolCommands(t, filepath.Join(home, rel)); len(got) != 1 || got[0] != matcher+": /opt/takt hook pre-tool" {
 			t.Errorf("%s: %q", rel, got)
 		}
 	}
@@ -152,7 +156,7 @@ func TestRefreshAddsTheSessionHook(t *testing.T) {
 	if got := sessionCommands(t, settings); len(got) != 1 || got[0] != ": "+takt+" hook session-start" {
 		t.Fatalf("session hooks: %q", got)
 	}
-	if got := preToolCommands(t, settings); len(got) != 1 || got[0] != "Bash: "+takt+" hook pre-tool" {
+	if got := preToolCommands(t, settings); len(got) != 1 || got[0] != "Bash|Write: "+takt+" hook pre-tool" {
 		t.Fatalf("pre-tool hooks: %q", got)
 	}
 	// No Takt hook at all: an update adds none.
@@ -180,7 +184,7 @@ func TestRefreshRepointsHooksWhoseTaktIsGone(t *testing.T) {
 	_ = os.MkdirAll(filepath.Dir(settings), 0o755)
 	_ = os.WriteFile(settings, []byte(`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"`+gone+` hook pre-tool"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"`+gone+` hook session-start"}]}]}}`), 0o644)
 	RefreshSkills(home)
-	if got := preToolCommands(t, settings); len(got) != 1 || got[0] != "Bash: "+now+" hook pre-tool" {
+	if got := preToolCommands(t, settings); len(got) != 1 || got[0] != "Bash|Write: "+now+" hook pre-tool" {
 		t.Fatalf("pre-tool hooks: %q", got)
 	}
 	if got := sessionCommands(t, settings); len(got) != 1 || got[0] != ": "+now+" hook session-start" {

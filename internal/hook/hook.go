@@ -127,7 +127,14 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 	}
 	stray := ""
 	if f == nil && scratchDir != "" {
-		stray = strayFolder(command, in.Cwd, getenv("HOME"), scratch.Root(getenv))
+		root := scratch.Root(getenv)
+		if in.ToolName == "Write" {
+			var path string
+			_ = json.Unmarshal(in.ToolInput["file_path"], &path)
+			stray = strayPath(path, in.Cwd, getenv("HOME"), root)
+		} else {
+			stray = strayFolder(command, in.Cwd, getenv("HOME"), root)
+		}
 	}
 	switch {
 	case stray != "":

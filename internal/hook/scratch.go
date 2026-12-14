@@ -48,41 +48,52 @@ var exists = func(p string) bool { _, err := os.Lstat(p); return err == nil }
 // add, with a path written out. An entry that is already there is some
 // tool's own and stays allowed.
 func strayFolder(command, cwd, home, scratchRoot string) string {
+	for _, c := range parse(command) {
+		for _, path := range madeFolders(c.texts()) {
+			if strings.ContainsAny(path, "$`*?") {
+				continue // not a path this reader can follow in a shell command
+			}
+			if top := strayPath(path, cwd, home, scratchRoot); top != "" {
+				return top
+			}
+		}
+	}
+	return ""
+}
+
+// strayPath returns the first new entry in a shared temp or cache folder.
+func strayPath(path, cwd, home, scratchRoot string) string {
+	if path == "" {
+		return ""
+	}
 	shared := []string{"/tmp", "/var/tmp"}
 	if home != "" {
 		shared = append(shared, filepath.Join(home, ".cache"))
 	}
-	for _, c := range parse(command) {
-		for _, target := range madeFolders(c.texts()) {
-			p := target
-			switch {
-			case strings.ContainsAny(p, "$`*?"):
-				continue // not a path this reader can follow
-			case p == "~" || strings.HasPrefix(p, "~/"):
-				if home == "" {
-					continue
-				}
-				p = filepath.Join(home, p[1:])
-			case !filepath.IsAbs(p):
-				if cwd == "" {
-					continue
-				}
-				p = filepath.Join(cwd, p)
-			}
-			p = filepath.Clean(p)
-			if scratchRoot != "" && (p == scratchRoot || strings.HasPrefix(p, scratchRoot+string(filepath.Separator))) {
-				continue
-			}
-			for _, s := range shared {
-				rel, err := filepath.Rel(s, p)
-				if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-					continue
-				}
-				top := filepath.Join(s, strings.Split(rel, string(filepath.Separator))[0])
-				if !exists(top) {
-					return top
-				}
-			}
+	switch {
+	case path == "~" || strings.HasPrefix(path, "~/"):
+		if home == "" {
+			return ""
+		}
+		path = filepath.Join(home, path[1:])
+	case !filepath.IsAbs(path):
+		if cwd == "" {
+			return ""
+		}
+		path = filepath.Join(cwd, path)
+	}
+	path = filepath.Clean(path)
+	if scratchRoot != "" && (path == scratchRoot || strings.HasPrefix(path, scratchRoot+string(filepath.Separator))) {
+		return ""
+	}
+	for _, dir := range shared {
+		rel, err := filepath.Rel(dir, path)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		top := filepath.Join(dir, strings.Split(rel, string(filepath.Separator))[0])
+		if !exists(top) {
+			return top
 		}
 	}
 	return ""
@@ -143,5 +154,5 @@ func madeFolders(w []string) []string {
 
 // strayReason is the deny for a command that would make stray.
 func strayReason(stray, dir string) string {
-	return "Takt: " + stray + " would be a new folder that nothing ever removes. Make it in this session's scratch folder instead: " + dir + " ($TAKT_SCRATCH). Takt removes that a few days after the session ends, and keeps a checkout whose work is on no remote."
+	return "Takt: " + stray + " would leave a new entry that nothing ever removes. Make it in this session's scratch folder instead: " + dir + " ($TAKT_SCRATCH). Takt removes that a few days after the session ends, and keeps a checkout whose work is on no remote."
 }

@@ -63,7 +63,7 @@ func TestAddHookMergesOnceAndRemoves(t *testing.T) {
 		t.Fatalf("add: %v %v", changed, err)
 	}
 	got := preToolCommands(t, p)
-	if len(got) != 2 || got[0] != "Bash: my-guard" || got[1] != "Bash: /usr/bin/takt hook pre-tool" {
+	if len(got) != 2 || got[0] != "Bash: my-guard" || got[1] != "Bash|Write: /usr/bin/takt hook pre-tool" {
 		t.Fatalf("after add: %q", got)
 	}
 	// The session hook goes beside the person's own, with no matcher: it
@@ -90,7 +90,7 @@ func TestAddHookMergesOnceAndRemoves(t *testing.T) {
 	if changed, _ := AddHook(p, "/opt/my tools/takt"); !changed {
 		t.Fatal("a moved takt didn't update the hook")
 	}
-	if got := preToolCommands(t, p); len(got) != 2 || got[1] != `Bash: "/opt/my tools/takt" hook pre-tool` {
+	if got := preToolCommands(t, p); len(got) != 2 || got[1] != `Bash|Write: "/opt/my tools/takt" hook pre-tool` {
 		t.Fatalf("after move: %q", got)
 	}
 	if got := sessionCommands(t, p); len(got) != 2 || got[1] != `: "/opt/my tools/takt" hook session-start` {
@@ -122,7 +122,7 @@ func TestAddHookFreshAndUnreadable(t *testing.T) {
 	if _, err := AddHook(p, "takt"); err != nil {
 		t.Fatal(err)
 	}
-	if got := preToolCommands(t, p); len(got) != 1 || got[0] != "Bash: takt hook pre-tool" {
+	if got := preToolCommands(t, p); len(got) != 1 || got[0] != "Bash|Write: takt hook pre-tool" {
 		t.Fatalf("fresh: %q", got)
 	}
 	if _, err := RemoveHook(p); err != nil {
@@ -179,5 +179,22 @@ func TestInstallHooksAndRemoveAgents(t *testing.T) {
 	RemoveAgents(home)
 	if got := preToolCommands(t, settings); len(got) != 1 || got[0] != "Bash: my-guard" {
 		t.Fatalf("after uninstall: %q", got)
+	}
+}
+
+func TestWriteHookUpgradeKeepsOtherBashHooksOnBash(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	old := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"my-guard"},{"type":"command","command":"takt hook pre-tool"}]}]}}`
+	if err := os.WriteFile(p, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := AddHook(p, "takt"); err != nil {
+			t.Fatal(err)
+		}
+		got := preToolCommands(t, p)
+		if len(got) != 3 || got[0] != "Bash: my-guard" || got[1] != "Bash: takt hook pre-tool" || got[2] != "Write: takt hook pre-tool" {
+			t.Fatalf("upgraded hooks: %q", got)
+		}
 	}
 }

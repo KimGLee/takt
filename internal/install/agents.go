@@ -460,7 +460,7 @@ func refreshHooks(home string) {
 				continue // not a takt Takt would know its hooks by
 			}
 			prog = now
-		} else if progs[sessionStartHook] != "" {
+		} else if progs[sessionStartHook] != "" && a.key != "claude" {
 			continue
 		}
 		_, _ = AddHook(p, prog)

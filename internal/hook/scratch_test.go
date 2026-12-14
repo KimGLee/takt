@@ -57,14 +57,17 @@ func TestSessionGetsAScratchFolderAndStrayFoldersAreTurnedAway(t *testing.T) {
 		t.Fatalf("env file: %s", b)
 	}
 
-	pre := func(session, command string) hookOutput {
-		in, _ := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": session, "cwd": home,
-			"tool_input": map[string]string{"command": command}})
+	call := func(session, tool string, input map[string]string) hookOutput {
+		in, _ := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": tool, "session_id": session, "cwd": home,
+			"tool_input": input})
 		var buf bytes.Buffer
 		PreTool(bytes.NewReader(in), &buf, getenv)
 		var o output
 		_ = json.Unmarshal(buf.Bytes(), &o)
 		return o.HookSpecificOutput
+	}
+	pre := func(session, command string) hookOutput {
+		return call(session, "Bash", map[string]string{"command": command})
 	}
 	if o := pre("abc123", "mkdir -p ~/.cache/task-shots"); o.PermissionDecision != "deny" || !strings.Contains(o.PermissionDecisionReason, dir) {
 		t.Fatalf("a stray folder went through: %+v", o)
@@ -75,6 +78,14 @@ func TestSessionGetsAScratchFolderAndStrayFoldersAreTurnedAway(t *testing.T) {
 	// A session Takt gave no folder has nowhere to be sent: it runs as before.
 	if o := pre("other", "mkdir -p ~/.cache/task-shots"); o.PermissionDecision != "" {
 		t.Fatalf("a session with no scratch folder was turned away: %+v", o)
+	}
+	for _, path := range []string{".cache/fresh/out.txt", filepath.Join(home, ".cache", "loose.txt")} {
+		if o := call("abc123", "Write", map[string]string{"file_path": path}); o.PermissionDecision != "deny" {
+			t.Fatalf("Write to %s was allowed: %+v", path, o)
+		}
+	}
+	if o := call("abc123", "Write", map[string]string{"file_path": filepath.Join(dir, "notes.txt")}); o.PermissionDecision != "" {
+		t.Fatalf("Write to the scratch folder: %+v", o)
 	}
 	env["TAKT_SCRATCH"] = "off"
 	if o := pre("abc123", "mkdir -p ~/.cache/task-shots"); o.PermissionDecision != "" {

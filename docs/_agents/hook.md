@@ -37,7 +37,7 @@ Takt: this session's scratch folder is /home/you/.cache/takt/scratch/445f92d67f2
 | When a folder goes | Three days after its session ended, so a session you resume finds its files. Each new session removes the folders past their time, and [`takt gc`](/cli/#takt-gc) does it now |
 | What is never removed | A folder holding a checkout with uncommitted changes, or with commits that are on no remote. `takt gc` names it |
 
-The command hook then turns away the usual ways of making a stray folder: `mkdir`, `git clone` and `git worktree add` with a path that would be a new entry of `~/.cache`, `/tmp` or `/var/tmp`. The agent is told its scratch folder instead. Entries that already exist there, such as a browser's or a package manager's cache, stay usable.
+The hook turns away `mkdir`, `git clone`, `git worktree add`, and Claude Code's Write tool when the path would create a new entry under `~/.cache`, `/tmp`, or `/var/tmp`. The agent gets its scratch folder path. Existing entries, such as a browser's or package manager's cache, stay usable.
 
 This steers agents, and it is no sandbox: a script that makes folders itself still can.
 

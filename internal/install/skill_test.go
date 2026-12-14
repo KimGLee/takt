@@ -92,7 +92,7 @@ func TestClaudePluginSkillMatchesEmbedded(t *testing.T) {
 
 func TestClaudePluginRegistersTheHook(t *testing.T) {
 	p := filepath.Join("..", "..", "plugins", "claude-code", "hooks", "hooks.json")
-	if got := preToolCommands(t, p); len(got) != 1 || got[0] != "Bash: takt hook pre-tool" {
+	if got := preToolCommands(t, p); len(got) != 1 || got[0] != "Bash|Write: takt hook pre-tool" {
 		t.Fatalf("plugin hooks: %q", got)
 	}
 	if got := sessionCommands(t, p); len(got) != 1 || got[0] != ": takt hook session-start" {
