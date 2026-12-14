@@ -534,7 +534,22 @@ func runServe() int {
 			// forgets its coordinator and stays stopped: its supervisor sees
 			// the config gone, and the Windows service stops cleanly.
 			logf("takt worker: %s was removed from Takt; it stays stopped until it joins again (sudo takt uninstall removes Takt from this machine)", cfg.Name)
+			// The coordinator's tunnel key goes now, as on a per-user
+			// install: this machine left the fleet, and the key that let
+			// the coordinator open a tunnel to it has no more use.
+			for _, who := range removePeopleTunnelKeys() {
+				logf("takt worker: removed the coordinator's tunnel key from %s's authorized_keys", who)
+			}
 			_ = os.Remove(linkConfigPath())
+			if sys, ok := paths.SystemInstall(); ok && runtime.GOOS == "linux" {
+				// A key added for root, or for a login that isn't one of
+				// Takt's people, is root's to remove: the service's root
+				// step does it before the next start, which then finds no
+				// config and stays stopped.
+				if os.WriteFile(sysinstall.LeftFleetMarker(sys), nil, 0o600) == nil {
+					return 1
+				}
+			}
 			return sysinstall.ExitRemoved
 		}
 		logf("takt worker: %s was removed from Takt; uninstalling", cfg.Name)
@@ -936,21 +951,5 @@ func TeachAgents(out io.Writer) install.AgentSetup {
 // removeTunnelKey takes out of authorized_keys the line takt join added
 // for the coordinator's SSH tunnel (it ends with the takt-tunnel comment).
 func removeTunnelKey(home string) {
-	p := filepath.Join(home, ".ssh", "authorized_keys")
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return
-	}
-	var kept []string
-	changed := false
-	for _, l := range strings.Split(string(b), "\n") {
-		if strings.HasSuffix(strings.TrimSpace(l), " takt-tunnel") {
-			changed = true
-			continue
-		}
-		kept = append(kept, l)
-	}
-	if changed {
-		_ = os.WriteFile(p, []byte(strings.Join(kept, "\n")), 0o600)
-	}
+	sysinstall.RemoveTunnelKey(home)
 }

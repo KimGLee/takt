@@ -64,7 +64,7 @@ A Linux VM you rent joins like a machine at home. We tried the smallest Hetzner 
 
 **1. Make the coordinator reachable.** The worker dials out to the coordinator on port 7743, which a VPS can't reach at home by itself. Two ways:
 
-1. **An SSH tunnel Takt keeps up.** `takt join vps-1 --tunnel` puts a key of the coordinator's own on the VPS, allowed only to listen on its `127.0.0.1:7743` (no shell), and keeps `ssh -N -R` open from the coordinator's machine, reconnecting when it drops. No tailnet, and no port open at home. The machine's card says it's "reached through an SSH tunnel from" the coordinator, and `takt remove` closes the tunnel and takes the key back out. In our trial with a hand-made tunnel, the worker reconnected 9 s after it dropped and kept its settings.
+1. **An SSH tunnel Takt keeps up.** `takt join vps-1 --tunnel` puts a key of the coordinator's own on the VPS, allowed only to listen on its `127.0.0.1:7743` (no shell), and keeps `ssh -N -R` open from the coordinator's machine, reconnecting when it drops. No tailnet, and no port open at home. The machine's card says it's "reached through an SSH tunnel from" the coordinator, and `takt remove` closes the tunnel and takes the key back out, once the machine's worker hears it was removed. In our trial with a hand-made tunnel, the worker reconnected 9 s after it dropped and kept its settings.
 2. **A tailnet**, better for machines you keep: put the VPS on Tailscale and join it with `takt join vps-1 --host <the coordinator's tailnet name>`.
 
 **2. Prepare the VM.**

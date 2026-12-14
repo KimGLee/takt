@@ -461,6 +461,7 @@ func Uninstall(keepAccount bool, out func(string)) error {
 		}
 	}
 	_ = systemctl("daemon-reload")
+	removeTunnelKeys(sys, out)
 	revertPower(sys, out) // before its record in the state goes
 	removeTree := func(p string) {
 		if p == "" || !exists(p) {

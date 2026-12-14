@@ -300,6 +300,7 @@ func Uninstall(keepAccount bool, out func(string)) error {
 	if err := os.Remove(sudoersPath); err == nil {
 		out("removed " + sudoersPath)
 	}
+	removeTunnelKeys(sys, out)
 	revertPower(sys, out) // before its record in the state goes
 	removeTree := func(p string) {
 		if p == "" || !exists(p) {

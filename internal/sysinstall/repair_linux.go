@@ -26,6 +26,7 @@ func Repair(sys paths.System) (changed, notes []string) {
 	if os.Geteuid() != 0 {
 		return nil, []string{ErrNeedAdmin.Error()}
 	}
+	finishLeaving(sys, func(done string) { changed = append(changed, done) })
 	if want, err := sudoersBody(sys); err == nil && !holdsExactly(sudoersPath, want) {
 		if err := writeSudoers(sys); err != nil {
 			notes = append(notes, err.Error())
