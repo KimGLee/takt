@@ -417,10 +417,11 @@ header {
 .oma-fig.warn strong { color: var(--amber); }
 .oma-fig.hot strong { color: var(--red); }
 .oma-sep { width: 1px; height: 22px; background: var(--line); flex-shrink: 0; }
-/* The History button at the right of a machine's head: its figures'
-   history stays closed until asked for; the figures themselves always show. */
-.lane-head .stats-btn { margin-left: auto; color: var(--muted); }
-.lane-head .stats-btn[aria-expanded="true"] { color: var(--text); border-color: var(--muted); }
+/* A machine's figures always show; a click anywhere on them opens and
+   closes their detail (per-core load, memory breakdown, sensors). */
+.lane-stats[role="button"] { cursor: pointer; }
+.lane-stats[role="button"]:hover, .lane-stats[aria-expanded="true"] { border-color: var(--muted); }
+.lane-stats[role="button"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .oma-drawer {
   display: none;
   margin-bottom: 10px;
@@ -1770,17 +1771,23 @@ function spawnExitChip(machineName, label, state) {
 const expandedStats = new Set();
 const initExpand = new URLSearchParams(location.search).get('expand');
 if (initExpand) initExpand.split(',').forEach(x => x && expandedStats.add(x));
-// A machine's History button opens and closes its figures' history.
-document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('.stats-btn[data-stats]');
+// A click (or Enter or Space) anywhere on a machine's figures opens and
+// closes their detail. The strip element stays across redraws, so focus
+// stays on it.
+function toggleStats(e) {
+  const b = e.target.closest && e.target.closest('.lane-stats[data-stats]');
   if (!b) return;
+  if (e.type === 'keydown') {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+  }
   const name = b.dataset.stats;
   if (expandedStats.has(name)) expandedStats.delete(name);
   else expandedStats.add(name);
   if (lastStatus) render(lastStatus);
-  const again = [...document.querySelectorAll(`.stats-btn[data-stats="${CSS.escape(name)}"]`)].find(x => x.getClientRects().length);
-  if (again) again.focus();
-});
+}
+document.addEventListener('click', toggleStats);
+document.addEventListener('keydown', toggleStats);
 
 function fmtRate(bps) {
   if (!bps || bps < 1024) return `${Math.max(0, Math.round(bps || 0))} B/s`;
@@ -3110,7 +3117,7 @@ function render(st) {
           <span class="lane-name">${esc(machineLabel(m))}</span>${m.os ? `<span class="os-tag">${esc(osLabel(m))}</span>` : ''}
           ${offLabel ? `<span class="offline-tag">${esc(offLabel)}</span>` : ''}${stateTag}${usedTag}${machineCtls(m)}
         </span>
-      </div>${m.online ? `<button class="wake-btn stats-btn" type="button" data-stats="${esc(m.name)}" aria-expanded="${expandedStats.has(m.name)}" title="Its figures over the last minutes">${expandedStats.has(m.name) ? 'Hide history' : 'History'}</button>` : ''}`);
+      </div>`);
 
     let menuEl = laneEl.querySelector('.menu-slot');
     if (!menuEl) {
@@ -3136,10 +3143,15 @@ function render(st) {
     }
 
     // Its live figures, always (Carmine: never hide a machine's stats);
-    // their history graphs once its History button is pressed.
+    // a click on them opens their detail below.
     const open = m.online && expandedStats.has(m.name);
     const statsEl = laneEl.querySelector('.lane-stats');
     statsEl.style.display = m.online ? '' : 'none';
+    statsEl.dataset.stats = m.name;
+    statsEl.setAttribute('role', 'button');
+    statsEl.tabIndex = 0;
+    statsEl.setAttribute('aria-expanded', String(open));
+    statsEl.setAttribute('aria-label', `${machineLabel(m)}: ${open ? 'hide' : 'show'} detailed stats`);
     setHTML(statsEl, m.online ? renderOmaStrip(m) : '');
     const drawerEl = laneEl.querySelector('.oma-drawer');
     drawerEl.classList.toggle('open', open);

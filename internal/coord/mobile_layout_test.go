@@ -440,12 +440,12 @@ document.getElementById('f').addEventListener('load', () => {
       })(),
       stats: gpuStats ? text(gpuStats) : 'missing',
       // A card: its CPU and memory bars with plain labels, its live figures
-      // always, and their history behind its History button.
+      // always, and their detail a click on those figures away (no button).
       card: (() => {
         const lane = (n) => fd.querySelector('.lane[data-machine="' + n + '"]');
-        const btn = (n) => lane(n) && lane(n).querySelector('.lane-head .stats-btn');
+        const btn = (n) => lane(n) && lane(n).querySelector('.lane-stats[role="button"][tabindex="0"]');
         const lbls = (n) => lane(n) ? [...lane(n).querySelectorAll('.alloc .alloc-lbl')].map(e => e.textContent).join(',') : 'missing';
-        return { gpuBtn: btn('gpu-box') ? btn('gpu-box').textContent : 'missing', laptopBtn: btn('laptop') ? btn('laptop').textContent : 'missing',
+        return { gpuBtn: btn('gpu-box') ? btn('gpu-box').getAttribute('aria-expanded') : 'missing', laptopBtn: btn('laptop') ? btn('laptop').getAttribute('aria-expanded') : 'missing', historyBtns: fd.querySelectorAll('.stats-btn').length,
           dozingLine: lane('dozing') ? text(lane('dozing').querySelector('.tl-empty')) : 'missing', laptopStats: shown(lane('laptop') && lane('laptop').querySelector('.lane-stats')), statsFirst: !!lane('laptop') && !!(lane('laptop').querySelector('.lane-stats').compareDocumentPosition(lane('laptop').querySelector('.alloc')) & Node.DOCUMENT_POSITION_FOLLOWING), laptopDrawer: shown(lane('laptop') && lane('laptop').querySelector('.oma-drawer')), gpuLbls: lbls('gpu-box'),
           stacked: fd.querySelectorAll('.oma-stack').length, gpuCap: lane('gpu-box') ? text(lane('gpu-box').querySelector('.alloc')) : 'missing' };
       })(),
@@ -759,7 +759,7 @@ type layoutResult struct {
 		LaptopStats, LaptopDrawer          bool
 		StatsFirst                         bool
 		DozingLine                         string
-		Stacked                            int
+		Stacked, HistoryBtns               int
 	} `json:"card"`
 	Needs struct {
 		Shown, UnderHeader, Fix bool
@@ -954,12 +954,13 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 			check(!strings.Contains(s, gone), "gpu-box's stats strip %q still says %q", s, gone)
 		}
 		// Every online machine shows its live figures, always (never behind
-		// a button); only their history waits for its History button.
+		// a button); a click on them opens their detail.
 		cd := m.Card
 		check(cd.LaptopStats, "laptop's stats strip is hidden: a machine's stats always show")
 		check(cd.StatsFirst, "laptop's stats strip isn't above its reservation bars")
 		check(cd.DozingLine == "Going to sleep: Takt wakes it when a job needs it", "a machine going to sleep says %q", cd.DozingLine)
-		check(cd.GPUBtn == "Hide history" && cd.LaptopBtn == "History" && !cd.LaptopDrawer, "History buttons %q and %q, laptop history shown %v: want gpu-box open, laptop closed", cd.GPUBtn, cd.LaptopBtn, cd.LaptopDrawer)
+		check(cd.GPUBtn == "true" && cd.LaptopBtn == "false" && !cd.LaptopDrawer, "stats strips say expanded %q and %q, laptop detail shown %v: want gpu-box open, laptop closed", cd.GPUBtn, cd.LaptopBtn, cd.LaptopDrawer)
+		check(cd.HistoryBtns == 0, "%d History buttons left: the stats strip itself opens its detail", cd.HistoryBtns)
 		check(cd.GPULbls == "CPU,Memory" && cd.Stacked > 0, "gpu-box bar labels %q, %d stats labels written downwards: want the strip's labels vertical", cd.GPULbls, cd.Stacked)
 		check(strings.Contains(cd.GPUCap, "10 of 12 cores reserved · 90% busy") && strings.Contains(cd.GPUCap, "of 32G reserved · 23.4G free"), "gpu-box bars say %q", cd.GPUCap)
 		check(m.StaleOK, "offline mac-builder still shows its last-known figures")
