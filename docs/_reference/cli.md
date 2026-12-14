@@ -290,6 +290,18 @@ Usage:
   takt connect --allow SOURCE TARGET | --revoke SOURCE TARGET
   takt connect --list
 
+On the target:
+  --enable            Let this machine accept SSH connections through Takt
+  --disable           Stop this machine accepting SSH connections through
+                      Takt
+
+On the coordinator:
+  --allow             Allow SOURCE to reach TARGET, from the coordinator
+                      only
+  --revoke            Remove SSH access from SOURCE to TARGET and close its
+                      open streams
+  --list              List allowed machine pairs, from the coordinator only
+
 Global options:
   -h, --help          Print this help
   -v, --verbose       Say more, the coordinator's own error details included

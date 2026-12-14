@@ -308,6 +308,10 @@ var commands = []*command{
 			"takt connect --list",
 		},
 		flags: func(fs *flag.FlagSet) { defineConnectFlags(fs) },
+		options: []optionGroup{
+			{"On the target", []string{"enable", "disable"}},
+			{"On the coordinator", []string{"allow", "revoke", "list"}},
+		},
 	},
 	{
 		name: "join", group: "Machines",
