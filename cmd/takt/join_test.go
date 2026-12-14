@@ -232,7 +232,7 @@ func TestJoinThroughTunnel(t *testing.T) {
 		t.Errorf("the worker dials %q", f.lastOpt.Host)
 	}
 	calls, _ := os.ReadFile(log)
-	if !strings.Contains(string(calls), `restrict,port-forwarding,permitlisten="127.0.0.1:17743",command="/bin/false" ssh-ed25519 AAAAC3NzaFAKE takt-tunnel`) {
+	if !strings.Contains(string(calls), `restrict,port-forwarding,permitlisten="127.0.0.1:17743",permitopen="127.0.0.1:1",command="/bin/false" ssh-ed25519 AAAAC3NzaFAKE takt-tunnel`) {
 		t.Errorf("authorized_keys line: %s", calls)
 	}
 	if strings.Contains(string(calls), "coord.example:7743/version") {

@@ -474,9 +474,11 @@ func sshTarget(ctx context.Context, r sshRunner) (host, user string, port int, e
 
 // tunnelKeyLine is the authorized_keys line for the coordinator's tunnel
 // key: no shell, no pty, no agent, nothing but listening on the host's
-// 127.0.0.1:port.
+// 127.0.0.1:port. permitopen names a port nothing listens on, so the key
+// can't open connections from the host either (port-forwarding alone
+// allows both directions).
 func tunnelKeyLine(key string, port int) string {
-	return fmt.Sprintf(`restrict,port-forwarding,permitlisten="127.0.0.1:%d",command="/bin/false" %s`, port, key)
+	return fmt.Sprintf(`restrict,port-forwarding,permitlisten="127.0.0.1:%d",permitopen="127.0.0.1:1",command="/bin/false" %s`, port, key)
 }
 
 // openTunnel puts the coordinator's tunnel key on the host, has the

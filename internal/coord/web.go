@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -319,7 +320,7 @@ func (c *Coordinator) WebHandler() http.Handler {
 			}
 		}
 	})
-	return mux
+	return ownPage(mux)
 }
 
 // ServeWeb starts the read-only live dashboard HTTP/SSE server on addr (local-only by default).
@@ -341,4 +342,43 @@ func (c *Coordinator) ServeWeb(ctx context.Context, addr string) error {
 		return nil
 	}
 	return err
+}
+
+// ownPage refuses a request that reaches the dashboard from this machine
+// under another site's name. A page elsewhere can point its own name at
+// 127.0.0.1 (DNS rebinding) and would then read the fleet and change
+// machines as the dashboard does: the browser sends that page's name as
+// Host, and its address as Origin. A shared dashboard (--web 0.0.0.0:7742)
+// still answers other machines under whatever name they know it by; they
+// can only read.
+func ownPage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		remote, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if ip := net.ParseIP(remote); ip != nil && ip.IsLoopback() {
+			if !localName(r.Host) {
+				http.Error(w, "the dashboard answers this machine only as 127.0.0.1 or localhost", http.StatusForbidden)
+				return
+			}
+			if o := r.Header.Get("Origin"); o != "" {
+				if u, err := url.Parse(o); err != nil || u.Host != r.Host {
+					http.Error(w, "the dashboard takes requests only from its own page", http.StatusForbidden)
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// localName says whether a Host header names this machine itself.
+func localName(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
