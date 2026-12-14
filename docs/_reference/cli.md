@@ -321,11 +321,11 @@ Global options:
 
 Print the line that joins another machine to this fleet.
 
-Paste the line on the other machine as it is. It works once. It names the coordinator by its IP address, which needs nothing on the other machine, and the worker also tries the coordinator's other addresses, its .local and tailnet names among them. takt join-command also prints a join code for the one-line installer, which asks for one.
+Paste the line on the other machine as it is. It works once: the machine that joins with it gets a credential of its own, and the line's token stops working. A machine can't join under the name of a machine that is in the fleet. To put a machine back after it was wiped or replaced, keeping its name and settings, print its line with --replace NAME; or takt remove NAME first, and it joins as a new machine. It names the coordinator by its IP address, which needs nothing on the other machine, and the worker also tries the coordinator's other addresses, its .local and tailnet names among them. takt join-command also prints a join code for the one-line installer, which asks for one.
 
 ```text
 Usage:
-  takt join-command [--windows] [--not-used] [--host ADDRESS]
+  takt join-command [--windows] [--not-used] [--host ADDRESS] [--replace MACHINE]
 
 The line:
   --windows           Print only the Windows (PowerShell) line, on stdout
@@ -333,6 +333,9 @@ The line:
                       no fleet job until you turn that on
   --host ADDRESS      The coordinator address the machine fetches the
                       installer from and dials first, such as a tailnet name
+  --replace MACHINE   Join the machine as `MACHINE`, in place of the machine
+                      in the fleet by that name, which stops being part of
+                      it
 
 Global options:
   -h, --help          Print this help

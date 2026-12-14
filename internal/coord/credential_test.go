@@ -113,7 +113,9 @@ func TestWorkerSwapsItsJoinTokenOverTheLink(t *testing.T) {
 		return nil
 	}
 	hello := link.Hello{Machine: "laptop", Version: model.BuildVersion, OS: runtime.GOOS, Arch: runtime.GOARCH}
-	go func() { _ = link.Serve(ctx, cfg, hello, link.Handler(testWorkerCalls("laptop")), func(string, ...any) {}) }()
+	go func() {
+		_ = link.Serve(ctx, cfg, hello, link.Handler(testWorkerCalls("laptop")), func(string, ...any) {})
+	}()
 	waitFor(t, "laptop to connect", 30*time.Second, func() bool { return c.hub.Connected("laptop") })
 	mu.Lock()
 	cred := stored

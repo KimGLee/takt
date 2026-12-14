@@ -715,7 +715,9 @@ func (w *wizard) joinWithCode(code string) {
 	if err != nil {
 		fatal(err)
 	}
-	cfg.Name = w.machineName()
+	if cfg.Name == "" || w.name != "" { // a code made to replace a machine names it
+		cfg.Name = w.machineName()
+	}
 	w.askTeach()
 	fleet := coordinatorHost(cfg)
 	w.join(cfg, fleet)

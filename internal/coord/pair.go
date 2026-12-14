@@ -281,7 +281,8 @@ func (c *Coordinator) DecidePair(code string, approve bool) (PairRequest, error)
 		return out, nil
 	}
 	p.mu.Unlock()
-	tok, err := c.tokens.mintToken(joinToken{NotUsed: !r.RunJobs})
+	// The token joins as the name that was approved, and no other.
+	tok, err := c.tokens.mintToken(joinToken{NotUsed: !r.RunJobs, For: r.Machine})
 	if err != nil {
 		return PairRequest{}, err
 	}
@@ -456,7 +457,11 @@ func (c *Coordinator) JoinCode(opts JoinOptions) (string, error) {
 	if c.linkPin == "" {
 		return "", errors.New("the coordinator isn't listening for workers (takt serve --link)")
 	}
-	tok, err := c.tokens.mintToken(joinToken{NotUsed: opts.NotUsed})
+	x, err := opts.token()
+	if err != nil {
+		return "", err
+	}
+	tok, err := c.tokens.mintToken(x)
 	if err != nil {
 		return "", err
 	}
@@ -466,7 +471,7 @@ func (c *Coordinator) JoinCode(opts JoinOptions) (string, error) {
 			urls = append([]string{base}, urls...)
 		}
 	}
-	raw, _ := json.Marshal(link.WorkerConfig{URL: urls[0], URLs: urls, Token: tok, Pin: c.linkPin})
+	raw, _ := json.Marshal(link.WorkerConfig{URL: urls[0], URLs: urls, Token: tok, Pin: c.linkPin, Name: opts.Name})
 	return "takt-join-" + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 

@@ -555,6 +555,7 @@ func (c *Client) JoinCommand(ctx context.Context, opts JoinOptions) (JoinLines, 
 		Hosts       []string `json:"hosts"`
 		NotUsed     bool     `json:"not_used"`
 		Host        string   `json:"host"`
+		Replace     bool     `json:"replace"`
 	}
 	var body any
 	if opts != (JoinOptions{}) {
@@ -567,6 +568,9 @@ func (c *Client) JoinCommand(ctx context.Context, opts JoinOptions) (JoinLines, 
 	// would join a machine that takes fleet jobs at once: say so instead.
 	if (opts.NotUsed && !out.NotUsed) || (opts.Host != "" && out.Host != opts.Host) {
 		return JoinLines{}, nil, errors.New("this coordinator runs an older Takt that can't make that join line (--not-used, --host); update it first")
+	}
+	if opts.Replace && !out.Replace {
+		return JoinLines{}, nil, errors.New("this coordinator runs an older Takt that can't make that join line (--replace); update it first")
 	}
 	return JoinLines{Sh: out.Line, PowerShell: out.WindowsLine}, out.Hosts, nil
 }

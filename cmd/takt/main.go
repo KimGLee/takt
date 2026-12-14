@@ -512,9 +512,18 @@ func runJoinCommand(stateDir string, args []string) {
 	parseFlags("join-command", fs, args)
 	noArgs("join-command", fs.Args())
 	windowsOnly, notUsed, host := o.windows, o.notUsed, o.host
-	lines, hosts, err := coord.NewClient(stateDir).JoinCommand(context.Background(), coord.JoinOptions{NotUsed: *notUsed, Host: *host})
+	opts := coord.JoinOptions{NotUsed: *notUsed, Host: *host, Name: *o.replace, Replace: *o.replace != ""}
+	lines, hosts, err := coord.NewClient(stateDir).JoinCommand(context.Background(), opts)
 	if err != nil {
 		fatal(err)
+	}
+	if opts.Replace {
+		// The line's token joins as that machine only: the line says so.
+		lines.Sh += " --name " + opts.Name
+		if lines.PowerShell != "" {
+			lines.PowerShell += " -Name " + opts.Name
+		}
+		fmt.Fprintf(os.Stderr, "The machine that runs this joins as %s, with its settings, and the machine that has that name now stops being part of the fleet.\n", opts.Name)
 	}
 	notUsedNote := "It joins with Run jobs here off: Takt sends it no fleet job until you turn that on (takt machine set <name> --jobs on, or Run jobs here in its ⋯ menu). Meanwhile takt run --machine <name> from the coordinator's machine runs a test job there."
 	if *windowsOnly {
@@ -538,7 +547,7 @@ func runJoinCommand(stateDir string, args []string) {
 		fmt.Println()
 		fmt.Println(lines.PowerShell)
 	}
-	if code, err := coord.NewClient(stateDir).JoinCode(context.Background(), coord.JoinOptions{NotUsed: *notUsed, Host: *host}); err == nil && code != "" {
+	if code, err := coord.NewClient(stateDir).JoinCode(context.Background(), opts); err == nil && code != "" {
 		fmt.Println()
 		fmt.Println("Or install with the one-line installer there and paste this join code when it asks (it works once):")
 		fmt.Println()

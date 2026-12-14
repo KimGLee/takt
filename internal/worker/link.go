@@ -172,6 +172,25 @@ func runJoin(args []string) int {
 	return 0
 }
 
+// previousCredential is the token this machine holds when it joins the
+// same coordinator again under the same name with another token: it shows
+// the coordinator that the machine taking the name is the one that has
+// it, and the worker goes back to it when the new token doesn't join.
+func previousCredential(path string, cfg link.WorkerConfig) string {
+	var old link.WorkerConfig
+	data, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(data, &old) != nil || old.Pin != cfg.Pin || old.Name != cfg.Name {
+		return ""
+	}
+	if old.Previous != "" {
+		return old.Previous // the last join never linked: what came before it still stands
+	}
+	if old.Token == cfg.Token {
+		return ""
+	}
+	return old.Token
+}
+
 // ReadTokenFile reads a join token from path and removes the file: the
 // installer hands the token over in a file only it can read, so it is
 // never among a process's arguments, which every user on the machine sees.
@@ -194,6 +213,8 @@ func Join(cfg link.WorkerConfig) error {
 	data, _ := json.MarshalIndent(cfg, "", "  ")
 	path := linkConfigPath()
 	_ = os.Remove(path + ".next") // an earlier join's half-stored credential is not this one's
+	cfg.Previous = previousCredential(path, cfg)
+	data, _ = json.MarshalIndent(cfg, "", "  ")
 	if sys, ok := paths.SystemInstall(); ok && runtime.GOOS != "windows" {
 		// A system install: root writes the config (the installer, or takt
 		// setup under sudo), the account owns it, and Takt's group reads it.
@@ -466,10 +487,11 @@ func runServe() int {
 		if coordinator == "" {
 			coordinator = saved.Coordinator // an older coordinator names none
 		}
-		if url == saved.URL && coordinator == saved.Coordinator {
+		if url == saved.URL && coordinator == saved.Coordinator && saved.Previous == "" {
 			return
 		}
-		saved.URL, saved.Coordinator = url, coordinator
+		// Linked: what this machine held before its join line is done with.
+		saved.URL, saved.Coordinator, saved.Previous = url, coordinator, ""
 		saved.OnLink, saved.OnLocalNetwork, saved.OnCredential = nil, nil, nil
 		if data, err := json.MarshalIndent(saved, "", "  "); err == nil {
 			_ = os.WriteFile(linkConfigPath(), data, 0o600)
@@ -479,11 +501,11 @@ func runServe() int {
 		// The coordinator hands a worker that connected with its join token
 		// a credential of its own: it replaces the token in the config, and
 		// the join token stops working once the coordinator sees this one.
-		old := saved.Token
-		saved.Token = token
+		old, previous := saved.Token, saved.Previous
+		saved.Token, saved.Previous = token, ""
 		saved.OnLink, saved.OnLocalNetwork, saved.OnCredential = nil, nil, nil
 		if err := storeLinkConfig(linkConfigPath(), saved); err != nil {
-			saved.Token = old
+			saved.Token, saved.Previous = old, previous
 			logf("takt worker: couldn't store the credential the coordinator gave this machine (%v); it keeps its join token for now", err)
 			return err
 		}

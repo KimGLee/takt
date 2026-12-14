@@ -386,6 +386,7 @@ func joinHost(ctx context.Context, client joinClient, r sshRunner, name string, 
 		}
 		opts.Host = fmt.Sprintf("127.0.0.1:%d", r.tunnelPort)
 	}
+	opts.Name = name // the token joins as this machine, and no other
 	lines, _, err := client.JoinCommand(ctx, opts)
 	if err != nil {
 		return err

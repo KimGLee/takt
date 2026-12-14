@@ -27,8 +27,13 @@ type WorkerConfig struct {
 	// finds it. Configs from before list only URL.
 	URLs  []string `json:"urls,omitempty"`
 	Token string   `json:"token"` // minted by takt join-command
-	Pin   string   `json:"pin"`   // sha256//… of the coordinator's key
-	Name  string   `json:"name"`  // the machine's name in Takt
+	// Previous is the credential the machine held when it joined again
+	// with a new join line (Hello.Previous), until a link comes up. When
+	// the coordinator refuses the new token (a join line used before), the
+	// worker goes back to it.
+	Previous string `json:"previous,omitempty"`
+	Pin      string `json:"pin"`  // sha256//… of the coordinator's key
+	Name     string `json:"name"` // the machine's name in Takt
 	// Coordinator is the coordinator's machine name, as it said when the
 	// link last came up: the CLI names it when it doesn't answer.
 	Coordinator string `json:"coordinator,omitempty"`
@@ -58,6 +63,9 @@ var RestartAfter = 3 * time.Minute
 
 // ErrStuck means the worker gave up dialing so that a fresh process can.
 var ErrStuck = errors.New("couldn't reach the coordinator for a while; restarting")
+
+// errRefused marks a link the coordinator refused for its token or name.
+var errRefused = errors.New("")
 
 // Addresses lists where to reach the coordinator, best first.
 func (c WorkerConfig) Addresses() []string {
@@ -93,6 +101,7 @@ func Serve(ctx context.Context, cfg WorkerConfig, hello Hello, handler http.Hand
 		}
 	}
 	tried := 0
+	wentBack, everUp, refused := false, false, ""
 	for {
 		started := time.Now()
 		try := cfg
@@ -109,10 +118,27 @@ func Serve(ctx context.Context, cfg WorkerConfig, hello Hello, handler http.Hand
 		up := false
 		err := serveOnce(ctx, try, hello, handler, func(coordinator string) {
 			up = true
+			if wentBack && !everUp && cfg.OnCredential != nil {
+				_ = cfg.OnCredential(cfg.Token) // the config holds it again
+			}
+			everUp = true
 			if cfg.OnLink != nil {
 				cfg.OnLink(try.URL, coordinator)
 			}
 		})
+		if errors.Is(err, errRefused) && cfg.Previous != "" && !everUp && ctx.Err() == nil {
+			// The new join line doesn't join (used before, expired, its
+			// name taken): the machine is still what it was before it.
+			logf("takt worker: %v; going back to the credential this machine had", err)
+			refused, cfg.Token, cfg.Previous, wentBack = cfg.Token, cfg.Previous, "", true
+			continue
+		}
+		if wentBack && !everUp && errors.Is(err, ErrRevoked) {
+			// Removed before, and the new line didn't join either: that is
+			// a join that failed, not this machine being removed now.
+			logf("takt worker: the credential this machine had was removed from the fleet; join with a new line from takt join-command")
+			cfg.Token, wentBack, err = refused, false, errors.New("the coordinator refused this machine's join line")
+		}
 		if errors.Is(err, ErrRevoked) || ctx.Err() != nil {
 			return err
 		}
@@ -177,6 +203,9 @@ func serveOnce(ctx context.Context, cfg WorkerConfig, hello Hello, handler http.
 	if hello.VMsByDefault {
 		req.Header.Set("X-Takt-VMs-By-Default", "1")
 	}
+	if cfg.Previous != "" {
+		req.Header.Set(PreviousHeader, "Bearer "+cfg.Previous)
+	}
 	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
 	if err := req.Write(conn); err != nil {
 		conn.Close()
@@ -196,7 +225,11 @@ func serveOnce(ctx context.Context, cfg WorkerConfig, hello Hello, handler http.
 		buf := make([]byte, 512)
 		n, _ := resp.Body.Read(buf)
 		conn.Close()
-		return fmt.Errorf("coordinator refused the link: %s %s", resp.Status, strings.TrimSpace(string(buf[:n])))
+		err := fmt.Errorf("coordinator refused the link: %s %s", resp.Status, strings.TrimSpace(string(buf[:n])))
+		if resp.StatusCode == http.StatusUnauthorized {
+			return fmt.Errorf("%w%w", errRefused, err)
+		}
+		return err
 	}
 	_ = conn.SetDeadline(time.Time{})
 	if fresh := resp.Header.Get(CredentialHeader); fresh != "" && cfg.OnCredential != nil {

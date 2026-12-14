@@ -31,6 +31,8 @@ const (
 	// connected with a join token, the credential the worker keeps from
 	// then on. It travels over the pinned TLS connection only.
 	CredentialHeader = "X-Takt-Credential"
+	// PreviousHeader carries Hello.Previous.
+	PreviousHeader = "X-Takt-Previous"
 )
 
 // PingEvery and PingTimeout bound how long a vanished worker still looks
@@ -63,6 +65,10 @@ type Hello struct {
 	Arch    string
 	// VMsByDefault: its setup installed what its VMs need (WorkerConfig).
 	VMsByDefault bool
+	// Previous is the credential this machine held before it joined again
+	// with a new join line: it shows the coordinator that the machine
+	// taking a name is the one that has it.
+	Previous string
 	// LocalIP is the coordinator's address this worker reached, filled in
 	// by the hub: a VM behind the worker can reach the coordinator there.
 	LocalIP string
@@ -102,6 +108,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Arch:    r.Header.Get("X-Takt-Arch"),
 
 		VMsByDefault: r.Header.Get("X-Takt-VMs-By-Default") == "1",
+		Previous:     strings.TrimPrefix(r.Header.Get(PreviousHeader), "Bearer "),
 	}
 	if addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
 		if host, _, err := net.SplitHostPort(addr.String()); err == nil {

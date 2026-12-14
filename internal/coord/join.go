@@ -74,6 +74,13 @@ type joinToken struct {
 	// fleet job lands there first. NotUsedDone once that write happened.
 	NotUsed     bool `json:"not_used,omitempty"`
 	NotUsedDone bool `json:"not_used_done,omitempty"`
+	// For is the only name this token joins as, when whoever made it knew
+	// the name: an approved request's, takt join's, the coordinator's own.
+	For string `json:"for,omitempty"`
+	// Takeover lets this token take its name from a machine that is in the
+	// fleet: the person on the coordinator's machine said so (takt
+	// join-command --replace). The coordinator's own machine always may.
+	Takeover bool `json:"takeover,omitempty"`
 	// Replace marks a join token a worker connected with: the worker is
 	// handed a credential of its own in its place (credential), and the join
 	// token goes once that one is used. Until then it still works, for a
@@ -88,6 +95,7 @@ type joinToken struct {
 type tokenStore struct {
 	path string
 	mu   sync.Mutex
+	said map[string]bool // tokens whose refusal was logged
 }
 
 // UnusedTokenTTL is how long a join token nobody used stays valid.
@@ -192,8 +200,12 @@ func (t *tokenStore) coordinatorMachine(name string) bool {
 var machineName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // auth checks a worker's token. An unused token binds to the name the
-// worker gives; a machine that joins again under the same name (a wiped
-// Mac) takes the name over and its older tokens stop working.
+// worker gives, or only to the name it was made for. A name a machine in
+// the fleet has (a token that isn't revoked) isn't given to another: a new
+// token takes it only when the person on the coordinator's machine said so
+// (Takeover), or when the worker shows the credential that has the name,
+// as a machine that joins again with a new join line does. Its older
+// tokens stop working then.
 func (t *tokenStore) auth(tok string, hello link.Hello) (string, error) {
 	name := strings.ToLower(strings.TrimSuffix(hello.Machine, ".local"))
 	if !machineName.MatchString(name) || name == "local" {
@@ -211,6 +223,30 @@ func (t *tokenStore) auth(tok string, hello link.Hello) (string, error) {
 			return "", link.ErrRevoked
 		}
 		if toks[i].Machine == "" {
+			if want := tokenName(toks[i].For); want != "" && want != name {
+				return "", fmt.Errorf("this token joins %s, not %s: join as %s (--name %s), or print a new line with takt join-command on the coordinator", want, name, want, want)
+			}
+			prev := ""
+			if hello.Previous != "" {
+				prev = hashToken(hello.Previous)
+			}
+			taken, same := false, false
+			for j := range toks {
+				if j != i && toks[j].Machine == name && !toks[j].Revoked {
+					taken = true
+					same = same || toks[j].Hash == prev
+				}
+			}
+			if taken && !same && !toks[i].Takeover && !toks[i].Coordinator {
+				if t.said == nil {
+					t.said = map[string]bool{}
+				}
+				if !t.said[h] { // once a token: the worker dials again and again
+					t.said[h] = true
+					fmt.Fprintf(os.Stderr, "takt: a machine asked to join as %s, which is in the fleet already, and was turned away: takt join-command --replace %s prints a line that puts a machine in its place\n", name, name)
+				}
+				return "", fmt.Errorf("a machine named %s is in the fleet already, so this one can't join as %s: join under another name (--name), or on the coordinator's machine run takt remove %s first, or takt join-command --replace %s for a line that puts this machine in its place", name, name, name, name)
+			}
 			for j := range toks {
 				if j != i && toks[j].Machine == name {
 					toks[j].Revoked = true
@@ -500,6 +536,30 @@ type JoinOptions struct {
 	// Probe makes the lines with no token in them (takt join checks the
 	// address a host would dial before one is minted).
 	Probe bool `json:"probe,omitempty"`
+	// Name is the only name the line's token joins as, when it is known
+	// (takt join <host>). Empty: the name the machine gives.
+	Name string `json:"name,omitempty"`
+	// Replace lets the machine take Name from one that is in the fleet
+	// (takt join-command --replace NAME).
+	Replace bool `json:"replace,omitempty"`
+}
+
+// token is the join token opts asks for.
+func (opts JoinOptions) token() (joinToken, error) {
+	name := tokenName(opts.Name)
+	if name != "" && (!machineName.MatchString(name) || name == legacyLocal) {
+		return joinToken{}, fmt.Errorf("%q isn't a machine name Takt takes (letters, digits and -)", opts.Name)
+	}
+	if opts.Replace && name == "" {
+		return joinToken{}, errors.New("name the machine to replace")
+	}
+	return joinToken{NotUsed: opts.NotUsed, For: name, Takeover: opts.Replace}, nil
+}
+
+// tokenName is a machine's name as a worker's is read when it connects
+// (auth): lower case, without .local.
+func tokenName(name string) string {
+	return strings.ToLower(strings.TrimSuffix(name, ".local"))
 }
 
 var joinHostChars = regexp.MustCompile(`^[A-Za-z0-9._:\[\]%-]+$`)
@@ -568,7 +628,7 @@ func (c *Coordinator) joinSelf(name string) (link.WorkerConfig, error) {
 	if c.linkPin == "" || port == "" {
 		return link.WorkerConfig{}, errors.New("the coordinator isn't listening for workers (takt serve --link)")
 	}
-	tok, err := c.tokens.mintCoordinator()
+	tok, err := c.tokens.mintToken(joinToken{Coordinator: true, For: name})
 	if err != nil {
 		return link.WorkerConfig{}, err
 	}
@@ -585,7 +645,11 @@ func (c *Coordinator) joinLine(opts JoinOptions) (lines JoinLines, token string,
 	}
 	tok := "probe"
 	if !opts.Probe {
-		if tok, err = c.tokens.mintToken(joinToken{NotUsed: opts.NotUsed}); err != nil {
+		x, err := opts.token()
+		if err != nil {
+			return lines, "", err
+		}
+		if tok, err = c.tokens.mintToken(x); err != nil {
 			return lines, "", err
 		}
 	}

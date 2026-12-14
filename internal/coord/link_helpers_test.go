@@ -54,7 +54,10 @@ func linkWorker(t *testing.T, c *Coordinator, name string, own bool) {
 func linkWorkerCalls(t *testing.T, c *Coordinator, name string, own bool, calls map[string]link.Command) context.CancelFunc {
 	t.Helper()
 	port := serveLink(t, c)
-	mint := c.tokens.mint
+	// The same machine each time a test links it again (after a coordinator
+	// restart, say), where a real worker dials with the token it has: its
+	// token here may take the name it already holds.
+	mint := func() (string, error) { return c.tokens.mintToken(joinToken{For: name, Takeover: true}) }
 	if own {
 		mint = c.tokens.mintCoordinator
 	}

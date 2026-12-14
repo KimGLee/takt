@@ -74,3 +74,37 @@ func TestReadTokenFile(t *testing.T) {
 		t.Fatal("read a token from no file")
 	}
 }
+
+// A machine that joins its coordinator again under its name keeps the
+// credential it had beside the new token, until a link comes up: it shows
+// the coordinator whose name it is, and the worker goes back to it when
+// the new token doesn't join.
+func TestPreviousCredential(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "worker.json")
+	write := func(cfg link.WorkerConfig) {
+		data, _ := json.Marshal(cfg)
+		_ = os.WriteFile(path, data, 0o600)
+	}
+	fresh := link.WorkerConfig{Token: "new", Pin: "sha256//k=", Name: "laptop"}
+	if got := previousCredential(path, fresh); got != "" {
+		t.Fatalf("a first join has a previous credential: %q", got)
+	}
+	write(link.WorkerConfig{Token: "mine", Pin: "sha256//k=", Name: "laptop"})
+	if got := previousCredential(path, fresh); got != "mine" {
+		t.Fatalf("joining again: %q", got)
+	}
+	// The last join never linked: what came before it still stands.
+	write(link.WorkerConfig{Token: "spent", Previous: "mine", Pin: "sha256//k=", Name: "laptop"})
+	if got := previousCredential(path, fresh); got != "mine" {
+		t.Fatalf("after a join that never linked: %q", got)
+	}
+	// Another coordinator, or another name: nothing of the old one is shown.
+	write(link.WorkerConfig{Token: "mine", Pin: "sha256//other=", Name: "laptop"})
+	if got := previousCredential(path, fresh); got != "" {
+		t.Fatalf("another coordinator was shown this machine's credential: %q", got)
+	}
+	write(link.WorkerConfig{Token: "mine", Pin: "sha256//k=", Name: "desk"})
+	if got := previousCredential(path, fresh); got != "" {
+		t.Fatalf("under another name: %q", got)
+	}
+}
