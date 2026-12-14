@@ -5,7 +5,7 @@ nav_order: 4
 redirect_from:
   - /design/
   - /prior-art/
-description: "Takt's scheduler in the vocabulary of Borg, Kubernetes and Nomad: admission control, feasibility, spread scoring, overcommit, learned sizing, wake-on-demand and rescheduling."
+description: "How Takt's job scheduler works, in the vocabulary of Borg, Kubernetes and Nomad: admission by measured memory and CPU, spread scoring, learned sizing, wake-on-demand and rescheduling."
 ---
 
 # How scheduling works

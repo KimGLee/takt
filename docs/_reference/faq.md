@@ -2,10 +2,14 @@
 layout: default
 title: FAQ
 nav_order: 5
-description: Nomad, Docker, Windows, security, licensing and other common questions.
+description: "How Takt compares with agent orchestrators, CI runners and Nomad, and answers on Docker, Windows, security and licensing."
 ---
 
 # FAQ
+
+## Is Takt an agent orchestrator?
+
+No. An orchestrator, such as Claude Code's subagents and agent teams or a tool that runs agents in git worktrees, decides which agent does what. Takt runs what those agents start: tests, builds, browsers and renders. Use it under any of them. The more agents you run in parallel, the more their work needs a queue.
 
 ## Why not HashiCorp Nomad?
 
@@ -50,6 +54,8 @@ No, on Linux and Windows: by default Takt runs as a machine-level service that s
 ## Does Takt replace CI or a merge queue?
 
 No. It is the execution layer underneath. A merge queue runs batches at `P0` in a `--group`, so one failure cancels the rest; agents submit their own checks at `P1`. Takt never touches your branches or GitHub.
+
+A self-hosted CI runner runs a pipeline for a commit someone pushed. Takt runs one command on an agent's working tree, uncommitted changes included, on whichever machine has room, and hands the result to the agent that waits for it.
 
 ## Why Go and SQLite?
 

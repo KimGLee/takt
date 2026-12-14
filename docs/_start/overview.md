@@ -5,14 +5,14 @@ nav_order: 1
 redirect_from:
   - /why-takt/
   - /why-not-ssh/
-description: What Takt is, what it does for coding agents, its parts, and the words the docs use.
+description: "Takt is an open source job scheduler for coding agents: it runs the builds and tests that Claude Code, Codex and their subagents start, across your own machines."
 ---
 
 # What's Takt
 
-Takt is a job scheduler for coding agents. Your agents hand it their builds and tests, and it runs them on whichever of your computers has room.
+Takt is a job scheduler for coding agents. Claude Code, Codex and their subagents hand it their builds and tests, and it runs them on whichever of your computers has room.
 
-Agents start more work than one computer can take. Takt queues it, caps it, and spreads it over every machine you own, so the one you're using stays fast.
+Agents working in parallel start more than one computer can take. Takt queues it, measures what each machine has free, and spreads the work over every machine you own, so the one you're using stays fast.
 
 [Install Takt](/installing/) to get started.
 

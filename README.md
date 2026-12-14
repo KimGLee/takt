@@ -8,7 +8,7 @@
 
 **The job scheduler for coding agents, across every computer you own.**
 
-You start an agent. It starts subagents. Each runs a build or a test suite, all at once, and your machine runs out of memory while the Mac mini in the next room sits idle. Takt fixes both: agents hand it their jobs, and it runs each one in a container or VM on whichever of your machines has room, without ever taking down the one you are using.
+You start Claude Code or Codex. It starts subagents. Each runs a build or a test suite, all at once, and your machine runs out of memory while the Mac mini in the next room sits idle. Takt fixes both: agents hand it their jobs, and it runs each one in a container or VM on whichever of your machines has room, without ever taking down the one you are using.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/dashboard-dark.webp">

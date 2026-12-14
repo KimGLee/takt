@@ -2,7 +2,7 @@
 layout: default
 title: Use Takt with agents
 nav_order: 1
-description: What Claude Code, Codex and other coding agents do with Takt, how they learn it on install, and how to check it works.
+description: "Run Claude Code, Codex and their subagents in parallel without overloading your computer: they learn Takt on install and send it their builds and tests."
 ---
 
 # Use Takt with agents

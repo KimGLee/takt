@@ -1,8 +1,10 @@
 ---
 layout: default
 title: The hooks
+seo:
+  title: "Takt's hooks for Claude Code and Codex"
 nav_order: 2
-description: How Takt's agent hooks protect each session as it starts and move heavy commands out of an agent's session into Takt jobs, what they move, git hooks, and how to turn them off.
+description: "Takt's Claude Code and Codex hooks protect each session, give it a scratch folder, and move builds and tests out of the session into Takt jobs. What they move, and how to turn them off."
 ---
 
 # The hooks

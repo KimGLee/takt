@@ -57,8 +57,8 @@
     <figcaption>Each <code>takt run</code> shows up on the dashboard as it's typed. The fifth waits for the Mac and starts when the first iOS run ends. Machine stats follow <a href="https://github.com/crmne/omastats" target="_blank" rel="noreferrer">OmaStats</a>.</figcaption>
   </figure>
   <h2>Your agents are overwhelming your computer</h2>
-  <p>You ask Claude Code for a feature. It starts subagents, and each runs a build or a test suite at the same moment. Together they take every core and all the memory, and your computer grinds to a halt.</p>
-  <p>Agents type <code>takt run</code> where they'd have typed the command. Takt queues the job, runs it under a memory cap, and hands the result back. Your agent sessions keep the memory they need.</p>
+  <p>You ask Claude Code or Codex for a feature. It starts subagents, or a whole agent team, and each runs a build or a test suite at the same moment. Together they take every core and all the memory, and your computer grinds to a halt.</p>
+  <p>Agents type <code>takt run</code> where they'd have typed the command. Takt queues the job, starts it once a machine really has the memory and CPU for it, and hands the result back. If memory still runs short, the newest job returns to the queue, and your agent sessions keep theirs.</p>
 </section>
 
 <section data-scene="os">
@@ -135,7 +135,7 @@
     <div class="tk-term">
       <p class="step cmd" data-seq="1" data-d="200"><span class="ps">~/src/video $</span> <span class="t">takt run --name "video: render" --feature nvenc -- script/render</span></p>
       <p class="step cmd" data-seq="5" data-d="3200"><span class="ps">gpu-box $</span> <span class="t">takt machine set gpu-box --interactive on</span></p>
-      <p class="step dim flip" data-f="int" data-seq="6" data-d="300">takt: Interactive on for gpu-box: someone is using this machine; Takt keeps 2 cores (1 on 4 or fewer) and 4 GB free and runs jobs at the lowest priority, the running ones too</p>
+      <p class="step dim flip" data-f="int" data-seq="6" data-d="300">takt: gpu-box is in Interactive mode. Takt keeps 2 cores and 4 GB free for you there, and runs its jobs at the lowest priority, including the ones already running.</p>
     </div>
     <div class="tk-lanes">
       <div class="tk-dash-sum"><span><b data-running>1</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>41s</b></span></div>
@@ -152,8 +152,8 @@
     <figcaption>The only machine with the right GPU is asleep: Takt wakes it with Wake-on-LAN and starts the job there. Then someone sits down at it, and Takt keeps cores and memory free for them.</figcaption>
   </figure>
   <h2>Machines sleep, and wake for work</h2>
-  <p>With auto-sleep on, an idle machine sleeps after 10 minutes. When work needs it, Takt wakes it with Wake-on-LAN and starts the job there.</p>
-  <p>Sit down at a machine and turn on Interactive mode. Takt keeps 2 cores and 4 GB free for you and runs its jobs at the lowest priority. Play a game while the rest of the fleet keeps building.</p>
+  <p>With auto-sleep on, an idle machine sleeps after 10 minutes, or the time you set. When work needs it, Takt wakes it with Wake-on-LAN and starts the job there.</p>
+  <p>Sit down at a machine and turn on Interactive mode. Takt keeps 2 cores and 4 GB free for you, or what you set, and runs its jobs at the lowest priority. Play a game while the rest of the fleet keeps building.</p>
 </section>
 
 
@@ -162,12 +162,15 @@
 <section class="tk-more">
   <h2>Also built in</h2>
   <dl>
-    <div><dt><a href="{{ '/scheduling/#learned-sizing' | relative_url }}">Learns job sizes</a></dt><dd>Agents ask for 16 GB and use 3. Takt books 3.5.</dd></div>
+    <div><dt><a href="{{ '/scheduling/#learned-sizing' | relative_url }}">Learns job sizes</a></dt><dd>Agents ask for 16 GB and use 3. Takt plans for what they use.</dd></div>
+    <div><dt><a href="{{ '/scheduling/#admission-control' | relative_url }}">Measures, never guesses</a></dt><dd>On Linux a job starts when the memory and CPU are really free.</dd></div>
     <div><dt><a href="{{ '/agents/#what-an-agent-gets' | relative_url }}">Shares identical runs</a></dt><dd>Two agents, same tests, same code: one run.</dd></div>
     <div><dt><a href="{{ '/agents/#what-an-agent-gets' | relative_url }}">Fails fast</a></dt><dd>One part of a suite fails, and the rest stop.</dd></div>
     <div><dt><a href="{{ '/secrets/' | relative_url }}">Keeps secrets sealed</a></dt><dd>Only the machine running the job can read them.</dd></div>
-    <div><dt><a href="{{ '/scheduling/' | relative_url }}">A queue you can read</a></dt><dd>Most urgent first, then oldest. A running job is never stopped.</dd></div>
+    <div><dt><a href="{{ '/scheduling/' | relative_url }}">A queue you can read</a></dt><dd>Most urgent first, then oldest. Every wait says why.</dd></div>
     <div><dt><a href="{{ '/scheduling/#rescheduling' | relative_url }}">Retries what isn't your fault</a></dt><dd>A job lost with its machine runs again elsewhere.</dd></div>
+    <div><dt><a href="{{ '/windows-and-macos/#gpus' | relative_url }}">Uses any GPU</a></dt><dd>Jobs ask for CUDA, NVENC, VAAPI, Vulkan or Metal, never a vendor.</dd></div>
+    <div><dt><a href="{{ '/hook/#a-scratch-folder-for-each-session' | relative_url }}">Cleans up after agents</a></dt><dd>Each session gets a scratch folder. Takt removes it later and keeps unsaved work.</dd></div>
   </dl>
 </section>
 <section class="tk-didnt">
@@ -179,7 +182,7 @@
     <div><dt>A cloud account</dt><dd>You already own the computers. Rent a VPS when you want more and it joins like the rest.</dd></div>
     <div><dt>Open ports</dt><dd>Workers call home. Nothing on them listens, and a VPS reaches home through a tunnel Takt keeps up.</dd></div>
     <div><dt>Certificates to manage</dt><dd>A machine pins the coordinator's key when it joins. <code>takt join</code> rides the SSH you already have. That's the whole ceremony.</dd></div>
-    <div><dt>Preemption</dt><dd>A running job finishes. Priority decides what goes next, not what gets killed.</dd></div>
+    <div><dt>Preemption</dt><dd>Priority decides what starts next, never what gets stopped. Only a machine short of memory sends a job back to the queue.</dd></div>
     <div><dt>A plugin system</dt><dd>Your agents have a CLI and an MCP server. Everything else is a command in a job.</dd></div>
   </dl>
   <p class="tk-didnt-end">Build your software factory on the computers you already have. <a href="{{ '/installing/' | relative_url }}">Install Takt</a>, read <a href="{{ '/overview/' | relative_url }}">the overview</a>, or browse the <a href="https://github.com/crmne/takt" target="_blank" rel="noreferrer">source</a>.</p>

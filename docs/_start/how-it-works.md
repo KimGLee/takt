@@ -2,7 +2,7 @@
 layout: default
 title: How Takt works
 nav_order: 4
-description: Takt's model (one coordinator, a worker on every machine, agents that submit), what one machine gets on its own, and which setups are supported.
+description: "How Takt runs coding agents' jobs on your own machines: one coordinator, a worker on each machine, agents that submit. What one machine gets alone, and which setups work."
 ---
 
 # How Takt works
