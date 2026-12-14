@@ -33,24 +33,24 @@
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot"></i><b>workstation</b><span>Linux</span><span class="tag on">Interactive</span></div>
         <div class="lane-stats" data-machine='{"name":"workstation","os":"linux","cores":24,"mem_total_mb":65536,"free_disk_gb":612,"gpus":[{"vendor":"nvidia","model":"GeForce RTX 4090","mem_mb":24576,"caps":["cuda","nvenc","vulkan","opengl"],"util_known":true}],"base":{"cpu":9,"mem":47000,"gpu":4,"vram":1500,"dr":300000,"dw":600000,"rx":60000,"tx":20000}}'></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="2" data-d="150" style="--w:27%"></i><i class="keep" style="--w:9%"></i></span><em>6 / 22</em></div>
-        <p class="job p1 step" data-seq="2" data-d="0" data-load='{"cpu":24,"mem":6656,"dr":2000000,"dw":9000000}'><span class="pr">P1</span>cli: tests<em>6 cores 6.5G</em></p>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="2" data-d="150" style="--w:24.2%"></i><i class="keep" style="--w:17.5%"></i></span><em><span class="until" data-u="ws">jobs use <b>0.0</b> of 24 cores</span><span class="step flip" data-f="ws" data-seq="2" data-d="0">jobs use <b>5.8</b> of 24 cores</span></em></div>
+        <p class="job p1 step" data-seq="2" data-d="0" data-load='{"cpu":24,"mem":6656,"dr":2000000,"dw":9000000}'><span class="pr">P1</span>cli: tests<em>5.8 cores 6.5G</em></p>
       </div>
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot"></i><b>build-box</b><span>Linux</span><span class="tag">Auto-sleep</span></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-seq="4" data-d="150" style="--w:33%"></i></span><em>4 / 12</em></div>
-        <p class="job p0 step" data-seq="4" data-d="0"><span class="pr">P0</span>release: checks<em>4 cores 4G</em></p>
+        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-seq="4" data-d="150" style="--w:30.8%"></i><i class="keep" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip" data-f="bb" data-seq="4" data-d="0">jobs use <b>3.7</b> of 12 cores</span></em></div>
+        <p class="job p0 step" data-seq="4" data-d="0"><span class="pr">P0</span>release: checks<em>3.7 cores 2.9G</em></p>
       </div>
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot"></i><b>mac-mini</b><span>macOS</span><span class="tag">Auto-sleep</span></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:40%"></i></span><em>4 / 10</em></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:40%"></i></span><em><span class="until" data-u="mm"><b>0</b> of 10 cores reserved · 3% busy</span><span class="step flip" data-f="mm" data-seq="6" data-d="0"><b>4</b> of 10 cores reserved · 38% busy</span></em></div>
         <p class="job p1 step until" data-u="mac" data-seq="6" data-d="0"><span class="pr">P1</span>ios: tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
         <p class="job p1 step" data-seq="12" data-d="400"><span class="pr">P1</span>ios: ui tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
       </div>
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot"></i><b>vps-1</b><span>Linux</span></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p2 step" data-seq="8" data-d="150" style="--w:50%"></i></span><em>4 / 8</em></div>
-        <p class="job p2 step" data-seq="8" data-d="0"><span class="pr">P2</span>web: bench<em>4 cores 3G</em></p>
+        <div class="tk-al">CPU<span class="strip"><i class="p2 step" data-seq="8" data-d="150" style="--w:47.5%"></i><i class="keep" style="--w:3.75%"></i></span><em><span class="until" data-u="vps">jobs use <b>0.0</b> of 8 cores</span><span class="step flip" data-f="vps" data-seq="8" data-d="0">jobs use <b>3.8</b> of 8 cores</span></em></div>
+        <p class="job p2 step" data-seq="8" data-d="0"><span class="pr">P2</span>web: bench<em>3.8 cores 2.2G</em></p>
       </div>
       <p class="tk-q step until" data-u="mac" data-seq="10" data-d="200"><span class="pr p1">P1</span>ios: ui tests <em>needs xcode · mac-mini full</em></p>
     </div>
@@ -79,19 +79,19 @@
       <div class="tk-dash-sum"><span><b data-running>2</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>3s</b></span></div>
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot"></i><b>build-box</b><span>Linux</span><span class="tag on">Auto-sleep</span></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:33%"></i></span><em>4 / 12</em></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:33.3%"></i><i class="keep until" data-u="bb" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip" data-f="bb" data-seq="6" data-d="0"><b>4</b> of 12 cores reserved · 34% busy</span></em></div>
         <p class="job p1 step" data-seq="6" data-d="0"><span class="pr">P1</span>cli: windows<span class="vm">Windows VM</span><em>4 cores 8G</em></p>
       </div>
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot"></i><b>mac-mini</b><span>macOS</span><span class="tag on">Auto-sleep</span></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="8" data-d="150" style="--w:40%"></i></span><em>4 / 10</em></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="8" data-d="150" style="--w:40%"></i></span><em><span class="until" data-u="mm"><b>0</b> of 10 cores reserved · 3% busy</span><span class="step flip" data-f="mm" data-seq="8" data-d="0"><b>4</b> of 10 cores reserved · 38% busy</span></em></div>
         <p class="job p1 step" data-seq="8" data-d="0"><span class="pr">P1</span>ios: tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
       </div>
       <div class="tk-lane step" data-seq="4" data-d="300">
         <div class="tk-lh"><i class="dot"></i><b>vps-1</b><span>Linux</span></div>
         <p class="tk-note">reached through an SSH tunnel from workstation (vps-1)</p>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="10" data-d="150" style="--w:50%"></i></span><em>4 / 8</em></div>
-        <p class="job p1 step" data-seq="10" data-d="0"><span class="pr">P1</span>api: tests<em>4 cores 2G</em></p>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="10" data-d="150" style="--w:38.75%"></i><i class="keep" style="--w:3.75%"></i></span><em><span class="until" data-u="vps">jobs use <b>0.0</b> of 8 cores</span><span class="step flip" data-f="vps" data-seq="10" data-d="0">jobs use <b>3.1</b> of 8 cores</span></em></div>
+        <p class="job p1 step" data-seq="10" data-d="0"><span class="pr">P1</span>api: tests<em>3.1 cores 1.1G</em></p>
       </div>
     </div>
     <figcaption><code>takt join</code> installs Takt on the VPS over SSH and keeps a reverse SSH tunnel open to it, so it needs no tailnet and no open port at home. Then a Windows run goes to a fresh Windows 11 VM, an iOS run to a fresh macOS VM, and a Linux run to the new VPS.</figcaption>
@@ -118,8 +118,8 @@
       <div class="tk-dash-sum"><span><b data-running>0</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>1s</b></span></div>
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot"></i><b>build-box</b><span>Linux</span><span class="tag on">Auto-sleep</span></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step until" data-u="a1" data-seq="6" data-d="150" style="--w:33%"></i></span><em>4 / 12</em></div>
-        <p class="job p1 step until" data-u="a1" data-seq="6" data-d="0"><span class="pr">P1</span>api: tests<em>4 cores 3G</em></p>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step until" data-u="a1" data-seq="6" data-d="150" style="--w:28.3%"></i><i class="keep" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip until" data-f="bb" data-u="a1" data-seq="6" data-d="0">jobs use <b>3.4</b> of 12 cores</span><span class="step" data-seq="7" data-d="0">jobs use <b>0.0</b> of 12 cores</span></em></div>
+        <p class="job p1 step until" data-u="a1" data-seq="6" data-d="0"><span class="pr">P1</span>api: tests<em>3.4 cores 1.1G</em></p>
         <p class="tk-chip ok step" data-seq="7" data-d="0">api: tests done</p>
       </div>
     </div>
@@ -143,9 +143,9 @@
       <div class="tk-lane">
         <div class="tk-lh"><i class="dot asleep until" data-u="wake"></i><i class="dot step flip" data-f="wake" data-seq="3" data-d="2400"></i><b>gpu-box</b><span>Linux</span><span class="tag quiet until" data-u="wake">asleep since 03:12</span><span class="tag until" data-u="wake">Wake</span><span class="tag on">Auto-sleep</span><span class="tag step until" data-u="int" data-seq="3" data-d="0">Interactive</span><span class="tag on step" data-seq="6" data-d="0">Interactive</span><span class="tag">⋯</span></div>
         <div class="lane-stats step" data-seq="3" data-d="0" data-warm="0" data-machine='{"name":"gpu-box","os":"linux","cores":16,"mem_total_mb":32768,"free_disk_gb":412,"gpus":[{"vendor":"nvidia","model":"GeForce RTX 3080","mem_mb":10240,"caps":["cuda","nvenc","vulkan","opengl"],"util_known":true}],"base":{"cpu":2,"mem":2600,"gpu":0,"vram":0,"dr":50000,"dw":80000,"rx":8000,"tx":4000}}'></div>
-        <div class="tk-al step" data-seq="4" data-d="300">CPU<span class="strip"><i class="p1" style="--w:50%"></i><i class="keep step" data-seq="6" data-d="300" style="--w:12.5%"></i></span><em><span class="until" data-u="int">8 / 16</span><span class="step" data-seq="6" data-d="0">8 / 14</span></em></div>
-        <div class="tk-al step" data-seq="4" data-d="0">MEM<span class="strip"><i class="p1" style="--w:38%"></i><i class="keep step" data-seq="6" data-d="0" style="--w:12.5%"></i></span><em><span class="until" data-u="int">12G / 32G</span><span class="step" data-seq="6" data-d="0">12G / 28G</span></em></div>
-        <p class="job p1 step" data-seq="4" data-d="0" data-load='{"cpu":48,"mem":12288,"gpu":86,"vram":7400,"dr":40000000,"dw":25000000,"rx":300000,"tx":100000}'><span class="pr">P1</span>video: render<em>8 cores 12G</em></p>
+        <div class="tk-al step" data-seq="4" data-d="300">CPU<span class="strip"><i class="p1" style="--w:43.75%"></i><i class="keep" style="--w:2%"></i><i class="keep step" data-seq="6" data-d="300" style="--w:12.5%"></i></span><em>jobs use <b>7.0</b> of 16 cores</em></div>
+        <div class="tk-al step" data-seq="4" data-d="0">MEM<span class="strip"><i class="p1" style="--w:30%"></i><i class="keep" style="--w:12.9%"></i><i class="keep step" data-seq="6" data-d="0" style="--w:7.5%"></i></span><em><span class="until" data-u="int">jobs use <b>9.6G</b> of their 27.9G</span><span class="step" data-seq="6" data-d="0">jobs use <b>9.6G</b> of their 25.5G</span></em></div>
+        <p class="job p1 step" data-seq="4" data-d="0" data-load='{"cpu":44,"mem":9830,"gpu":86,"vram":7400,"dr":40000000,"dw":25000000,"rx":300000,"tx":100000}'><span class="pr">P1</span>video: render<em>7.0 cores 9.6G</em></p>
         <p class="tk-note step" data-seq="6" data-d="0">jobs here run at the lowest CPU and IO priority</p>
       </div>
     </div>

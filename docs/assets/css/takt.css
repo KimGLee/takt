@@ -265,7 +265,7 @@
 .tk-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--tk-green); animation: tkBeat 1.6s ease-in-out infinite; }
 @keyframes tkBeat { 50% { opacity: 0.4; } }
 .tk-body { padding: 14px; overflow: hidden; }
-.tk.js .tk-panel .tk-body { height: 625px; overflow: hidden; }
+.tk.js .tk-panel .tk-body { min-height: 625px; }
 .tk.js .tk-panel { transform-origin: top left; }
 .tk-scene figcaption {
   padding: 11px 14px 12px;
@@ -326,13 +326,16 @@
 .tk-lh .tag.quiet { color: var(--tk-muted); border-color: transparent; background: color-mix(in srgb, var(--tk-muted) 14%, transparent); font-weight: 500; }
 .tk-al { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-bottom: 6px; font: 600 9.5px/1 var(--tk-mono); letter-spacing: 0.06em; color: var(--tk-muted); }
 .tk-al em { font: 500 11px/1 var(--tk-mono); font-style: normal; white-space: nowrap; }
+.tk-al em b { font-weight: 600; color: var(--tk-text); }
 .tk-al .strip { display: flex; height: 10px; border-radius: 5px; background: var(--tk-track); overflow: hidden; }
 .tk-al .strip i { display: block; height: 100%; width: var(--w); flex: 0 0 auto; border-right: 2px solid var(--tk-bg); }
 .tk-al .strip i.p0 { background: var(--tk-p0); }
 .tk-al .strip i.p1 { background: var(--tk-p1); }
 .tk-al .strip i.p2 { background: var(--tk-p2); }
 .tk-al .strip i.p3 { background: var(--tk-p3); }
-.tk-al .strip i.keep { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tk-muted) 45%, transparent) 0 3px, transparent 3px 6px); }
+/* What isn't the jobs', hatched at the end of a strip, as on the dashboard: what else the machine runs, and what Interactive mode keeps. */
+.tk-al .strip i.keep { margin-left: auto; border-right: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tk-muted) 45%, transparent) 0 3px, transparent 3px 6px); }
+.tk-al .strip i.keep + i.keep { margin-left: 0; }
 .tk-al .strip i.used { background: color-mix(in srgb, var(--tk-muted) 45%, var(--tk-track)); }
 .tk.js .tk-al .strip i.step.on { animation: tkGrow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes tkGrow { from { width: 0; } to { width: var(--w); } }
@@ -390,6 +393,9 @@
   .tk-cmd code { font-size: 13px; }
   .tk-term p { font-size: 11.5px; }
   .tk-body { padding: 10px; }
+  /* A strip's caption goes under it, as on the dashboard. */
+  .tk-al { grid-template-columns: 30px minmax(0, 1fr); gap: 4px 8px; }
+  .tk-al em { grid-column: 2; white-space: normal; line-height: 1.3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tk-live i { animation: none; }
