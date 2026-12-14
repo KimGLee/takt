@@ -402,7 +402,13 @@ func (c *Coordinator) powerTickLocked(machines []model.Machine, running, unplace
 	}
 	// Sleep: auto-sleep machines idle long enough with nothing queued they could run.
 	for _, m := range machines {
-		if !m.AutoSleep || m.Paused() || m.Asleep() || !m.Online || busy[m.Name] || !m.Power.Ready() || m.Coordinator {
+		if !m.AutoSleep || m.Asleep() || !m.Online || busy[m.Name] || !m.Power.Ready() || m.Coordinator {
+			continue
+		}
+		// Jobs off means its person may be using it: it sleeps only once
+		// its worker says nobody has for AutoSleepAfter, and is left awake
+		// where the worker can't tell.
+		if m.Paused() && (m.InputIdleSec == nil || time.Duration(*m.InputIdleSec)*time.Second < AutoSleepAfter) {
 			continue
 		}
 		if m.Power.SleepsItself {

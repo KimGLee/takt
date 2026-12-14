@@ -65,6 +65,31 @@ func TestAPauseOutlastsARestartAndResumeEndsIt(t *testing.T) {
 	}
 }
 
+// With jobs off and auto-sleep on, a machine nobody has used for a while
+// goes to sleep; one somebody is using stays awake.
+func TestAPausedMachineSleepsOnceNobodyUsesIt(t *testing.T) {
+	c, slept, _ := powerCoord(t)
+	now := time.Now()
+	busy, idle := 60, int((AutoSleepAfter + time.Minute).Seconds())
+	mac := model.Machine{Name: "mac", OS: "darwin", Online: true, Cores: 10, MemTotalMB: 16000, MemAvailMB: 12000,
+		Features: []string{"darwin"}, Power: ready(), AutoSleep: true, PausedSince: now.Add(-time.Hour), InputIdleSec: &busy}
+	c.mu.Lock()
+	c.powerTickLocked([]model.Machine{mac}, nil, nil, nil, now)
+	c.lastBusy["mac"] = now.Add(-AutoSleepAfter - time.Minute)
+	c.powerTickLocked([]model.Machine{mac}, nil, nil, nil, now)
+	c.mu.Unlock()
+	if n := got(slept); n != "" {
+		t.Fatalf("%s went to sleep while someone used it", n)
+	}
+	mac.InputIdleSec = &idle
+	c.mu.Lock()
+	c.powerTickLocked([]model.Machine{mac}, nil, nil, nil, now)
+	c.mu.Unlock()
+	if n := got(slept); n != "mac" {
+		t.Fatalf("slept %q, want mac", n)
+	}
+}
+
 func TestAPausedMachineIsNeitherSleptNorWoken(t *testing.T) {
 	c, slept, woke := powerCoord(t)
 	now := time.Now()
