@@ -98,6 +98,8 @@ func main() {
 		runMachines(stateDir)
 	case "capabilities":
 		runCapabilities(stateDir, args)
+	case "connect":
+		runConnect(stateDir, args)
 	case "join":
 		runJoinHost(stateDir, args)
 	case "join-command":

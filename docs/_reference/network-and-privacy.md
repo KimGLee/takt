@@ -24,12 +24,46 @@ Everything else it sends goes between your own machines, or fetches something a 
 | Wake-on-LAN | When work needs a sleeping machine, or you wake one | UDP port 9, broadcast on the sleeping machine's network | Auto-sleep off |
 | `takt join <host>` | When you run it | Your own `ssh`, with your config and keys. When the host refuses SSH, one TCP connection each to its ports 445 and 135, opened and closed, to tell whether it's a Windows PC | |
 | `takt join --tunnel` | While the machine is in the fleet | `ssh -R` from the coordinator to the host, with a key that may only listen on the host's `127.0.0.1:7743` | `takt remove <machine>` |
+| `takt connect <machine>` | When OpenSSH opens a connection, the target enabled it, and the coordinator allowed the pair | Through the coordinator and the worker's existing link to the target's `127.0.0.1:22` | `takt connect --disable` on the target, or `takt connect --revoke SOURCE TARGET` on the coordinator |
 | Worker updates | Each minute, the worker asks the coordinator's version | The coordinator, over the pinned connection. A worker never installs a build its coordinator didn't serve. | |
 | Project images | When a machine needs an image another one built | The coordinator's registry, over the pinned connection | |
 
 Workers open no ports. A worker's only listeners are local to its own machine.
 
 A coordinator installed for the whole machine on Windows adds two Windows Firewall rules, "Takt coordinator (TCP 7743)" and "Takt coordinator discovery (UDP 5353)", on private and domain networks only, never public ones, and removes them when Takt is uninstalled. The Windows installer looks for fleets through Windows' own network discovery, so it opens no port of its own. On Linux, one installed for the whole machine opens TCP 7743, and only that port, in firewalld or ufw when either is on, and the uninstall closes it again. Takt changes no firewall on macOS.
+
+## SSH through Takt
+
+Use an OpenSSH `ProxyCommand` when you can reach the coordinator and the target worker is linked to it. Run `takt connect --enable` on the target, with administrator privileges if it is a whole-machine install. It needs an SSH server accepting connections on `127.0.0.1:22`. On the coordinator, run `takt connect --allow SOURCE TARGET`, using the fleet's machine names in that order. `takt connect --list` shows the allowed pairs.
+
+Add an entry to your SSH configuration. Use the remote login for `User` and an entry for the target's verified host key under `HostKeyAlias` in your known hosts file.
+
+```sshconfig
+Host build-box-via-takt
+    HostName build-box
+    User remote-user
+    HostKeyAlias build-box
+    StrictHostKeyChecking yes
+    ProxyCommand takt connect build-box
+```
+
+SSH checks the host key and authenticates the user. The SSH server sees a connection from `127.0.0.1`, so its source-address rules and logs see that address. The Takt event log identifies the two fleet machines for each opened stream. There are limits on concurrent connections and connection attempts, and a stream closes after five minutes without traffic. Revoking a pair closes its streams. Removing or replacing a machine clears its permissions. Job VM credentials cannot open SSH streams.
+
+### Herdr Core
+
+On the target, use a dedicated SSH key and restrict its `authorized_keys` entry to the absolute path of the installed `hc` executable. The `restrict` option disables SSH forwarding, PTYs, and user startup scripts.
+
+```text
+restrict,command="/absolute/path/to/hc connect" ssh-ed25519 YOUR_PUBLIC_KEY takt-herdr
+```
+
+Set `IdentityFile` and `IdentitiesOnly yes` in the SSH entry to select that key. The key grants access to the Herdr Core account, including the programs and files it can reach. On the machine running Herdr Core as a client, add the target through the SSH entry.
+
+```sh
+hc machine add --name build-box --via 'ssh -T -o BatchMode=yes build-box-via-takt'
+```
+
+The client needs a route to the coordinator. A phone client that connects directly to SSH needs its own route to the target.
 
 ## To the internet
 

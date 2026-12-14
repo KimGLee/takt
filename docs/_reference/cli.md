@@ -30,6 +30,7 @@ Jobs:
   capabilities  What jobs can ask for, and where it runs
 
 Machines:
+  connect       Reach a fleet machine's SSH server
   join          Add a machine over SSH
   join-command  Print the line that adds a machine without SSH
   approve       Let a machine that asked join, or list those asking
@@ -275,6 +276,24 @@ Global options:
 ```
 
 ## Machines
+
+### takt connect
+
+Open an SSH stream through Takt for use as an OpenSSH ProxyCommand.
+
+Run with a machine name to pass SSH bytes on stdin and stdout. The target must enable access locally, and the coordinator must allow the source and target pair. OpenSSH checks the host key and authenticates as usual.
+
+```text
+Usage:
+  takt connect MACHINE
+  takt connect --enable | --disable
+  takt connect --allow SOURCE TARGET | --revoke SOURCE TARGET
+  takt connect --list
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
 
 ### takt join
 

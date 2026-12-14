@@ -297,6 +297,19 @@ var commands = []*command{
 
 	// Machines
 	{
+		name: "connect", group: "Machines",
+		summary: "Reach a fleet machine's SSH server",
+		about:   "Open an SSH stream through Takt for use as an OpenSSH ProxyCommand.",
+		details: "Run with a machine name to pass SSH bytes on stdin and stdout. The target must enable access locally, and the coordinator must allow the source and target pair. OpenSSH checks the host key and authenticates as usual.",
+		usage: []string{
+			"takt connect MACHINE",
+			"takt connect --enable | --disable",
+			"takt connect --allow SOURCE TARGET | --revoke SOURCE TARGET",
+			"takt connect --list",
+		},
+		flags: func(fs *flag.FlagSet) { defineConnectFlags(fs) },
+	},
+	{
 		name: "join", group: "Machines",
 		summary: "Add a machine over SSH",
 		about:   "Add a machine to the fleet over SSH, in one step.",

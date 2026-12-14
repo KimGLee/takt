@@ -80,6 +80,7 @@ func SocketPath(stateDir string) string {
 }
 
 type Coordinator struct {
+	ssh               sshConnections
 	capabilitiesSends sync.Map   // machine name -> *sync.Mutex: one settings send at a time
 	shipTurns         sync.Map   // repo ID and machine name -> chan struct{}: one bundle to a machine at a time
 	win               *winLeases // the Windows image's build lease (windows.go)
@@ -173,7 +174,7 @@ func New(cfg Config) (*Coordinator, error) {
 	c.loadSealed()
 	c.relocateLogs()
 	c.tokens = &tokenStore{path: filepath.Join(cfg.StateDir, "tokens.json")}
-	c.hub = &link.Hub{Auth: c.tokens.auth, Credential: c.tokens.credential, OnConnect: c.linkConnected, OnDisconnect: c.linkDisconnected, Name: c.selfName}
+	c.hub = &link.Hub{Auth: c.authorizeWorker, Credential: c.tokens.credential, OnConnect: c.linkConnected, OnDisconnect: c.linkDisconnected, Name: c.selfName}
 	if cert, pin, err := link.LoadOrCreateCert(cfg.StateDir); err == nil {
 		c.linkCert, c.linkPin = cert, pin
 	} else {
@@ -237,6 +238,7 @@ func (c *Coordinator) Close() {
 		fn()
 	}
 	close(c.stopCh)
+	c.ssh.stopAll()
 	_ = c.store.Close()
 }
 
@@ -1934,6 +1936,9 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			http.Error(w, "this runs on the coordinator's machine only", http.StatusForbidden)
 		}
 	}
+	mux.HandleFunc("POST /connect/{target}", withVersion(c.connectSSH))
+	mux.HandleFunc("GET /connect-access", withVersion(admin(c.listSSHAccess)))
+	mux.HandleFunc("POST /connect-access", withVersion(admin(c.setSSHAccess)))
 	mux.HandleFunc("GET /status", withVersion(func(w http.ResponseWriter, r *http.Request) {
 		st, err := c.Status()
 		writeJSON(w, st, err)

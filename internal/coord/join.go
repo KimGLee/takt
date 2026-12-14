@@ -207,6 +207,10 @@ var machineName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 // as a machine that joins again with a new join line does. Its older
 // tokens stop working then.
 func (t *tokenStore) auth(tok string, hello link.Hello) (string, error) {
+	return t.authReplacing(tok, hello, nil)
+}
+
+func (t *tokenStore) authReplacing(tok string, hello link.Hello, replace func(string) error) (string, error) {
 	name := strings.ToLower(strings.TrimSuffix(hello.Machine, ".local"))
 	if !machineName.MatchString(name) || name == "local" {
 		return "", fmt.Errorf("machine name %q isn't usable; join with --name", hello.Machine)
@@ -246,6 +250,11 @@ func (t *tokenStore) auth(tok string, hello link.Hello) (string, error) {
 					fmt.Fprintf(os.Stderr, "takt: a machine asked to join as %s, which is in the fleet already, and was turned away: takt join-command --replace %s prints a line that puts a machine in its place\n", name, name)
 				}
 				return "", fmt.Errorf("a machine named %s is in the fleet already, so this one can't join as %s: join under another name (--name), or on the coordinator's machine run takt remove %s first, or takt join-command --replace %s for a line that puts this machine in its place", name, name, name, name)
+			}
+			if replace != nil && !same && toks[i].Job == "" {
+				if err := replace(name); err != nil {
+					return "", err
+				}
 			}
 			for j := range toks {
 				if j != i && toks[j].Machine == name {
@@ -713,6 +722,8 @@ func keyPinParts(cert *x509.Certificate) (prefix, hash string, ok bool) {
 // RemoveMachine forgets a machine and revokes its tokens; a joined worker
 // uninstalls itself when it next dials in.
 func (c *Coordinator) RemoveMachine(name string) error {
+	c.ssh.Lock()
+	defer c.ssh.Unlock()
 	_, ok, err := c.store.GetMachine(name)
 	if err != nil {
 		return err
@@ -721,6 +732,7 @@ func (c *Coordinator) RemoveMachine(name string) error {
 	if !ok && !revoked {
 		return fmt.Errorf("no machine named %q", name)
 	}
+	c.ssh.stopMachine(name)
 	if running, _ := c.store.ListJobsByStates(model.StateRunning); ok {
 		for _, j := range running {
 			if j.Machine == name {
