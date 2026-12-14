@@ -48,6 +48,7 @@ func Calls(name string) map[string]link.Command {
 			// A Mac woken by network packet can stay in a dark wake, which
 			// macOS ends by sleeping mid-job; starting a job makes it a full wake.
 			_ = stayAwake()
+			forgetGPUPeak(sanitizeUnit(req.JobID))
 			return nil, StartDetached(req)
 		},
 		// attach <job> <attempt> <offset>: stream the attempt's log from
@@ -62,6 +63,7 @@ func Calls(name string) map[string]link.Command {
 			if !ok {
 				return nil, errors.New("attach interrupted")
 			}
+			res.PeakGPUMemMB = max(res.PeakGPUMemMB, gpuPeakMB(sanitizeUnit(args[0])))
 			return res, nil
 		},
 		"stop": func(_ context.Context, args []string, _ io.Reader, _ io.Writer) (any, error) {

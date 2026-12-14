@@ -2296,7 +2296,10 @@ const fmtCores = (c) => (Math.round((c || 0) * 10) / 10).toFixed(1);
 function jobUse(j, m) {
   if (!j || !m || j.attached_to || j.state !== 'running') return {};
   const mem = (m.mem_measured || m.vm_jobs_measured) ? (m.jobs_mem_mb || {})[j.id] : undefined;
-  return { cores: (m.jobs_cpu_cores || {})[j.id], mem };
+  // GPU memory its processes hold now, where the machine measures it
+  // (jobs_gpu_mem_mb): undefined for a job that holds none.
+  const gpu = m.gpu_mem_measured ? (m.jobs_gpu_mem_mb || {})[j.id] : undefined;
+  return { cores: (m.jobs_cpu_cores || {})[j.id], mem, gpu: gpu || undefined };
 }
 
 // What the dashboard says about one running job: its size and where it runs.
@@ -2488,9 +2491,9 @@ function jobDetails(j, m) {
   add(live ? 'Asked' : 'Reserved', esc(`${cores} ${cores === 1 ? 'core' : 'cores'} ${fmtMem(mem)}${asked}`));
   let used = '';
   if (live) {
-    used = [use.cores !== undefined ? `${fmtCores(use.cores)} cores` : '', use.mem !== undefined ? fmtMem(use.mem) : ''].filter(Boolean).join(' · ') + ' now';
+    used = [use.cores !== undefined ? `${fmtCores(use.cores)} cores` : '', use.mem !== undefined ? fmtMem(use.mem) : '', use.gpu !== undefined ? `${fmtMem(use.gpu)} GPU memory` : ''].filter(Boolean).join(' · ') + ' now';
   } else if (j.peak_mem_mb || j.avg_cpu_cores) {
-    used = [j.peak_mem_mb ? `peak ${fmtMem(j.peak_mem_mb)}` : '', j.avg_cpu_cores ? `${j.avg_cpu_cores.toFixed(1)} cores on average` : ''].filter(Boolean).join(' · ');
+    used = [j.peak_mem_mb ? `peak ${fmtMem(j.peak_mem_mb)}` : '', j.peak_gpu_mem_mb ? `peak ${fmtMem(j.peak_gpu_mem_mb)} GPU memory` : '', j.avg_cpu_cores ? `${j.avg_cpu_cores.toFixed(1)} cores on average` : ''].filter(Boolean).join(' · ');
   } else if (j.state === 'running') {
     used = 'measured when it ends';
   }

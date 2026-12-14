@@ -123,6 +123,9 @@ func machineMemPressure(host float64) (outside, jobs float64, sessions []model.S
 	return host, 0, nil, nil
 }
 
+// gpuMemByJob: Windows has no cgroups to tell a job's processes by.
+func gpuMemByJob([]gpuApp, string) map[string]int { return nil }
+
 // jobsMemoryHere: Windows has no cgroups to measure the jobs in.
 func jobsMemoryHere() (map[string]int, int, int, bool) { return nil, 0, 0, false }
 

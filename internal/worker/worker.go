@@ -107,6 +107,10 @@ type ExecResult struct {
 	// its own (heredocker_linux.go), and their memory and CPU are in its
 	// peak and averages.
 	ContainersCounted bool `json:"containers_counted,omitempty"`
+	// PeakGPUMemMB is the most GPU memory the job's processes held, where
+	// the machine measures it (jobsGPUMemHere). The worker fills it in as
+	// it answers the result, from its own readings: the runner takes none.
+	PeakGPUMemMB int `json:"peak_gpu_mem_mb,omitempty"`
 }
 
 // homeDiskGB is the free and total gigabytes of the disk the home
@@ -157,6 +161,9 @@ func Probe(name string, freshPower bool) model.Machine {
 	m.WorkDisk = workDisk(context.Background())
 	gpus := probeHostGPUs()
 	m.GPUs = publicGPUs(gpus)
+	if len(m.GPUs) > 0 {
+		m.JobsGPUMemMB, m.GPUMemMeasured = jobsGPUMemHere()
+	}
 	m.Telemetry = probeTelemetry(m.MemTotalMB, m.MemAvailMB, m.GPUs)
 	m.CPUUsePct = m.Telemetry.CPUUserPct + m.Telemetry.CPUSysPct
 	m.CPUPSI, m.CPUPSIMeasured = cpuPressure()

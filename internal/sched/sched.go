@@ -410,6 +410,7 @@ func EffectiveNeeds(j model.Job, history map[string]model.HistoryStats) model.Ne
 		}
 	}
 	n.TypicalMemMB = min(ordinaryMemMB(j, history, n), n.MemMB)
+	n.GPUForecastMB, n.GPUForecastGuess = gpuForecastMB(j, history)
 	return n
 }
 
@@ -588,6 +589,10 @@ func OffState(m model.Machine, now time.Time) string {
 func awakeAs(m model.Machine) model.Machine {
 	m.Online, m.AsleepSince = true, time.Time{}
 	m.CPUUsePct, m.MemAvailMB, m.MemPSI = 0, 0, 0
+	m.GPUs = slices.Clone(m.GPUs)
+	for i := range m.GPUs {
+		m.GPUs[i].MemUsedMB = 0
+	}
 	return m
 }
 
@@ -634,7 +639,7 @@ func Plan(snap Snapshot) []Action {
 			grantedCores int
 		}
 		var candidates []cand
-		takesGPU := func(m model.Machine) bool { return n.GPUMemMB > 0 && gpuHeld[m.Name] }
+		takesGPU := func(m model.Machine) bool { return gpuHeld[m.Name] && gpuAskMB(m, n) > 0 }
 		for _, m := range snap.Machines {
 			if !takesGPU(m) && MachineFitsNow(m, used[m.Name], j, n, now) {
 				candidates = append(candidates, cand{m: m, grantedCores: n.Cores})
@@ -657,11 +662,11 @@ func Plan(snap Snapshot) []Action {
 		if len(candidates) == 0 {
 			// A job that has waited GPUHoldAfter for GPU memory alone holds
 			// it on the machines that would otherwise take it.
-			if n.GPUMemMB > 0 && !j.CreatedAt.IsZero() && now.Sub(j.CreatedAt) >= GPUHoldAfter {
+			if gpuNeedMB(n) > 0 && !j.CreatedAt.IsZero() && now.Sub(j.CreatedAt) >= GPUHoldAfter {
 				noGPU := n
-				noGPU.GPUMemMB = 0
+				noGPU.GPUMemMB, noGPU.GPUForecastMB = 0, 0 // (its features stay: the machine must still have the card)
 				for _, m := range snap.Machines {
-					if MachineFitsNow(m, used[m.Name], j, noGPU, now) {
+					if gpuAskMB(m, n) > 0 && MachineFitsNow(m, used[m.Name], j, noGPU, now) {
 						gpuHeld[m.Name] = true
 					}
 				}
@@ -781,7 +786,9 @@ func Plan(snap Snapshot) []Action {
 }
 
 // GPUHoldAfter is how long a job waits for GPU memory before the jobs
-// behind it in the queue stop taking any on the machines it waits for.
+// behind it in the queue stop taking any on the machines it waits for:
+// those that reserve it with --gpu-mem and, where the cards are measured,
+// those that are only expected to take some.
 const GPUHoldAfter = time.Minute
 
 // AgeAfter is how long a P2 or P3 job waits before it is queued one class

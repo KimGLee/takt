@@ -22,7 +22,7 @@ This page uses the usual cluster-scheduling words. If you only want to build wit
 2. **Size.** The scheduler forecasts the job's size from its history, and from what it asked ([learned sizing](#learned-sizing)).
 3. **Place.** The job is filtered, scored and bound to a machine, or stays queued with a reason.
 4. **Run.** The worker fetches the commit (only what its copy of the repository lacks), starts the container or VM with the job's memory limit, caches and secrets, and streams the log.
-5. **Report.** The worker reports the exit code, peak memory and CPU, which feed back into sizing. Files the job declared as artifacts come back to your checkout, whether it passed or failed, and so do the screenshots a failed job's log names (`tmp/screenshots/`, `tmp/capybara/`).
+5. **Report.** The worker reports the exit code, peak memory, CPU and GPU memory, which feed back into sizing. Files the job declared as artifacts come back to your checkout, whether it passed or failed, and so do the screenshots a failed job's log names (`tmp/screenshots/`, `tmp/capybara/`).
 
 Binding is late: a job stays in the central queue until a machine has room, and is never pre-assigned to a per-machine queue (as in Sparrow).
 
@@ -34,7 +34,7 @@ Takt never stops a running job to make room for a more urgent one. A higher prio
 
 Takt never keeps a machine idle for a job that can't start yet. A large job waits until enough frees up on a machine it fits, and smaller jobs behind it run meanwhile wherever they fit. When room frees up, the queue order decides who gets it, so the large job goes first if it is ahead. A large job that has to start soon should be submitted in a higher class. A job that an asleep machine could take waits for that machine's wake instead, and a request no machine could ever satisfy is clamped (below).
 
-GPU memory is the one thing a waiting job holds. Once a job has waited a minute for it, jobs behind it take none on the machines it waits for, so a stream of small GPU jobs can't keep a bigger one waiting for good.
+GPU memory is the one thing a waiting job holds. Once a job has waited a minute for it, jobs behind it take none on the machines it waits for, so a stream of small GPU jobs can't keep a bigger one waiting for good. That holds for every job expected to take GPU memory there, whether or not it passed `--gpu-mem`.
 
 ## Feasibility filtering
 
@@ -59,7 +59,7 @@ A job starts on a machine when the machine has room for it now. Where Takt can m
 | macOS and Windows VMs | reserved: a VM holds its whole size | reserved cores, as above |
 | Windows, natively or in its Linux VM (WSL 2) | reserved sizes | reserved cores, as above |
 
-GPU memory is reserved everywhere, from `--gpu-mem`.
+GPU memory is measured on NVIDIA cards under Linux ([below](#gpu-memory)). On other cards it is reserved, from `--gpu-mem`.
 
 ### Memory by measurement
 
@@ -94,6 +94,29 @@ A job starts by what the machine measures. Up to 85% CPU use a machine simply ta
 A machine that doesn't report CPU pressure (macOS, Windows) goes by reserved cores, up to 2x its cores while its measured CPU use stays under 85%. If no such machine has the asked cores, the job may get an **elastic grant** of at least half of them on a machine that has that many free.
 
 **`--cores` is a hint, not a fence.** A test runner or build tool starts a worker per core it sees, so every job gets variables that say how many to start, unless it sets them itself: `TAKT_CORES`, `PARALLEL_WORKERS` (Rails), `OMP_NUM_THREADS`, `CARGO_BUILD_JOBS`, `GOMAXPROCS`, `MAKEFLAGS`, `CMAKE_BUILD_PARALLEL_LEVEL` and `PYTEST_XDIST_AUTO_NUM_WORKERS`. The number is the job's cores, and at least a quarter of the machine's (two at least).
+
+### GPU memory
+
+A GPU's memory can't be taken back from a job. A job that asks a full card for more fails, or goes on and writes garbage. So on NVIDIA cards under Linux, Takt starts GPU jobs by what the card really has free. Its worker reads what each process holds on the card (`nvidia-smi`), and tells jobs apart by their cgroups.
+
+Every job that passes `--gpu-mem` or asks for a GPU capability the card offers (`cuda`, `nvenc`, `vulkan`, `opengl`) has a **forecast**, the GPU memory it is expected to take:
+
+- what it asked with `--gpu-mem`;
+- else the median peak of its own passing runs;
+- else what its project's similar jobs used (the same command and features);
+- else 4 GB, for a first run.
+
+The job starts when its forecast fits in the card's memory, less:
+
+- what is in use on the card now, by anything: Takt's jobs, a desktop, a model server someone started by hand;
+- what the jobs that started in the last 10 minutes are still expected to take (each one's forecast less what it holds so far), since a job may pull its image and load its model before it takes its memory;
+- headroom of a twentieth of the card, between 256 MB and 1 GB.
+
+A forecast is never more than the card less that headroom, so a job alone on a card starts. A job that waits says so: *4 GB of 24 GB GPU memory free, after 3 GB kept for jobs still loading, needs about 6 GB, as its past runs*. On a machine with several such cards, the one with the most room counts.
+
+Each run records the most GPU memory its processes held, and its result says it: *used 3.1G of 4G reserved, 2.6G GPU memory*. Takt only decides when the job starts. It sets no limit on a job's GPU memory, so pass `--gpu-mem` for a job whose first run needs more than 4 GB.
+
+On other cards (AMD, Intel, a Windows machine's) Takt can't see what each job holds. There GPU memory is reserved: jobs that pass `--gpu-mem` start while their sum fits the cards' memory, and a job without it counts for none.
 
 ### When memory runs short
 

@@ -53,6 +53,9 @@ type Usage struct {
 	// measured (Machine.VMJobsMeasured), against the VM's memory.
 	VMCountedMB int
 	VMCushionMB int
+	// GPUCushionMB is the GPU memory the jobs that started within
+	// GPUYoungFor are expected to take and don't hold yet (see refuseGPU).
+	GPUCushionMB int
 	// fresh are cores placed in this planning round, after the machine's
 	// last CPU reading, so that reading doesn't show them yet.
 	fresh int
@@ -65,7 +68,9 @@ type Usage struct {
 // about to start counts as a young one that hasn't shown its size yet.
 func (u Usage) add(m model.Machine, j model.Job, n model.Needs, cores int) Usage {
 	c, s := countMem(m, j, n, 0, 0)
-	return u.place(m, j, n, cores).count(m, j, c, s)
+	u = u.place(m, j, n, cores).count(m, j, c, s)
+	u.GPUCushionMB += gpuMeasuredNeedMB(m, n)
+	return u
 }
 
 // place is add without what the job counts for in memory.
@@ -179,6 +184,9 @@ func UsageOf(machines []model.Machine, running []model.Job, history map[string]m
 		}
 		c, s := countMem(m, r, n, m.JobsMemMB[r.ID], age)
 		u := used[r.Machine].place(m, r, n, n.Cores).count(m, r, c, s)
+		if age < GPUYoungFor {
+			u.GPUCushionMB += max(gpuMeasuredNeedMB(m, n)-m.JobsGPUMemMB[r.ID], 0)
+		}
 		if !r.StartedAt.IsZero() && age < CPUSettle {
 			u.settling++
 		}
@@ -458,10 +466,7 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 		if m.MemPSI >= MaxMemPSI {
 			return Refusal{State: fmt.Sprintf("memory pressure %.0f%%", m.MemPSI), Busy: true}
 		}
-		if n.GPUMemMB > 0 && m.TotalGPUMemMB(n.Features...)-u.GPUMemMB < n.GPUMemMB {
-			return Refusal{State: "GPU VRAM full", Busy: true}
-		}
-		return Refusal{}
+		return refuseGPU(m, u, n)
 	}
 	// A container job in a measured Docker VM goes by the VM's room below:
 	// the VM holds its memory on the host whatever its jobs reserve.
@@ -508,10 +513,7 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 	if m.MemPSI >= MaxMemPSI {
 		return Refusal{State: fmt.Sprintf("memory pressure %.0f%%", m.MemPSI), Busy: true}
 	}
-	if n.GPUMemMB > 0 && m.TotalGPUMemMB(n.Features...)-u.GPUMemMB < n.GPUMemMB {
-		return Refusal{State: "GPU VRAM full", Busy: true}
-	}
-	return Refusal{}
+	return refuseGPU(m, u, n)
 }
 
 // InDockerVM reports a container job on a machine whose Docker runs in a VM:

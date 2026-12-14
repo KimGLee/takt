@@ -161,3 +161,26 @@ func TestPruneKeepsWhatIsRecentOrUnfinished(t *testing.T) {
 		t.Fatalf("ended since: %+v %v", ended, err)
 	}
 }
+
+// A passing run's peak GPU memory is kept with it, and the history gives
+// the median of the runs that measured any: failed runs and runs on a
+// machine that doesn't measure say nothing.
+func TestHistoryKeepsTheMedianGPUPeak(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "takt.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now()
+	for _, gpu := range []int{2000, 3000, 9000, 0} {
+		_ = s.RecordRun(Run{Project: "film", Kind: "render", Machine: "box", DurationSec: 60, PeakMemMB: 1000, PeakGPUMemMB: gpu, Outcome: "done", At: now})
+	}
+	_ = s.RecordRun(Run{Project: "film", Kind: "render", Machine: "box", DurationSec: 60, PeakMemMB: 1000, PeakGPUMemMB: 100, Outcome: "failed", At: now})
+	stats, err := s.LoadHistoryStats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := stats[HistoryKey("render", "box")]; h.P50GPUMemMB != 3000 {
+		t.Fatalf("median GPU peak %d, want 3000: %+v", h.P50GPUMemMB, h)
+	}
+}

@@ -98,7 +98,8 @@ What the job needs:
                       4G. Learned from its past runs; 2G for a new name
   --cores N           Cores to reserve: a share, not a cap. Learned from its
                       past runs; 1 for a new name
-  --gpu-mem MB        GPU memory it needs, in MB
+  --gpu-mem MB        GPU memory it needs, in MB (without it: what its past
+                      runs used)
   --feature LIST      What it needs, comma-separated: darwin, windows
                       (windows-vm for a fresh Windows VM, windows-native for
                       a Windows machine of the fleet), xcode, ios-simulator,

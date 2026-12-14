@@ -76,6 +76,13 @@ type Needs struct {
 	// uses, sidecars included, never above MemMB. MemMB is what its worst
 	// run may reach.
 	TypicalMemMB int `json:"typical_mem_mb,omitempty"`
+	// Set by sched.EffectiveNeeds only: the GPU memory the job is expected
+	// to take, when it asks for a GPU (GPUMemMB or a GPU capability): what
+	// it asked, else what its past runs used. 0: it asks for no GPU.
+	GPUForecastMB int `json:"gpu_forecast_mb,omitempty"`
+	// GPUForecastGuess says GPUForecastMB is Takt's default: the job named
+	// no amount and no run of it, or of a similar job, measured any.
+	GPUForecastGuess bool `json:"gpu_forecast_guess,omitempty"`
 }
 
 // Container says how a job runs in Docker: which image (a ref, or built from the
@@ -216,6 +223,12 @@ type Machine struct {
 	// the jobs together (0: none).
 	MemMeasured bool           `json:"mem_measured,omitempty"`
 	JobsMemMB   map[string]int `json:"jobs_mem_mb,omitempty"`
+	// GPUMemMeasured says its worker measures the GPU memory each process
+	// holds on its NVIDIA cards (nvidia-smi): jobs then start by what a
+	// card really has free, not by what each reserved. JobsGPUMemMB is each
+	// running job's GPU memory by id, as its processes hold it now.
+	GPUMemMeasured bool           `json:"gpu_mem_measured,omitempty"`
+	JobsGPUMemMB   map[string]int `json:"jobs_gpu_mem_mb,omitempty"`
 	// JobsCPUCores is each running job's CPU use by id, in cores, over the
 	// last few seconds. A job that isn't in it isn't measured.
 	JobsCPUCores map[string]float64 `json:"jobs_cpu_cores,omitempty"`
@@ -929,6 +942,7 @@ type Job struct {
 	TriedMachines []string  `json:"tried_machines,omitempty"`
 	TriedAt       time.Time `json:"tried_at,omitempty"` // when the last of TriedMachines failed it
 	PeakMemMB     int       `json:"peak_mem_mb,omitempty"`
+	PeakGPUMemMB  int       `json:"peak_gpu_mem_mb,omitempty"` // the most GPU memory its processes held, where its machine measures it
 	SidecarPeakMB int       `json:"sidecar_peak_mb,omitempty"` // compose sidecars' measured peak, summed
 	OOMKills      int       `json:"oom_kills,omitempty"`       // its processes the kernel killed at its memory cap while it went on
 	// RanContainers says a container client (docker, podman) ran among its
@@ -1079,6 +1093,13 @@ func (j Job) UsageSummary() string {
 			parts[len(parts)-1] += " (not counting the containers it started)"
 		}
 	}
+	if j.PeakGPUMemMB > 0 {
+		if j.Needs.GPUMemMB > 0 {
+			parts = append(parts, fmt.Sprintf("%s of %s GPU memory asked", fmtMemShort(j.PeakGPUMemMB), fmtMemShort(j.Needs.GPUMemMB)))
+		} else {
+			parts = append(parts, fmtMemShort(j.PeakGPUMemMB)+" GPU memory")
+		}
+	}
 	if j.AvgCPUCores > 0 || j.PeakCPUCores > 0 {
 		asked := j.Needs.Cores
 		if j.ReservedCores > asked {
@@ -1160,6 +1181,7 @@ type HistoryStats struct {
 	PeakMemMB     int     `json:"peak_mem_mb"`
 	P95MemMB      int     `json:"p95_mem_mb"`
 	P50MemMB      int     `json:"p50_mem_mb,omitempty"`      // an ordinary run's peak
+	P50GPUMemMB   int     `json:"p50_gpu_mem_mb,omitempty"`  // an ordinary run's peak GPU memory, over the runs that measured any
 	SidecarPeakMB int     `json:"sidecar_peak_mb,omitempty"` // highest compose sidecar total measured
 	FailedPeakMB  int     `json:"failed_peak_mb,omitempty"`  // highest peak of failed runs (store.FailedRaisesSize): it may raise the size, never set it
 	CapKillMB     int     `json:"cap_kill_mb,omitempty"`     // highest memory cap a run was killed at: its peak is that cap, not what it needed

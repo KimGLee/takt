@@ -35,6 +35,24 @@ var dockerContainerName = func(id string) (string, bool) {
 	return strings.TrimSpace(string(out)), true
 }
 
+// containerJob is the id of the job whose own container cid is, "" when it
+// is no job's (a sidecar, someone else's). ok is false when Docker didn't
+// say: it is asked again next time.
+func containerJob(cid string) (job string, ok bool) {
+	if id, known := containerJobs.Load(cid); known {
+		return id.(string), true
+	}
+	name, ok := dockerContainerName(cid)
+	if !ok {
+		return "", false
+	}
+	if m := jobContainerName.FindStringSubmatch(name); m != nil {
+		job = m[1]
+	}
+	containerJobs.Store(cid, job)
+	return job, true
+}
+
 // jobCgroupsByName are the cgroups of the jobs running here, by job id.
 func jobCgroupsByName(root string) map[string][]string {
 	out := map[string][]string{}
@@ -56,20 +74,7 @@ func jobCgroupsByName(root string) map[string][]string {
 	}
 	for _, d := range containers {
 		cid := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(d), "docker-"), ".scope")
-		id, known := containerJobs.Load(cid)
-		if !known {
-			name, ok := dockerContainerName(cid)
-			if !ok {
-				continue // asked again next time
-			}
-			job := ""
-			if m := jobContainerName.FindStringSubmatch(name); m != nil {
-				job = m[1]
-			}
-			containerJobs.Store(cid, job)
-			id = job
-		}
-		if job := id.(string); job != "" {
+		if job, ok := containerJob(cid); ok && job != "" {
 			out[job] = append(out[job], d)
 		}
 	}

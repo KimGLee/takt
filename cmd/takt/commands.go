@@ -23,7 +23,7 @@ func defineRunFlags(fs *flag.FlagSet) *runOptions {
 	o.name = fs.String("name", "", "Name the job, for its history, sizing and the dashboard")
 	o.mem = fs.String("mem", "", "Memory to reserve and cap the job at, such as 512M or 4G. Learned from its past runs; 2G for a new name")
 	o.cores = fs.Int("cores", 0, "Cores to reserve: a share, not a cap. Learned from its past runs; 1 for a new name")
-	o.gpuMem = fs.Int("gpu-mem", 0, "GPU memory it needs, in MB")
+	o.gpuMem = fs.Int("gpu-mem", 0, "GPU memory it needs, in MB (without it: what its past runs used)")
 	o.features = fs.String("feature", "", "What it needs, comma-separated: darwin, windows (windows-vm for a fresh Windows VM, windows-native for a Windows machine of the fleet), xcode, ios-simulator, browser, arm64, amd64, or a GPU capability (cuda, nvenc, vaapi, vulkan, opengl, rocm, metal). Never a machine")
 	o.priority = fs.String("priority", "P1", "P0 landing, P1 checks (the default), P2 explore, P3 idle. A P2 or P3 job that waits 30 minutes moves up one class")
 	o.timeout = fs.Int("timeout", 3600, "Stop it after this many seconds (default 3600)")

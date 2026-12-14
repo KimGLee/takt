@@ -76,12 +76,12 @@ func lackOf(r sched.Refusal) lack {
 		return lackCPU
 	case strings.HasPrefix(s, "Linux VM has ") || strings.HasPrefix(s, "its Linux VM has "):
 		return lackVMMemory
+	case strings.Contains(s, "GPU VRAM") || strings.Contains(s, "GPU memory free"):
+		return lackGPU
 	case strings.Contains(s, "memory unreserved") || strings.Contains(s, "memory free"):
 		return lackMemory
 	case strings.HasPrefix(s, "memory pressure"):
 		return lackPressure
-	case strings.Contains(s, "GPU VRAM"):
-		return lackGPU
 	case strings.HasSuffix(s, sched.DiskFullState):
 		return lackDisk
 	case strings.HasSuffix(s, sched.VMDiskGrowingState):
