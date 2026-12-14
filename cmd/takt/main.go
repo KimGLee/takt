@@ -170,6 +170,8 @@ func main() {
 		runDoctor(stateDir, args)
 	case "hook":
 		runHook(args)
+	case "gc":
+		runGC(args)
 	case "protect":
 		runProtect(args)
 	case "agent":

@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"takt.now/takt/internal/agentscope"
 	"takt.now/takt/internal/config"
 	"takt.now/takt/internal/container"
+	"takt.now/takt/internal/scratch"
 )
 
 // input is the part of the hook's JSON Takt reads. Claude Code and Codex
@@ -30,6 +32,7 @@ type input struct {
 	ToolInput     map[string]json.RawMessage `json:"tool_input"`
 	Cwd           string                     `json:"cwd"`
 	TurnID        string                     `json:"turn_id"`
+	SessionID     string                     `json:"session_id"`
 }
 
 type output struct {
@@ -118,7 +121,21 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 			return
 		}
 	}
+	scratchDir := ""
+	if getenv("TAKT_SCRATCH") != "off" {
+		scratchDir = scratch.Seen(scratch.Root(getenv), in.SessionID, time.Now())
+	}
+	stray := ""
+	if f == nil && scratchDir != "" {
+		stray = strayFolder(command, in.Cwd, getenv("HOME"), scratch.Root(getenv))
+	}
 	switch {
+	case stray != "":
+		reason := strayReason(stray, scratchDir)
+		if warning != "" {
+			reason += "\n\n" + warning
+		}
+		out = output{hookOutput{HookEventName: "PreToolUse", PermissionDecision: "deny", PermissionDecisionReason: reason}}
 	case f != nil:
 		reason := Reason(f, project)
 		if warning != "" {

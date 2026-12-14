@@ -20,6 +20,25 @@ Takt: webapp has an image (.devcontainer/devcontainer.json), so its jobs run on 
 
 When the project has no image, the second line says to create `.devcontainer/` before running jobs, since Takt would run them only on this machine. See [Project images](/images/).
 
+## A scratch folder for each session
+
+Agents left to themselves make a new folder under `~/.cache` or `/tmp` for each task (a clone, a worktree, screenshots) and never remove it. So the session hook gives each session a folder of its own and says so:
+
+```text
+Takt: this session's scratch folder is /home/you/.cache/takt/scratch/445f92d67f29 ($TAKT_SCRATCH, and TMPDIR for your commands). Put temporary files, clones and worktrees there, never in a new folder under ~/.cache or /tmp: ...
+```
+
+| What | How |
+| :--- | :--- |
+| Where the folders live | `~/.cache/takt/scratch`, or the folder `TAKT_SCRATCH_DIR` names, such as one on a bigger disk |
+| What the agent's commands see | In Claude Code, `TAKT_SCRATCH` and `TMPDIR` point at the folder, so `mktemp` and most tools use it by themselves. In Codex the agent is told the path |
+| When a folder goes | Three days after its session ended, so a session you resume finds its files. Each new session removes the folders past their time, and [`takt gc`](/cli/#takt-gc) does it now |
+| What is never removed | A folder holding a checkout with uncommitted changes, or with commits that are on no remote. `takt gc` names it |
+
+The command hook then turns away the usual ways of making a stray folder: `mkdir`, `git clone` and `git worktree add` with a path that would be a new entry of `~/.cache`, `/tmp` or `/var/tmp`. The agent is told its scratch folder instead. Entries that already exist there, such as a browser's or a package manager's cache, stay usable.
+
+This steers agents, and it is no sandbox: a script that makes folders itself still can.
+
 ## What the command hook does
 
 When an agent starts heavy work in its own session, such as a test suite or a build, the hook moves that command into a Takt job. Pipes and redirections still act on this machine, and the line exits with the job's exit code. It runs for every session, subagents and headless `claude -p` runs included.
@@ -114,6 +133,7 @@ It speaks when the session's scope is within 5% of its memory limit and its proc
 | :--- | :--- |
 | Keep some commands in the session, such as fast unit tests | List them under [`local`](/takt-yml/#commands-that-stay-local) in the project's `takt.yml` |
 | Refuse heavy commands instead of moving them | `TAKT_HOOK=deny`, or `hook: deny` in `takt.yml` |
+| Give sessions no scratch folder | `TAKT_SCRATCH=off` in the agent's environment |
 | Remove the hooks, the skill and the MCP server | `takt skill remove`. `takt skill install` adds them back. |
 
 `takt skill remove` and `takt uninstall` leave the agents' other hooks alone.

@@ -31,6 +31,11 @@ type Session struct {
 	Protect func() (protected, supported bool, note string)
 	// Fleet asks the coordinator; an error means it didn't answer.
 	Fleet func() (Fleet, error)
+	// Agent is the coding agent that runs the hook, and its process.
+	Agent func() (name string, pid int)
+	// Sweep starts, without waiting for it, the removal of the scratch
+	// folders of sessions long over.
+	Sweep func()
 }
 
 // SessionStart reads one SessionStart event from r, protects the session,
@@ -45,6 +50,16 @@ func SessionStart(r io.Reader, w io.Writer, getenv func(string) string, s Sessio
 	b, _ := io.ReadAll(io.LimitReader(r, 4<<20))
 	_ = json.Unmarshal(b, &in)
 	text := SessionContext(s, in.Cwd)
+	agent, pid := "", 0
+	if s.Agent != nil {
+		agent, pid = s.Agent()
+	}
+	if dir := openScratch(getenv, in, agent, pid); dir != "" {
+		text = strings.TrimPrefix(text+"\n"+scratchLine(dir), "\n")
+		if s.Sweep != nil {
+			s.Sweep()
+		}
+	}
 	if text == "" {
 		return
 	}

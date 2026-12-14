@@ -507,6 +507,16 @@ var commands = []*command{
 		options: []optionGroup{{"Which session", []string{"self"}}},
 	},
 	{
+		name: "gc", group: "Agents",
+		summary: "Remove the scratch folders of agent sessions long over",
+		about:   "Remove the scratch folders of agent sessions that are long over.",
+		details: "Takt's session hook gives each Claude Code and Codex session a scratch folder of its own ($TAKT_SCRATCH, in ~/.cache/takt/scratch, or in TAKT_SCRATCH_DIR when that is set) and turns away commands that would make a new folder under ~/.cache or /tmp instead. A folder goes three days after its session ended; each new session removes the ones past their time, and takt gc does it now." +
+			"\n\nA folder holding a checkout with uncommitted changes, or with commits that are on no remote, is never removed: takt gc names it. Set TAKT_SCRATCH=off for a session without one.",
+		usage:   []string{"takt gc [--dry-run] [--json]"},
+		flags:   func(fs *flag.FlagSet) { defineGCFlags(fs) },
+		options: []optionGroup{{"What it does", []string{"dry-run", "quiet"}}, {"Output", []string{"json"}}},
+	},
+	{
 		name: "hook", group: "Agents",
 		summary: "The agents' hooks, and whether they run them",
 		about:   "Takt's hooks: one moves heavy shell commands into Takt jobs, one protects each session as it starts.",
@@ -534,7 +544,7 @@ var commands = []*command{
 		name: "hook session-start", passthrough: true,
 		summary: "The session hook: agents run it as each session starts",
 		about:   "The agents' session hook: protect the session, and tell it about the fleet.",
-		details: "Claude Code and Codex run it as each session starts, with the hook's JSON on stdin. On Linux it protects the session as takt protect --self does, and it tells the agent how many machines are ready and whether this project has an image. It always exits 0.",
+		details: "Claude Code and Codex run it as each session starts, with the hook's JSON on stdin. On Linux it protects the session as takt protect --self does, and it tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.",
 		usage:   []string{"takt hook session-start < EVENT.json"},
 	},
 

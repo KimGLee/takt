@@ -44,7 +44,7 @@ func runHook(args []string) {
 		return
 	}
 	if len(args) == 1 && args[0] == "session-start" {
-		hook.SessionStart(os.Stdin, os.Stdout, os.Getenv, hook.Session{Protect: protectSession, Fleet: fleetReadiness})
+		hook.SessionStart(os.Stdin, os.Stdout, os.Getenv, hook.Session{Protect: protectSession, Fleet: fleetReadiness, Agent: hookAgent, Sweep: sweepScratch})
 		return
 	}
 	if len(args) >= 1 && args[0] == "check" {
