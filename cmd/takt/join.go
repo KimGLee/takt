@@ -85,6 +85,31 @@ func (r sshRunner) output(ctx context.Context, cmd string) (string, error) {
 	return out.String(), nil
 }
 
+var (
+	lineToken  = regexp.MustCompile(` --token (\S+)$`)
+	remoteFile = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)
+)
+
+// tokenByFile is the join line with its token in a file on the host that
+// only the login there reads, sent over ssh's input: ssh's arguments here
+// and the installer's there, which every user of either machine can list,
+// never carry it. The installer removes the file. When the host can't take
+// the file, the line stays as it was.
+func tokenByFile(ctx context.Context, r sshRunner, line string) string {
+	m := lineToken.FindStringSubmatch(line)
+	if m == nil {
+		return line
+	}
+	c := exec.CommandContext(ctx, r.bin, sshQuiet, r.host, `umask 077; f=$(mktemp) && cat >"$f" && echo "$f"`)
+	c.Stdin = strings.NewReader(m[1])
+	out, err := c.Output()
+	path := strings.TrimSpace(string(out))
+	if err != nil || !remoteFile.MatchString(path) {
+		return line
+	}
+	return strings.TrimSuffix(line, m[0]) + " --token-file " + path
+}
+
 // stream runs cmd on the host with its output on out.
 func (r sshRunner) stream(ctx context.Context, cmd string, out io.Writer) error {
 	args := []string{sshQuiet, r.host, cmd}
@@ -364,6 +389,9 @@ func joinHost(ctx context.Context, client joinClient, r sshRunner, name string, 
 	lines, _, err := client.JoinCommand(ctx, opts)
 	if err != nil {
 		return err
+	}
+	if kind == "unix" {
+		lines.Sh = tokenByFile(ctx, r, lines.Sh)
 	}
 	if plan, err = planJoin(kind, lines, name, r.noAgents, r.perUser, r.whole); err != nil {
 		return err

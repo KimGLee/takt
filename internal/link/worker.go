@@ -40,6 +40,11 @@ type WorkerConfig struct {
 	// OnLink is told the address a link came up on and the coordinator's
 	// name (empty from an older one), to remember them.
 	OnLink func(url, coordinator string) `json:"-"`
+	// OnCredential is handed the credential the coordinator gives a worker
+	// that connected with a join token. It stores it in place of the
+	// token; once it returns nil the link dials with it from then on. A
+	// worker without it keeps its token.
+	OnCredential func(token string) error `json:"-"`
 	// OnLocalNetwork is told when macOS's Local Network privacy starts or
 	// stops keeping this worker off the LAN (localnet.go).
 	OnLocalNetwork func(blocked bool) `json:"-"`
@@ -92,6 +97,15 @@ func Serve(ctx context.Context, cfg WorkerConfig, hello Hello, handler http.Hand
 		started := time.Now()
 		try := cfg
 		try.URL = addrs[cur]
+		if cfg.OnCredential != nil {
+			try.OnCredential = func(token string) error {
+				if err := cfg.OnCredential(token); err != nil {
+					return err
+				}
+				cfg.Token = token // the next dial uses it
+				return nil
+			}
+		}
 		up := false
 		err := serveOnce(ctx, try, hello, handler, func(coordinator string) {
 			up = true
@@ -185,6 +199,12 @@ func serveOnce(ctx context.Context, cfg WorkerConfig, hello Hello, handler http.
 		return fmt.Errorf("coordinator refused the link: %s %s", resp.Status, strings.TrimSpace(string(buf[:n])))
 	}
 	_ = conn.SetDeadline(time.Time{})
+	if fresh := resp.Header.Get(CredentialHeader); fresh != "" && cfg.OnCredential != nil {
+		// Stored before anything else happens on the link. When storing
+		// fails the join token still works, and the next connection is
+		// handed another.
+		_ = cfg.OnCredential(fresh)
+	}
 	if onUp != nil {
 		onUp(resp.Header.Get("X-Takt-Coordinator"))
 	}

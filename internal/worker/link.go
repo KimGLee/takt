@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -126,11 +127,20 @@ func runJoin(args []string) int {
 	url := fs.String("url", "", "Coordinator URL, e.g. https://workstation.local:7743")
 	urls := fs.String("urls", "", "Every address the coordinator answers at, comma-separated, best first")
 	token := fs.String("token", "", "Join token from takt join-command")
+	tokenFile := fs.String("token-file", "", "Read the join token from this file, and remove the file")
 	pin := fs.String("pin", "", "Coordinator key pin, sha256//…")
 	name := fs.String("name", defaultMachineName(), "This machine's name in Takt")
 	noAgents := fs.Bool("no-agents", false, "Don't install Takt's skill and MCP server for this machine's coding agents")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *tokenFile != "" {
+		tok, err := ReadTokenFile(*tokenFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "takt worker join:", err)
+			return 1
+		}
+		*token = tok
 	}
 	if *url == "" || *token == "" || *pin == "" {
 		fmt.Fprintln(os.Stderr, "takt worker join: --url, --token and --pin are required; use the line from takt join-command")
@@ -162,11 +172,28 @@ func runJoin(args []string) int {
 	return 0
 }
 
+// ReadTokenFile reads a join token from path and removes the file: the
+// installer hands the token over in a file only it can read, so it is
+// never among a process's arguments, which every user on the machine sees.
+func ReadTokenFile(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	_ = os.Remove(path)
+	if err != nil {
+		return "", fmt.Errorf("the join token's file: %v", err)
+	}
+	tok := strings.TrimSpace(string(data))
+	if tok == "" {
+		return "", fmt.Errorf("the join token's file %s is empty", path)
+	}
+	return tok, nil
+}
+
 // Join makes this machine a worker of the coordinator cfg names: it keeps
 // cfg and installs the worker service, which dials in from then on.
 func Join(cfg link.WorkerConfig) error {
 	data, _ := json.MarshalIndent(cfg, "", "  ")
 	path := linkConfigPath()
+	_ = os.Remove(path + ".next") // an earlier join's half-stored credential is not this one's
 	if sys, ok := paths.SystemInstall(); ok && runtime.GOOS != "windows" {
 		// A system install: root writes the config (the installer, or takt
 		// setup under sudo), the account owns it, and Takt's group reads it.
@@ -326,6 +353,7 @@ func installService() error {
 // runServe is the worker service: it keeps the link up, updates itself to
 // the coordinator's build, and uninstalls itself when removed.
 func runServe() int {
+	finishLinkConfig(linkConfigPath())
 	cfg, err := loadLinkConfig()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "takt worker serve:", err)
@@ -442,10 +470,31 @@ func runServe() int {
 			return
 		}
 		saved.URL, saved.Coordinator = url, coordinator
-		saved.OnLink, saved.OnLocalNetwork = nil, nil
+		saved.OnLink, saved.OnLocalNetwork, saved.OnCredential = nil, nil, nil
 		if data, err := json.MarshalIndent(saved, "", "  "); err == nil {
 			_ = os.WriteFile(linkConfigPath(), data, 0o600)
 		}
+	}
+	cfg.OnCredential = func(token string) error {
+		// The coordinator hands a worker that connected with its join token
+		// a credential of its own: it replaces the token in the config, and
+		// the join token stops working once the coordinator sees this one.
+		old := saved.Token
+		saved.Token = token
+		saved.OnLink, saved.OnLocalNetwork, saved.OnCredential = nil, nil, nil
+		if err := storeLinkConfig(linkConfigPath(), saved); err != nil {
+			saved.Token = old
+			logf("takt worker: couldn't store the credential the coordinator gave this machine (%v); it keeps its join token for now", err)
+			return err
+		}
+		replacedTokens.Store(old, token)
+		logf("takt worker: stored this machine's own credential in place of its join token")
+		go func() {
+			now := saved
+			now.Token = token
+			_, _ = postToCoordinator(now, "/worker/credential", nil) // the join token ends here; else at the next dial
+		}()
+		return nil
 	}
 	logf("takt worker: %s connecting to %s", cfg.Name, strings.Join(cfg.Addresses(), ", "))
 	err = link.Serve(ctx, cfg, hello, Handler(cfg.Name), logf)
@@ -524,11 +573,55 @@ func LeaveFleet(cfg link.WorkerConfig) error {
 	return err
 }
 
+// replacedTokens maps a join token this process started with to the
+// credential the coordinator gave in its place, for what still holds the
+// config as it was read at start (the lid and sleep watchers, the goodbye).
+var replacedTokens sync.Map
+
+// storeLinkConfig writes cfg over the config at path, in place: the file
+// keeps its owner, mode and the access a system install gave its people.
+// A copy is written beside it first, so a worker that stops midway still
+// finds a whole config when it starts (finishLinkConfig).
+func storeLinkConfig(path string, cfg link.WorkerConfig) error {
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	next := path + ".next"
+	if err := os.WriteFile(next, data, 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err // next stays: the next start finishes it
+	}
+	return os.Remove(next)
+}
+
+// finishLinkConfig completes a storeLinkConfig a stopped worker left
+// halfway: the copy beside the config, when it is whole, is the config.
+func finishLinkConfig(path string) {
+	next := path + ".next"
+	data, err := os.ReadFile(next)
+	if err != nil {
+		return
+	}
+	var cfg link.WorkerConfig
+	if json.Unmarshal(data, &cfg) == nil && cfg.Token != "" && cfg.Pin != "" {
+		if os.WriteFile(path, data, 0o600) != nil {
+			return
+		}
+	}
+	_ = os.Remove(next)
+}
+
 // postToCoordinator POSTs body (JSON, or nothing) to path at every
 // coordinator address at once, with the worker's token, and says which
 // address took it. It gives up after 3 seconds: the machine may be about
 // to shut down or sleep, and a .local name may no longer resolve.
 func postToCoordinator(cfg link.WorkerConfig, path string, body []byte) (string, error) {
+	if fresh, ok := replacedTokens.Load(cfg.Token); ok {
+		cfg.Token = fresh.(string)
+	}
 	client := &http.Client{Timeout: 3 * time.Second, Transport: link.PinnedTransport(cfg.Pin)}
 	addrs := cfg.Addresses()
 	said := make(chan string, len(addrs))

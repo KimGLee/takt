@@ -74,6 +74,15 @@ type joinToken struct {
 	// fleet job lands there first. NotUsedDone once that write happened.
 	NotUsed     bool `json:"not_used,omitempty"`
 	NotUsedDone bool `json:"not_used_done,omitempty"`
+	// Replace marks a join token a worker connected with: the worker is
+	// handed a credential of its own in its place (credential), and the join
+	// token goes once that one is used. Until then it still works, for a
+	// worker that stopped before it stored the new one, and for a worker
+	// from before this, which never takes one.
+	Replace bool `json:"replace,omitempty"`
+	// Replaces is, on a credential handed to a worker and not used yet, the
+	// hash of the join token it replaces.
+	Replaces string `json:"replaces,omitempty"`
 }
 
 type tokenStore struct {
@@ -138,13 +147,16 @@ func (t *tokenStore) takeNotUsed(name string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	toks := t.load()
+	found := false
 	for i := range toks {
+		// Every token of the machine: its join token and the credential
+		// that replaces it both carry the wish.
 		if toks[i].Machine == name && !toks[i].Revoked && toks[i].NotUsed && !toks[i].NotUsedDone {
 			toks[i].NotUsedDone = true
-			return t.save(toks) == nil
+			found = true
 		}
 	}
-	return false
+	return found && t.save(toks) == nil
 }
 
 // mintCoordinator makes the token the coordinator's own machine joins with.
@@ -204,14 +216,75 @@ func (t *tokenStore) auth(tok string, hello link.Hello) (string, error) {
 					toks[j].Revoked = true
 				}
 			}
-			toks[i].Machine = name
+			toks[i].Machine, toks[i].Replace = name, true
 			if err := t.save(toks); err != nil {
 				return "", err
 			}
 		}
-		return toks[i].Machine, nil
+		name = toks[i].Machine
+		if toks, used := credentialUsed(toks, i); used {
+			if err := t.save(toks); err != nil {
+				return "", err
+			}
+		}
+		return name, nil
 	}
 	return "", errors.New("unknown token: run takt join-command on the coordinator for a new join line")
+}
+
+// credentialUsed is toks without the join token that toks[i] replaces,
+// when toks[i] is a credential used for the first time: the worker has
+// stored it, so the join token has done its work.
+func credentialUsed(toks []joinToken, i int) ([]joinToken, bool) {
+	old := toks[i].Replaces
+	if old == "" {
+		return toks, false
+	}
+	toks[i].Replaces = ""
+	out := toks[:0]
+	for _, x := range toks {
+		if x.Hash != old {
+			out = append(out, x)
+		}
+	}
+	return out, true
+}
+
+// credential hands the worker that just connected with join token tok a
+// credential of its own, or "" when tok is one already (or a job VM's).
+// The join token keeps working until the new one is used: a worker that
+// stops before it stores it connects with the join token again and gets
+// another, and the one it never stored is dropped.
+func (t *tokenStore) credential(tok string) string {
+	h := hashToken(tok)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	toks := t.load()
+	var join *joinToken
+	out := toks[:0]
+	for _, x := range toks {
+		if x.Replaces == h {
+			continue // handed out before, never used
+		}
+		out = append(out, x)
+		if x.Hash == h && x.Replace && !x.Revoked && x.Job == "" {
+			join = &out[len(out)-1]
+		}
+	}
+	if join == nil {
+		return ""
+	}
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	fresh := "tkw_" + hex.EncodeToString(b)
+	x := *join
+	x.Hash, x.Created, x.Replace, x.Replaces = hashToken(fresh), time.Now(), false, h
+	if t.save(append(out, x)) != nil {
+		return ""
+	}
+	return fresh
 }
 
 // machineFor returns the machine a joined, unrevoked token belongs to.
@@ -219,8 +292,12 @@ func (t *tokenStore) machineFor(tok string) string {
 	h := hashToken(tok)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for _, x := range t.load() {
+	toks := t.load()
+	for i, x := range toks {
 		if x.Hash == h && !x.Revoked {
+			if toks, used := credentialUsed(toks, i); used {
+				_ = t.save(toks)
+			}
 			return x.Machine
 		}
 	}
@@ -622,11 +699,12 @@ func (c *Coordinator) ServeLink(ctx context.Context, addr string) error {
 	mux.HandleFunc("GET /bin/{file}", c.serveBinary)
 	mux.HandleFunc("GET /bin/canary/{file}", c.serveCanaryBinary)
 	mux.HandleFunc("POST /worker/bye", c.workerBye)
-	mux.HandleFunc("POST /worker/leave", c.workerLeave)   // takt uninstall on a worker: forget it now
-	mux.HandleFunc("POST /worker/lid", c.workerLid)       // its lid closed or opened (lid.go)
-	mux.HandleFunc("POST /worker/sleep", c.workerSleep)   // it is about to sleep, or woke (lid.go)
-	c.addPairRoutes(mux)                                  // the installer's wizard, before the machine has a token
-	mux.Handle("POST /worker/event", c.remoteClientAPI()) // a worker reports for the event log, with its token
+	mux.HandleFunc("POST /worker/credential", c.workerCredential) // it stored the credential it was handed
+	mux.HandleFunc("POST /worker/leave", c.workerLeave)           // takt uninstall on a worker: forget it now
+	mux.HandleFunc("POST /worker/lid", c.workerLid)               // its lid closed or opened (lid.go)
+	mux.HandleFunc("POST /worker/sleep", c.workerSleep)           // it is about to sleep, or woke (lid.go)
+	c.addPairRoutes(mux)                                          // the installer's wizard, before the machine has a token
+	mux.Handle("POST /worker/event", c.remoteClientAPI())         // a worker reports for the event log, with its token
 	// The CLI and MCP on other joined machines, with their worker's token.
 	mux.Handle(ClientPath+"/", http.StripPrefix(ClientPath, c.remoteClientAPI()))
 	if c.registry != nil {
@@ -775,6 +853,17 @@ func (c *Coordinator) serveBinary(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Takt-Version", model.BuildVersion)
 	http.ServeFile(w, r, p)
+}
+
+// workerCredential hears from a worker that it stored the credential it
+// was handed in place of its join token: using it is what ends the join
+// token (machineFor).
+func (c *Coordinator) workerCredential(w http.ResponseWriter, r *http.Request) {
+	if c.tokens.machineFor(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) == "" {
+		http.Error(w, "unknown machine", http.StatusUnauthorized)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // workerBye records that a worker's system is shutting down.

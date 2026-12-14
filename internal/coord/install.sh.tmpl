@@ -19,6 +19,7 @@ WHOLE=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --token) TOKEN="$2"; shift 2 ;;
+    --token-file) TOKEN=$(cat "$2"); rm -f "$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --no-agents) AGENTS=--no-agents; shift ;;
     --user) PER_USER=1; shift ;;
@@ -106,7 +107,10 @@ if [ -n "$system" ]; then
     chmod 755 "$tmp/takt"
     prog=$tmp/takt
   fi
-  set -- system install --url "$URL" --urls "$URLS" --pin "$PIN" --token "$TOKEN"
+  # The token goes to takt in a file only this user reads, never among
+  # its arguments, which every user on the machine can list. takt removes it.
+  (umask 077; printf '%s' "$TOKEN" >"$tmp/token")
+  set -- system install --url "$URL" --urls "$URLS" --pin "$PIN" --token-file "$tmp/token"
   [ -n "$NAME" ] && set -- "$@" --name "$NAME"
   # The coding agents are the person's: root's step skips them, and the
   # person's own shell teaches them after, with their PATH and home.
@@ -146,10 +150,14 @@ if [ "$os" = darwin ]; then
   "$bin/takt" system command-line-tools || true
 fi
 
+# The token goes to takt in a file only this user reads, never among its
+# arguments, which every user on the machine can list. takt removes it.
+tokfile=$(umask 077; mktemp)
+printf '%s' "$TOKEN" >"$tokfile"
 if [ -n "$NAME" ]; then
-  exec "$bin/takt" worker join --url "$URL" --urls "$URLS" --pin "$PIN" --token "$TOKEN" --name "$NAME" $AGENTS
+  exec "$bin/takt" worker join --url "$URL" --urls "$URLS" --pin "$PIN" --token-file "$tokfile" --name "$NAME" $AGENTS
 fi
-exec "$bin/takt" worker join --url "$URL" --urls "$URLS" --pin "$PIN" --token "$TOKEN" $AGENTS
+exec "$bin/takt" worker join --url "$URL" --urls "$URLS" --pin "$PIN" --token-file "$tokfile" $AGENTS
 }
 
 main "$@"

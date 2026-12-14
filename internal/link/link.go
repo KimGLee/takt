@@ -27,6 +27,10 @@ const (
 	// ConnectPath is where a worker dials in.
 	ConnectPath = "/worker/connect"
 	upgrade     = "takt-link/1"
+	// CredentialHeader carries, in the coordinator's answer to a worker that
+	// connected with a join token, the credential the worker keeps from
+	// then on. It travels over the pinned TLS connection only.
+	CredentialHeader = "X-Takt-Credential"
 )
 
 // PingEvery and PingTimeout bound how long a vanished worker still looks
@@ -70,6 +74,10 @@ type Hub struct {
 	// Auth checks a worker's token and returns the machine name it may use,
 	// ErrRevoked when the token was revoked, or another error to refuse.
 	Auth func(token string, hello Hello) (string, error)
+	// Credential, when set, is asked after Auth for a credential to hand
+	// the worker in place of the token it connected with, or "" for none:
+	// a join token is used to join, not kept (CredentialHeader).
+	Credential func(token string) string
 	// OnConnect and OnDisconnect are called as links come and go.
 	OnConnect    func(name string, hello Hello)
 	OnDisconnect func(name string)
@@ -125,6 +133,11 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if coordinator != "" {
 		coordinator = "X-Takt-Coordinator: " + coordinator + "\r\n"
+	}
+	if h.Credential != nil {
+		if fresh := headerSafe(h.Credential(token)); fresh != "" {
+			coordinator += CredentialHeader + ": " + fresh + "\r\n"
+		}
 	}
 	_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: " + upgrade + "\r\nX-Takt-Machine: " + name + "\r\n" + coordinator + "\r\n")
 	if err := rw.Flush(); err != nil {

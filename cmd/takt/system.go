@@ -217,6 +217,7 @@ func runSystem(args []string) {
 		url := fs.String("url", "", "Join: the coordinator's URL")
 		urls := fs.String("urls", "", "Join: every address the coordinator answers at")
 		token := fs.String("token", "", "Join: the token from takt join-command")
+		tokenFile := fs.String("token-file", "", "Join: read the token from this file, and remove the file")
 		pin := fs.String("pin", "", "Join: the coordinator's key pin")
 		name := fs.String("name", "", "Join: this machine's name")
 		cache := fs.String("cache", "", "Keep Takt's cache in this folder, on a disk of your choice")
@@ -225,6 +226,13 @@ func runSystem(args []string) {
 		_ = fs.Parse(args[1:])
 		if os.Geteuid() != 0 {
 			fatal(sysinstall.ErrNeedAdmin)
+		}
+		if *tokenFile != "" {
+			tok, err := worker.ReadTokenFile(*tokenFile)
+			if err != nil {
+				fatal(err)
+			}
+			*token = tok
 		}
 		exe, _ := os.Executable()
 		moved, keys, stop := prepareMove(*person, move)

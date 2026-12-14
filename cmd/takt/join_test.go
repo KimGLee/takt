@@ -26,6 +26,7 @@ echo --- >>"$FAKE_LOG"
 cmd=$(eval echo \${$#})
 case $cmd in
   *"https://127.0.0.1:17743/version") echo 0.1.0 ;;
+  umask*mktemp*) [ -n "$FAKE_NO_MKTEMP" ] && exit 1; cat >>"$FAKE_LOG.stdin"; echo /tmp/tmp.fakeTOKEN ;;
   "uname -s") [ "$FAKE_OS" = windows ] && { echo "'uname' is not recognized" >&2; exit 1; }; echo Linux ;;
   powershell*PSVersion*) [ "$FAKE_OS" = windows ] && echo 5 || exit 127 ;;
   cat*local-network-blocked*) [ -n "$FAKE_LOCALNET" ] && echo "allow takt in System Settings"; true ;;
@@ -135,8 +136,16 @@ func TestJoinOverSSH(t *testing.T) {
 	if strings.Contains(out.String(), "SECRET-TOKEN") {
 		t.Error("the token was printed")
 	}
-	if !strings.Contains(string(calls), "--token SECRET-TOKEN --name vps-1") || f.minted != 1 {
+	// The token reaches the host in a file, over ssh's input: no ssh here
+	// and no installer there has it among its arguments.
+	if !strings.Contains(string(calls), "--token-file /tmp/tmp.fakeTOKEN --name vps-1") || f.minted != 1 {
 		t.Errorf("install over ssh (%d tokens): %s", f.minted, calls)
+	}
+	if strings.Contains(string(calls), "SECRET-TOKEN") {
+		t.Errorf("the token is among ssh's arguments: %s", calls)
+	}
+	if sent, _ := os.ReadFile(log + ".stdin"); string(sent) != "SECRET-TOKEN" {
+		t.Errorf("the token's file got %q", sent)
 	}
 	if !strings.Contains(string(calls), "curl -fsSk --max-time 10 --pinnedpubkey 'sha256//K=' https://coord.example:7743/version") {
 		t.Errorf("no reachability check: %s", calls)
@@ -174,7 +183,7 @@ func TestJoinOverSSHTriesTheOtherAddresses(t *testing.T) {
 		t.Fatal(err, out.String())
 	}
 	calls, _ := os.ReadFile(log)
-	if !strings.Contains(string(calls), "https://coord.tail.example:7743/install | sh -s -- --token SECRET-TOKEN --name vps-1") || f.minted != 1 {
+	if !strings.Contains(string(calls), "https://coord.tail.example:7743/install | sh -s -- --token-file /tmp/tmp.fakeTOKEN --name vps-1") || f.minted != 1 {
 		t.Errorf("install (%d tokens): %s", f.minted, calls)
 	}
 	if strings.Contains(string(calls), "100.64.0.7") {

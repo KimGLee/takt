@@ -47,6 +47,10 @@ type Client struct {
 	// coordVersion is the takt version the coordinator named on the last
 	// reply that named one; nil before any did.
 	coordVersion atomic.Pointer[string]
+	// reloadToken reads the machine's token again, and reloaded is what it
+	// last returned that differed (retryWithNewToken).
+	reloadToken func() string
+	reloaded    atomic.Pointer[string]
 }
 
 // CoordinatorVersion is the takt version the coordinator named on this
@@ -109,7 +113,17 @@ func NewClient(stateDir string) *Client {
 		if !ok {
 			return &Client{err: ErrNotJoined}
 		}
-		return NewRemoteClient(cfg)
+		c := NewRemoteClient(cfg)
+		// The worker swaps its join token for a credential of its own when
+		// it first connects: a client made before that reads the config
+		// again when its token is refused.
+		c.reloadToken = func() string {
+			if cfg, ok, _ := worker.JoinedConfig(); ok {
+				return cfg.Token
+			}
+			return ""
+		}
+		return c
 	}
 	if stateDir == "" {
 		stateDir = DefaultStateDir()
@@ -235,8 +249,8 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	if err != nil {
 		return nil, err
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if tok := c.currentToken(); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	return req, nil
 }
@@ -341,8 +355,54 @@ func skewOf(r *RefusedError, version string) *SkewError {
 	return &SkewError{Client: model.BuildVersion, Coordinator: version, What: what, Refused: r}
 }
 
+// currentToken is the token to send: the one read again after a refusal,
+// else the one the client was made with.
+func (c *Client) currentToken() string {
+	if t := c.reloaded.Load(); t != nil {
+		return *t
+	}
+	return c.token
+}
+
+// retryWithNewToken sends req again when the machine's config holds
+// another token than the one just refused, and the request can be sent
+// twice. nil means it can't help.
+func (c *Client) retryWithNewToken(req *http.Request) *http.Response {
+	if c.reloadToken == nil {
+		return nil
+	}
+	fresh := c.reloadToken()
+	if fresh == "" || fresh == c.currentToken() {
+		return nil
+	}
+	again := req.Clone(req.Context())
+	if req.Body != nil && req.Body != http.NoBody {
+		if req.GetBody == nil {
+			return nil
+		}
+		body, err := req.GetBody()
+		if err != nil {
+			return nil
+		}
+		again.Body = body
+	}
+	c.reloaded.Store(&fresh)
+	again.Header.Set("Authorization", "Bearer "+fresh)
+	resp, err := c.http.Do(again)
+	if err != nil {
+		return nil
+	}
+	return resp
+}
+
 func (c *Client) do(req *http.Request) (*http.Response, error) {
 	resp, err := c.http.Do(req)
+	if err == nil && resp.StatusCode == http.StatusUnauthorized && c.Remote() {
+		if again := c.retryWithNewToken(req); again != nil {
+			resp.Body.Close()
+			resp = again
+		}
+	}
 	if err != nil {
 		hint := " (is `takt serve` running?)"
 		if c.Remote() {
