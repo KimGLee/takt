@@ -1089,6 +1089,7 @@ type HistoryStats struct {
 // StatusSummary is returned by takt status and the MCP status tool.
 type StatusSummary struct {
 	CoordinatorVersion string             `json:"coordinator_version,omitempty"`
+	Draining           bool               `json:"draining,omitempty"` // takt drain: no new job starts until the coordinator restarts
 	Machines           []MachineStatus    `json:"machines"`
 	Running            []Job              `json:"running"`
 	Queued             []Job              `json:"queued"`

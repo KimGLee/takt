@@ -308,6 +308,10 @@ func TestDashboardMobileNoHorizontalOverflow(t *testing.T) {
 		raw, _ := json.Marshal(st)
 		var out map[string]any
 		_ = json.Unmarshal(raw, &out)
+		// TAKT_DASHBOARD_DRAINING=1 shows a drain in the screenshots.
+		if os.Getenv("TAKT_DASHBOARD_DRAINING") != "" {
+			out["draining"] = true
+		}
 		out["events"] = []map[string]any{{"id": "ev1", "machine": "gpu-box", "text": "Windows image download failed: connection reset; it tries again at 14:20", "at": now.Add(-30 * time.Second), "retryable": true}}
 		// Two machines asking to join through the installer.
 		out["pairs"] = []map[string]any{{"code": "K7P-4QX", "machine": "studio-2", "os": "darwin", "from": "192.168.1.40", "at": now.Add(-time.Minute)},

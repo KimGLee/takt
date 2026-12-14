@@ -1844,6 +1844,7 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 	}
 	return model.StatusSummary{
 		CoordinatorVersion: model.BuildVersion,
+		Draining:           draining,
 		AgentsTaught:       agentsTaught(),
 		CoordinatorGitFix:  coordinatorGitFix(),
 		Machines:           ms,

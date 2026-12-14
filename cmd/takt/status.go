@@ -255,7 +255,11 @@ func writeQueue(w io.Writer, st model.StatusSummary, caller model.Caller, verbos
 			others = append(others, q)
 		}
 	}
-	fmt.Fprintf(w, "\nQueue: %d running, %d waiting\n", len(st.Running), len(st.Queued))
+	draining := ""
+	if st.Draining {
+		draining = " (draining: no new job starts until Takt restarts)"
+	}
+	fmt.Fprintf(w, "\nQueue: %d running, %d waiting%s\n", len(st.Running), len(st.Queued), draining)
 	var t table
 	for i, q := range others {
 		if !verbose && i == statusQueueShown {
