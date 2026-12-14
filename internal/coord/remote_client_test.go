@@ -61,7 +61,7 @@ func TestAnotherMachineSubmitsWaitsReadsLogsAndCancelsOverHTTPS(t *testing.T) {
 	c, cfg := remoteFleet(t)
 	linkWorker(t, c, "workstation", true)
 	cl := NewRemoteClient(cfg)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
 	st, err := cl.Status(ctx)

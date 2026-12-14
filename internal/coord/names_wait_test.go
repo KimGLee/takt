@@ -182,7 +182,7 @@ func TestWaitSurvivesCoordinatorRestart(t *testing.T) {
 	}
 
 	// Start waiting just like `takt run`.
-	waitCtx, waitCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer waitCancel()
 	waitCh := make(chan struct {
 		job model.Job

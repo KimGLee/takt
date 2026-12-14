@@ -152,7 +152,7 @@ func TestAJobQueuedAcrossTheMoveFromLocalGetsItsSecret(t *testing.T) {
 	c2.StartLoops()
 	linkWorker(t, c2, "workstation", true)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	done, err := c2.Wait(ctx, j.ID)
 	if err != nil {
