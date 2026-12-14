@@ -172,9 +172,14 @@ type Machine struct {
 	Arch         string    `json:"arch"`
 	Cores        int       `json:"cores"`
 	CPUUsePct    float64   `json:"cpu_use_pct"`
-	Load1        float64   `json:"load_1"`
-	MemTotalMB   int       `json:"mem_total_mb"`
-	MemAvailMB   int       `json:"mem_avail_mb"`
+	// CPUPSI is Linux's CPU pressure (PSI some avg10): how much of the
+	// last ten seconds work waited for a CPU. CPUPSIMeasured says the
+	// machine reports it.
+	CPUPSI         float64 `json:"cpu_psi,omitempty"`
+	CPUPSIMeasured bool    `json:"cpu_psi_measured,omitempty"`
+	Load1          float64 `json:"load_1"`
+	MemTotalMB     int     `json:"mem_total_mb"`
+	MemAvailMB     int     `json:"mem_avail_mb"`
 	// MemPSI is Linux's memory pressure (PSI some avg10) outside Takt's
 	// jobs: what admission goes by. A job stalled at its own cap counts
 	// toward the host's figure too, but leaves the machine's memory free

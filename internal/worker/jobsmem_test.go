@@ -75,3 +75,44 @@ func TestBudgetCeilings(t *testing.T) {
 		t.Fatalf("ceilings %d and %d, want the floor", c, h)
 	}
 }
+
+// A job's own limit is only a runaway guard where the kernel holds its
+// slice to the jobs' budget; without that ceiling it stays the job's size.
+func TestMemLimitIsLooseOnlyUnderTheBudgetCeiling(t *testing.T) {
+	root := t.TempDir()
+	slice := filepath.Join(root, ContainersSlice)
+	if err := os.MkdirAll(slice, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(dir, name, v string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(root, "cgroup.controllers", "cpu memory\n")
+	write(slice, "memory.pressure", "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")
+	write(slice, "memory.high", "max\n")
+	if got := memLimitUnder(root, 2048, true); got != 2048 {
+		t.Fatalf("no ceiling: limit %d, want the job's size", got)
+	}
+	write(slice, "memory.high", "68719476736\n")
+	if got := memLimitUnder(root, 2048, true); got != 2048*RunawayMemFactor {
+		t.Fatalf("under the ceiling: limit %d, want %d", got, 2048*RunawayMemFactor)
+	}
+	if got := memLimitUnder(root, 2048, false); got != 2048 {
+		t.Fatalf("a job in place has no ceiling here: limit %d", got)
+	}
+}
+
+func TestJobWorkers(t *testing.T) {
+	for _, c := range []struct{ cores, total, want int }{
+		{1, 24, 6}, {2, 24, 6}, {8, 24, 8}, {1, 12, 3}, {1, 4, 2}, {1, 1, 1}, {0, 24, 0}, {30, 24, 24}, {2, 0, 2},
+	} {
+		if got := jobWorkers(c.cores, c.total); got != c.want {
+			t.Errorf("jobWorkers(%d, %d) = %d, want %d", c.cores, c.total, got, c.want)
+		}
+	}
+	if pct, ok := parseCPUPressure("some avg10=12.50 avg60=3.00 avg300=1.00 total=1\nfull avg10=0.00\n"); !ok || pct != 12.5 {
+		t.Fatalf("cpu pressure %v %v", pct, ok)
+	}
+}

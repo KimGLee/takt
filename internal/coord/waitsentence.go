@@ -47,6 +47,7 @@ const (
 	lackOther lack = iota
 	lackStarting
 	lackCores
+	lackCPU
 	lackMemory
 	lackVMMemory
 	lackPressure
@@ -71,6 +72,8 @@ func lackOf(r sched.Refusal) lack {
 		return lackAsleep
 	case strings.Contains(s, "cores free"):
 		return lackCores
+	case strings.HasPrefix(s, "CPU "):
+		return lackCPU
 	case strings.HasPrefix(s, "Linux VM has ") || strings.HasPrefix(s, "its Linux VM has "):
 		return lackVMMemory
 	case strings.Contains(s, "memory unreserved") || strings.Contains(s, "memory free"):
@@ -117,6 +120,8 @@ func oneMachineSentence(label string, r sched.Refusal, n model.Needs) string {
 			return "Starts on " + label + " in a moment"
 		case lackCores:
 			return "Waits for " + coresWords(n.Cores) + " on " + label
+		case lackCPU:
+			return "Waits for the CPU on " + label
 		case lackMemory:
 			return "Waits for " + memWords(n.MemMB) + " of memory on " + label
 		case lackVMMemory:
@@ -216,6 +221,10 @@ func severalSentence(could []model.MachineStatus, refusals []sched.Refusal, n mo
 		return "Waits for " + joinOr(asleep) + " to wake"
 	case len(kinds) == 1 && kinds[lackCores]:
 		return "Waits for " + coresWords(n.Cores) + where
+	case len(kinds) == 1 && kinds[lackCPU], len(kinds) == 2 && kinds[lackCPU] && kinds[lackCores]:
+		return "Waits for the CPU" + where
+	case len(kinds) == 2 && kinds[lackCPU] && kinds[lackMemory]:
+		return "Waits for the CPU and " + memWords(n.MemMB) + " of memory" + where
 	case len(kinds) == 1 && kinds[lackMemory]:
 		return "Waits for " + memWords(n.MemMB) + " of memory" + where
 	case len(kinds) == 2 && kinds[lackCores] && kinds[lackMemory]:

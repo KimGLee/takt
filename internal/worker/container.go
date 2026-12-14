@@ -852,14 +852,15 @@ func runInContainer(ctx context.Context, req ExecRequest, repoRoot string, out i
 			env[k] = v
 		}
 	}
-	if req.Cores > 0 {
-		env["TAKT_CORES"] = strconv.Itoa(req.Cores)
+	workers := jobWorkers(req.Cores, engineCPUs(ctx))
+	if workers > 0 {
+		env["TAKT_CORES"] = strconv.Itoa(workers)
 	}
 	if req.MemMB > 0 {
 		env["TAKT_MEM_MB"] = strconv.Itoa(req.MemMB)
 	}
-	// Tools start as many workers as the job reserved cores (cores.go).
-	for _, kv := range coreEnv(req.Cores, func(k string) bool { _, ok := env[k]; return ok }) {
+	// Tools are told how many workers to start (cores.go).
+	for _, kv := range coreEnv(workers, func(k string) bool { _, ok := env[k]; return ok }) {
 		k, v, _ := strings.Cut(kv, "=")
 		env[k] = v
 	}
@@ -879,7 +880,8 @@ func runInContainer(ctx context.Context, req ExecRequest, repoRoot string, out i
 		"-v", bindVolume(jobRoot, jobRoot, false),
 	)
 	if req.MemMB > 0 {
-		args = append(args, "--memory", fmt.Sprintf("%dm", req.MemMB), "--memory-swap", fmt.Sprintf("%dm", req.MemMB))
+		limit := jobMemLimitMB(req.MemMB, true)
+		args = append(args, "--memory", fmt.Sprintf("%dm", limit), "--memory-swap", fmt.Sprintf("%dm", limit))
 	}
 	// The checkout borrows the mirror's objects; the container only reads them.
 	if req.objectsDir != "" {
@@ -946,20 +948,7 @@ func runInContainer(ctx context.Context, req ExecRequest, repoRoot string, out i
 		}
 		return string(out), nil
 	}
-	// The job sees only the CPUs it reserved (cpuset.go). An engine that
-	// can't pin CPUs (a rootless one without the cpuset controller) runs
-	// it on all of them, as before.
-	unlockCPUs := lockCPUs()
-	var idOut string
-	if cpus := jobCPUset(ctx, req.Cores); cpus != "" {
-		if idOut, err = create("--cpuset-cpus", cpus); err != nil {
-			_, _ = docker(context.Background(), "rm", "-f", name)
-			idOut, err = create()
-		}
-	} else {
-		idOut, err = create()
-	}
-	unlockCPUs()
+	idOut, err := create()
 	if err != nil {
 		return ExecResult{ExitCode: 1, InfraError: "docker create: " + err.Error()}
 	}
@@ -1381,4 +1370,14 @@ func jobFromProject(p string) (string, bool) {
 	}
 	job, _, ok := splitAttemptKey(rest)
 	return job, ok
+}
+
+// engineCPUs is how many CPUs the Docker engine has (0 when unknown).
+var engineCPUs = func(ctx context.Context) int {
+	out, err := docker(ctx, "info", "--format", "{{.NCPU}}")
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n
 }

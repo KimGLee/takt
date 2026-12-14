@@ -158,6 +158,7 @@ func Probe(name string, freshPower bool) model.Machine {
 	m.GPUs = publicGPUs(gpus)
 	m.Telemetry = probeTelemetry(m.MemTotalMB, m.MemAvailMB, m.GPUs)
 	m.CPUUsePct = m.Telemetry.CPUUserPct + m.Telemetry.CPUSysPct
+	m.CPUPSI, m.CPUPSIMeasured = cpuPressure()
 	m.Load1 = m.Telemetry.Load1
 	if freshPower {
 		recheckSetup()

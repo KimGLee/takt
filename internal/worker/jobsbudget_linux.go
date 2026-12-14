@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,6 +42,41 @@ var jobsBudget struct {
 // each uses now.
 func budgetCeilings(budgetMB, containersMB, hereMB int) (containers, here int) {
 	return max(budgetMB-hereMB, budgetFloorMB), max(budgetMB-containersMB, budgetFloorMB)
+}
+
+// RunawayMemFactor is how many times its size a job may use where the
+// jobs share one kernel-held budget: its own limit only stops a runaway,
+// and the budget, not the limit, is what keeps the machine safe.
+const RunawayMemFactor = 3
+
+// jobMemLimitMB is the memory limit a job of memMB runs under: its size,
+// unless the kernel holds the slice it runs in (the containers' for a
+// container job, else takt-jobs.slice) to the jobs' budget.
+func jobMemLimitMB(memMB int, container bool) int {
+	if testing.Testing() {
+		return memMB
+	}
+	return memLimitUnder(cgroupRoot, memMB, container)
+}
+
+func memLimitUnder(root string, memMB int, container bool) int {
+	if !cgroupV2(root) {
+		return memMB
+	}
+	for _, d := range jobPressureDirs(root) {
+		here := strings.Contains(d, string(filepath.Separator)+"takt-jobs.slice")
+		if here == container || !strings.HasSuffix(d, ".slice") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(d, "memory.high"))
+		if err != nil {
+			continue
+		}
+		if v := strings.TrimSpace(string(b)); v != "" && v != "max" {
+			return memMB * RunawayMemFactor
+		}
+	}
+	return memMB
 }
 
 // applyJobsBudget keeps the kernel's ceiling on the jobs' memory (the

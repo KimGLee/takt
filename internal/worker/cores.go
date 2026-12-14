@@ -7,10 +7,12 @@ import (
 
 // A test runner or build tool starts one worker per core it sees: a Rails
 // suite reserved 1 core, saw the machine's 24, and started 24 test
-// workers and as many browsers, which filled its memory cap. A job's
-// container sees only the cores it reserved (cpuset.go), and every job
-// gets the well-known variables that tell tools how many workers to
-// start, from the cores it reserved, unless the job set them itself.
+// workers and as many browsers, which filled its memory. Every job gets
+// the well-known variables that tell tools how many workers to start,
+// unless the job set them itself. Nothing fences a job's CPUs: it may
+// run on every core, and the kernel shares them by the jobs' weights. (A
+// fence sized from what a job used before held a parallel build to the
+// one or two cores it had happened to get, for good.)
 
 // CoreEnvVars are the variables a job gets from its reserved cores, in the
 // order they are set: Rails' parallel tests, OpenMP, Cargo, Go, make,
@@ -23,6 +25,21 @@ var CoreEnvVars = []string{
 	"MAKEFLAGS",
 	"CMAKE_BUILD_PARALLEL_LEVEL",
 	"PYTEST_XDIST_AUTO_NUM_WORKERS",
+}
+
+// jobWorkers is how many workers a job's tools are told to start on a
+// machine of total cores: what it reserved, and at least a quarter of the
+// machine (two at least), since what it reserved is what it kept busy on
+// average, not what a build can use.
+func jobWorkers(cores, total int) int {
+	if cores <= 0 {
+		return 0
+	}
+	w := max(cores, (total+3)/4, 2)
+	if total > 0 {
+		w = min(w, total)
+	}
+	return w
 }
 
 // coreEnvValue is what variable k says for a job that reserved cores.

@@ -213,7 +213,7 @@ func scopeArgs(req ExecRequest, unit string) []string {
 		// No swap beyond the cap, as a container job's --memory-swap equal
 		// to --memory: swap here is often zram, RAM by another name, and a
 		// job allowed as much swap as its cap could hold twice what it asked.
-		args = append(args, "-p", fmt.Sprintf("MemoryMax=%dM", req.MemMB), "-p", "MemorySwapMax=0")
+		args = append(args, "-p", fmt.Sprintf("MemoryMax=%dM", jobMemLimitMB(req.MemMB, false)), "-p", "MemorySwapMax=0")
 		// At its cap the kernel kills the whole scope at once
 		// (OOMPolicy=kill sets its memory.oom.group), rather than one
 		// process at a time while the job's runner starts new ones: a
@@ -329,15 +329,16 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 			env = append(env, "PATH="+strings.Join(present, ":")+":"+os.Getenv("PATH"))
 		}
 	}
-	if req.Cores > 0 {
-		env = append(env, fmt.Sprintf("TAKT_CORES=%d", req.Cores))
+	workers := jobWorkers(req.Cores, runtime.NumCPU())
+	if workers > 0 {
+		env = append(env, fmt.Sprintf("TAKT_CORES=%d", workers))
 	}
 	if req.MemMB > 0 {
 		env = append(env, fmt.Sprintf("TAKT_MEM_MB=%d", req.MemMB))
 	}
 	// Tools start as many workers as it reserved cores (cores.go), unless
 	// the job, or the shell that runs it here, says otherwise.
-	jobEnv = append(jobEnv, coreEnv(req.Cores, func(k string) bool { return envHas(jobEnv, k) || envHas(env, k) })...)
+	jobEnv = append(jobEnv, coreEnv(workers, func(k string) bool { return envHas(jobEnv, k) || envHas(env, k) })...)
 	cmd.Env = append(env, jobEnv...)
 	// The job's Docker containers start in a slice of its own under its
 	// cap, and go when it ends (heredocker_linux.go).

@@ -8,3 +8,7 @@ import "takt.now/takt/internal/model"
 func cgroupV2(string) bool { return false }
 
 func applyJobsBudget(model.Machine, int, int) int { return 0 }
+
+// jobMemLimitMB is the memory limit a job of memMB runs under: its size,
+// where no shared budget holds the jobs.
+func jobMemLimitMB(memMB int, _ bool) int { return memMB }

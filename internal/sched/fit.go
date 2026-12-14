@@ -52,6 +52,9 @@ type Usage struct {
 	// fresh are cores placed in this planning round, after the machine's
 	// last CPU reading, so that reading doesn't show them yet.
 	fresh int
+	// settling are jobs that started within CPUSettle: the machine's CPU
+	// pressure doesn't show their load yet.
+	settling int
 }
 
 // add is u with j placed on m, holding n with cores of its cores. A job
@@ -153,7 +156,11 @@ func UsageOf(machines []model.Machine, running []model.Job, history map[string]m
 		if !r.StartedAt.IsZero() {
 			age = now.Sub(r.StartedAt)
 		}
-		used[r.Machine] = used[r.Machine].place(m, r, n, n.Cores).count(countMem(m, r, n, m.JobsMemMB[r.ID], age))
+		u := used[r.Machine].place(m, r, n, n.Cores).count(countMem(m, r, n, m.JobsMemMB[r.ID], age))
+		if !r.StartedAt.IsZero() && age < CPUSettle {
+			u.settling++
+		}
+		used[r.Machine] = u
 	}
 	return used
 }
@@ -388,17 +395,29 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 		return Refusal{State: fmt.Sprintf("runs %d Windows VMs already, the most Takt runs on one machine", MaxWindowsVMs), Busy: true}
 	}
 	if !coresFit(m, u, n) {
-		free := max(bookableCores(m)-u.Cores, 0)
-		busy := ""
-		if free > 0 && m.CPUUsePct > 0 {
-			// Free cores it won't use: the CPU is what is busy. With none
-			// free, the reservations say it all.
-			busy = fmt.Sprintf(" and CPU %.0f%% busy", m.CPUUsePct)
+		if !m.CPUPSIMeasured {
+			free := max(bookableCores(m)-u.Cores, 0)
+			busy := ""
+			if free > 0 && m.CPUUsePct > 0 {
+				// Free cores it won't use: the CPU is what is busy. With none
+				// free, the reservations say it all.
+				busy = fmt.Sprintf(" and CPU %.0f%% busy", m.CPUUsePct)
+			}
+			if d := InteractiveCores(m); d > 0 {
+				busy += fmt.Sprintf(", %d more kept for interactive use", d)
+			}
+			return Refusal{State: fmt.Sprintf("%d of %d cores free%s", free, m.Cores, busy), Need: fmt.Sprint(n.Cores), Busy: true}
 		}
-		if d := InteractiveCores(m); d > 0 {
-			busy += fmt.Sprintf(", %d more kept for interactive use", d)
+		state := fmt.Sprintf("CPU %.0f%% busy", m.CPUUsePct)
+		switch {
+		case InteractiveCores(m) > 0:
+			state += fmt.Sprintf(", %d cores kept for interactive use", InteractiveCores(m))
+		case m.CPUPSI >= MaxCPUPressure:
+			state += fmt.Sprintf(", and its work waits for a CPU %.0f%% of the time", m.CPUPSI)
+		default:
+			state += ", and a job that just started there hasn't shown its load yet"
 		}
-		return Refusal{State: fmt.Sprintf("%d of %d cores free%s", free, m.Cores, busy), Need: fmt.Sprint(n.Cores), Busy: true}
+		return Refusal{State: state, Busy: true}
 	}
 	if m.MemMeasured {
 		// By measured room: what the running jobs count for, an ordinary
@@ -639,6 +658,36 @@ func triedRecently(j model.Job, m model.Machine, now time.Time) bool {
 	return false
 }
 
+// On a machine that measures its CPU pressure (Linux), cores are shared
+// by the kernel, not reserved: a job may run on every core, and its cores
+// are only its weight. So a job starts by what the machine measures. Up
+// to MaxCPUUsePct of CPU use it simply takes a job. Past that the CPU is
+// busy, which by itself harms nothing: the machine then takes one more
+// job at a time, each after the last has shown its load (CPUSettle),
+// while its CPU pressure, the share of the time work waits for a CPU,
+// stays under MaxCPUPressure.
+const (
+	MaxCPUPressure = 30.0
+	CPUSettle      = 15 * time.Second
+)
+
+// coresFit says whether m's CPU has room for a job of n.Cores now.
+func coresFit(m model.Machine, u Usage, n model.Needs) bool {
+	if !m.CPUPSIMeasured {
+		return coresFitBooked(m, u, n)
+	}
+	total := m.Cores
+	if total <= 0 {
+		return true
+	}
+	// The last reading plus what this round already placed, plus this job.
+	projected := m.CPUUsePct + 100*float64(u.fresh+n.Cores)/float64(total)
+	if projected <= maxCPUUsePct(m) {
+		return true
+	}
+	return InteractiveCores(m) == 0 && m.CPUPSI < MaxCPUPressure && u.fresh == 0 && u.settling == 0
+}
+
 // CPUOvercommit is how far past its cores a machine's reservations may go
 // while its real CPU use stays under MaxCPUUsePct. Cores are a weight, not a
 // cap: an overcommitted machine runs jobs a little slower, never kills them,
@@ -648,11 +697,12 @@ const (
 	MaxCPUUsePct  = 85.0
 )
 
-// coresFit says whether a job's cores fit: within the machine's cores, or
+// coresFitBooked says whether a job's cores fit, on a machine that doesn't
+// measure its CPU pressure: within the machine's cores, or
 // past them up to CPUOvercommit while measured CPU leaves room for the job.
 // In Interactive mode both leave out the cores kept for the person at it: the
 // reservations stay within the rest, and measured CPU under their share.
-func coresFit(m model.Machine, u Usage, n model.Needs) bool {
+func coresFitBooked(m model.Machine, u Usage, n model.Needs) bool {
 	total := m.Cores
 	cores := bookableCores(m)
 	if total <= 0 || cores-u.Cores >= n.Cores {
