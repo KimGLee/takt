@@ -53,6 +53,10 @@ type Usage struct {
 	// measured (Machine.VMJobsMeasured), against the VM's memory.
 	VMCountedMB int
 	VMCushionMB int
+	// Native jobs have measurements and individual caps, with no shared
+	// ceiling. Their measurements apply when the other jobs are native too.
+	nativeJobs, nativeUseMB, nativeCountedMB, nativeCushionMB int
+	nativeMissing                                             bool
 	// GPUCushionMB is the GPU memory the jobs that started within
 	// GPUYoungFor are expected to take and don't hold yet (see refuseGPU).
 	GPUCushionMB int
@@ -69,6 +73,11 @@ type Usage struct {
 func (u Usage) add(m model.Machine, j model.Job, n model.Needs, cores int) Usage {
 	c, s := countMem(m, j, n, 0, 0)
 	u = u.place(m, j, n, cores).count(m, j, c, s)
+	if nativeMeasuredJob(m, j) {
+		u.nativeJobs++
+		u.nativeCountedMB += c
+		u.nativeCushionMB = max(u.nativeCushionMB, s)
+	}
 	u.GPUCushionMB += gpuMeasuredNeedMB(m, n)
 	return u
 }
@@ -182,8 +191,16 @@ func UsageOf(machines []model.Machine, running []model.Job, history map[string]m
 		if !r.StartedAt.IsZero() {
 			age = now.Sub(r.StartedAt)
 		}
-		c, s := countMem(m, r, n, m.JobsMemMB[r.ID], age)
+		use := m.JobsMemMB[r.ID]
+		c, s := countMem(m, r, n, use, age)
 		u := used[r.Machine].place(m, r, n, n.Cores).count(m, r, c, s)
+		if nativeMeasuredJob(m, r) {
+			u.nativeJobs++
+			u.nativeUseMB += use
+			u.nativeMissing = u.nativeMissing || use <= 0
+			u.nativeCountedMB += c
+			u.nativeCushionMB = max(u.nativeCushionMB, s)
+		}
 		if age < GPUYoungFor {
 			u.GPUCushionMB += max(gpuMeasuredNeedMB(m, n)-m.JobsGPUMemMB[r.ID], 0)
 		}
@@ -193,6 +210,17 @@ func UsageOf(machines []model.Machine, running []model.Job, history map[string]m
 		used[r.Machine] = u
 	}
 	return used
+}
+
+func nativeMeasuredJob(m model.Machine, j model.Job) bool {
+	if !m.NativeMemMeasured || j.Container != nil {
+		return false
+	}
+	return m.OS == "darwin" && j.Here || NativeWindows(m) && !InWindowsVM(m, j)
+}
+
+func nativeMemoryReady(m model.Machine, u Usage, j model.Job) bool {
+	return nativeMeasuredJob(m, j) && u.nativeJobs == u.Jobs && !u.nativeMissing && m.MemAvailMB > 0 && m.MemTotalMB > 0
 }
 
 // Refuse says why j can't start on m now, or the zero Refusal when it can.
@@ -424,7 +452,17 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 	if InWindowsVM(m, j) && u.WinJobs >= MaxWindowsVMs {
 		return Refusal{State: fmt.Sprintf("runs %d Windows VMs already, the most Takt runs on one machine", MaxWindowsVMs), Busy: true}
 	}
-	if !coresFit(m, u, n) {
+	native := nativeMemoryReady(m, u, j)
+	fitsCPU := coresFit(m, u, n)
+	if native && m.Cores > 0 && m.CPUUsePct > 0 {
+		limit := maxCPUUsePct(m)
+		projected := m.CPUUsePct + 100*float64(u.fresh+n.Cores)/float64(m.Cores)
+		fitsCPU = projected <= limit || (u.Jobs == 0 && m.CPUUsePct < limit)
+		if !fitsCPU {
+			return Refusal{State: fmt.Sprintf("CPU %.0f%% busy before this job", m.CPUUsePct), Need: fmt.Sprint(n.Cores) + " cores", Busy: true}
+		}
+	}
+	if !fitsCPU {
 		if !m.CPUPSIMeasured {
 			free := max(bookableCores(m)-u.Cores, 0)
 			busy := ""
@@ -457,6 +495,24 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 		spare := max(u.CushionMB, n.MemMB-typ)
 		budget := JobsBudgetMB(m)
 		if free := budget - u.CountedMB; free < typ+spare {
+			need := fmtGB(typ)
+			if spare > 0 {
+				need += " plus " + fmtGB(spare) + " spare for a bigger run"
+			}
+			return Refusal{State: fmtOf(max(free, 0), budget) + " of the memory for jobs free", Need: need, Busy: true}
+		}
+		if m.MemPSI >= MaxMemPSI {
+			return Refusal{State: fmt.Sprintf("memory pressure %.0f%%", m.MemPSI), Busy: true}
+		}
+		return refuseGPU(m, u, n)
+	}
+	if native {
+		// Add back only the memory our running jobs are known to hold.
+		// Host free memory already reflects everything outside those jobs.
+		budget := max(min(m.MemAvailMB+u.nativeUseMB, m.MemTotalMB)-memHeadroomMB(m), 0)
+		typ := typicalMemMB(n)
+		spare := max(u.nativeCushionMB, n.MemMB-typ)
+		if free := budget - u.nativeCountedMB; free < typ+spare {
 			need := fmtGB(typ)
 			if spare > 0 {
 				need += " plus " + fmtGB(spare) + " spare for a bigger run"

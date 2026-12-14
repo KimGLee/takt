@@ -27,6 +27,9 @@ func MemCeilingMB(m model.Machine, u Usage, j model.Job) int {
 		// What its jobs really hold, not what they reserved.
 		return min(ceiling, JobsBudgetMB(m))
 	}
+	if nativeMemoryReady(m, u, j) {
+		return min(ceiling, max(m.MemAvailMB+u.nativeUseMB-headroom, 0))
+	}
 	if m.MemAvailMB > 0 {
 		hostHeld := u.MemMB - u.VMMemMB
 		if hostHeld < 0 {

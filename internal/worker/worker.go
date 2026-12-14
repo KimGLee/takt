@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -155,6 +156,9 @@ func Probe(name string, freshPower bool) model.Machine {
 	m.JobsMemMB, containersMB, hereMB, m.MemMeasured = jobsMemoryHere()
 	m.JobsUseMB = containersMB + hereMB
 	m.JobsCPUCores = jobsCPUHere()
+	if !m.MemMeasured {
+		m.JobsMemMB, m.JobsCPUCores, m.NativeMemMeasured = nativeJobsUsage()
+	}
 	m.InputIdleSec = inputIdleSec()
 	m.FreeDiskGB, _ = homeDiskGB()
 	m.WorkDisk = workDisk(context.Background())
@@ -176,7 +180,16 @@ func Probe(name string, freshPower bool) model.Machine {
 	if !m.MemMeasured && m.Docker != nil {
 		// Docker in a VM (a Mac): Docker itself says what each job uses there.
 		if byJob, cores, ok := vmJobsMemory(); ok {
-			m.JobsMemMB, m.JobsCPUCores, m.VMJobsMeasured = byJob, cores, true
+			memory, cpu := maps.Clone(byJob), maps.Clone(cores)
+			if memory == nil {
+				memory = make(map[string]int)
+			}
+			if cpu == nil {
+				cpu = make(map[string]float64)
+			}
+			maps.Copy(memory, m.JobsMemMB)
+			maps.Copy(cpu, m.JobsCPUCores)
+			m.JobsMemMB, m.JobsCPUCores, m.VMJobsMeasured = memory, cpu, true
 		}
 	}
 	m.Power = loadPower(freshPower)

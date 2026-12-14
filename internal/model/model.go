@@ -223,6 +223,9 @@ type Machine struct {
 	// the jobs together (0: none).
 	MemMeasured bool           `json:"mem_measured,omitempty"`
 	JobsMemMB   map[string]int `json:"jobs_mem_mb,omitempty"`
+	// NativeMemMeasured means the worker can sample its host jobs without
+	// a shared memory ceiling (macOS process trees, Windows Job Objects).
+	NativeMemMeasured bool `json:"native_mem_measured,omitempty"`
 	// GPUMemMeasured says its worker measures the GPU memory each process
 	// holds on its NVIDIA cards (nvidia-smi): jobs then start by what a
 	// card really has free, not by what each reserved. JobsGPUMemMB is each

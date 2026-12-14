@@ -2295,7 +2295,7 @@ const fmtCores = (c) => (Math.round((c || 0) * 10) / 10).toFixed(1);
 // measured, as a job in a VM, which shows the size it reserved.
 function jobUse(j, m) {
   if (!j || !m || j.attached_to || j.state !== 'running') return {};
-  const mem = (m.mem_measured || m.vm_jobs_measured) ? (m.jobs_mem_mb || {})[j.id] : undefined;
+  const mem = (m.jobs_mem_mb || {})[j.id];
   // GPU memory its processes hold now, where the machine measures it
   // (jobs_gpu_mem_mb): undefined for a job that holds none.
   const gpu = m.gpu_mem_measured ? (m.jobs_gpu_mem_mb || {})[j.id] : undefined;

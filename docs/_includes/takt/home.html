@@ -132,7 +132,7 @@
   <h2>Jobs start by what's really free</h2>
   <p>Takt chooses the machine, when a job starts, and which job yields when memory gets tight. On Linux, it checks available memory and CPU load, using past runs to estimate what each job will need.</p>
   <p>The Linux kernel shares CPU time and enforces a single memory budget for the jobs. Under memory pressure, Takt sends the newest job in the lowest priority class back to the queue. After a minute waiting for GPU memory, a job can hold room as it frees up, so smaller jobs can't keep passing it.</p>
-  <p class="tk-small">Takt also measures memory for Linux container jobs on Macs. Native macOS and Windows jobs and jobs in dedicated macOS or Windows VMs use reservations.</p>
+  <p class="tk-small">Takt also measures native macOS and Windows jobs and Linux container jobs on Macs. Dedicated macOS and Windows VMs use reservations.</p>
 </section>
 
 <section data-scene="agent">

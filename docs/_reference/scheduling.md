@@ -57,7 +57,8 @@ A job starts on a machine when the machine has room for it now. Where Takt can m
 | Linux (cgroup v2) | measured: what the jobs there really use | measured: CPU use and CPU pressure |
 | A Mac's Linux VM (container jobs) | measured: what Docker says each job's container uses, against the VM's memory | reserved cores, up to 2x while the Mac's CPU is under 85% busy |
 | macOS and Windows VMs | reserved: a VM holds its whole size | reserved cores, as above |
-| Windows, natively or in its Linux VM (WSL 2) | reserved sizes | reserved cores, as above |
+| Native macOS and Windows | measured when every running job is native and has a reading | the host's measured load with room for new jobs |
+| Windows Linux VM (WSL 2) | reserved sizes | reserved cores, as above |
 
 GPU memory is measured on NVIDIA cards under Linux ([below](#gpu-memory)). On other cards it is reserved, from `--gpu-mem`.
 
@@ -79,9 +80,11 @@ A job's own memory limit there is three times its size. It only stops a runaway:
 
 Container jobs in a Mac's Linux VM start the same way, against the VM's memory less a tenth (at least 512 MB) for the VM's own system. Each keeps a limit of its size.
 
+On macOS, Takt samples native jobs' process trees. On Windows, it reads CPU accounting and the private resident memory of the processes in each native job's Job Object. When every running job is native and has a memory reading, Takt uses the same past-run estimates and spare room for growth. Native jobs keep their individual limits. They share no system-wide Takt ceiling. If any reading is missing, or a VM job is running on the host, admission uses reservations.
+
 ### Memory by reservation
 
-A macOS or Windows VM holds its whole size, whatever the job in it uses, and Takt can't yet measure a native Windows job or a container in WSL 2 as it runs. There a job starts when the sizes reserved on the machine, plus its own, fit the machine's memory (less what Interactive mode keeps), and the memory free right now covers the job plus the headroom above. Each job runs under a hard limit of its size (see [how jobs are bounded](/safety/#how-jobs-are-bounded)).
+A macOS or Windows VM holds its whole size, whatever the job in it uses. Containers in WSL 2 also use reservations. A job starts when the sizes reserved on the machine, plus its own, fit the machine's memory (less what Interactive mode keeps), and the memory free right now covers the job plus the headroom above. Each job runs under a hard limit of its size (see [how jobs are bounded](/safety/#how-jobs-are-bounded)).
 
 Learned sizes keep those reservations close to what jobs use.
 
@@ -91,7 +94,7 @@ On Linux no cores are fenced or pinned. A job runs on every core, and the kernel
 
 A job starts by what the machine measures. Up to 85% CPU use a machine simply takes the job. Past that it takes one more job at a time, each once the last has shown its load (15 seconds), while its CPU pressure (the share of the time work waits for a CPU) stays under 30%. The wait reason then reads "CPU 97% busy, and its work waits for a CPU 34% of the time". In Interactive mode the cores kept for the person come off that 85%, and the machine stops there.
 
-A machine that doesn't report CPU pressure (macOS, Windows) goes by reserved cores, up to 2x its cores while its measured CPU use stays under 85%. If no such machine has the asked cores, the job may get an **elastic grant** of at least half of them on a machine that has that many free.
+A macOS or Windows machine running measured native jobs checks host CPU load plus what the arriving job expects to use. It stops admitting new jobs at its normal CPU threshold, with room for a large job to start by itself. With reservations, it admits up to 2x its cores while measured CPU use stays under 85%. If no eligible machine has the requested cores, the job may get an **elastic grant** of at least half.
 
 **`--cores` is a hint, not a fence.** A test runner or build tool starts a worker per core it sees, so every job gets variables that say how many to start, unless it sets them itself: `TAKT_CORES`, `PARALLEL_WORKERS` (Rails), `OMP_NUM_THREADS`, `CARGO_BUILD_JOBS`, `GOMAXPROCS`, `MAKEFLAGS`, `CMAKE_BUILD_PARALLEL_LEVEL` and `PYTEST_XDIST_AUTO_NUM_WORKERS`. The number is the job's cores, and at least a quarter of the machine's (two at least).
 
