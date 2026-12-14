@@ -106,7 +106,7 @@ func probeMemory() (totalMB, availMB int, psi float64) {
 func machineMemPressure(host float64) (outside, jobs float64, sessions []model.SessionPressure, byJob map[string]float64) {
 	sessions, dirs := sessionsAtCap(cgroupRoot, "/proc")
 	outside, jobs, _ = splitMemPressure(cgroupRoot, host, dirs...)
-	return outside, jobs, sessions, jobsMemPressure()
+	return outside, jobs, sessions, jobsMemPressure(jobCgroupsByName(cgroupRoot))
 }
 
 func parseDarwinMemoryPressurePct(out string) int {

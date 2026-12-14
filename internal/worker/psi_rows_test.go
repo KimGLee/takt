@@ -49,8 +49,10 @@ func TestJobsMemPressureByJob(t *testing.T) {
 	addRunningJobCgroupFor(b, "job-b")
 	addRunningJobCgroup(anon)
 	t.Cleanup(func() { dropRunningJobCgroup(a); dropRunningJobCgroup(b); dropRunningJobCgroup(anon) })
-	got := jobsMemPressure()
-	if len(got) != 1 || got["job-a"] != 33 {
+	detached := filepath.Join(t.TempDir(), "detached")
+	writePSI(t, detached, 42, 30)
+	got := jobsMemPressure(map[string][]string{"job-detached": {detached}})
+	if len(got) != 2 || got["job-a"] != 33 || got["job-detached"] != 42 {
 		t.Fatalf("%v", got)
 	}
 }

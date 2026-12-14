@@ -123,20 +123,29 @@ func addRunningJobCgroupFor(dir, jobID string) {
 }
 
 // jobsMemPressure is each running job's own memory pressure (PSI some
-// avg10), by id, where it is 1% or more.
-func jobsMemPressure() map[string]float64 {
+// avg10), by id, where it is 1% or more. The serving worker finds the groups
+// by name because detached runners maintain their own in-process watches.
+func jobsMemPressure(byJob map[string][]string) map[string]float64 {
 	var out map[string]float64
-	runningJobCgroups.Range(func(k, v any) bool {
-		id, _ := v.(string)
+	readGroup := func(id, dir string) {
 		if id == "" {
-			return true
+			return
 		}
-		if avg10, _, ok := readPSI(filepath.Join(k.(string), "memory.pressure")); ok && avg10 >= 1 && avg10 > out[id] {
+		if avg10, _, ok := readPSI(filepath.Join(dir, "memory.pressure")); ok && avg10 >= 1 && avg10 > out[id] {
 			if out == nil {
 				out = map[string]float64{}
 			}
 			out[id] = avg10
 		}
+	}
+	for id, dirs := range byJob {
+		for _, dir := range dirs {
+			readGroup(id, dir)
+		}
+	}
+	runningJobCgroups.Range(func(k, v any) bool {
+		id, _ := v.(string)
+		readGroup(id, k.(string))
 		return true
 	})
 	return out
