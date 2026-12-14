@@ -371,7 +371,39 @@ func EffectiveNeeds(j model.Job, history map[string]model.HistoryStats) model.Ne
 			n.SidecarMemMB = n.MemMB / 2
 		}
 	}
+	n.TypicalMemMB = min(ordinaryMemMB(j, history, n), n.MemMB)
 	return n
+}
+
+// MinTypicalMemMB is the least an ordinary run counts for.
+const MinTypicalMemMB = 256
+
+// ordinaryMemMB is what an ordinary run of j uses, sidecars included: the
+// median peak of its own runs. Without runs of its own, or when one was
+// killed at its cap above every peak measured (so what it needs is
+// unknown), it is all of n.MemMB.
+func ordinaryMemMB(j model.Job, history map[string]model.HistoryStats, n model.Needs) int {
+	if j.Kind == "" {
+		return n.MemMB
+	}
+	typ := 0
+	for _, h := range history {
+		if h.Kind != j.Kind || (j.Project != "" && h.Project != "" && h.Project != j.Project) {
+			continue
+		}
+		if h.CapKillMB > 0 && h.CapKillMB >= h.PeakMemMB {
+			return n.MemMB
+		}
+		p50 := h.P50MemMB
+		if p50 <= 0 {
+			p50 = h.PeakMemMB // a coordinator's history from before it kept the median
+		}
+		typ = max(typ, p50)
+	}
+	if typ <= 0 {
+		return n.MemMB
+	}
+	return max(typ, MinTypicalMemMB) + n.SidecarMemMB
 }
 
 // OverAskHint returns a plain-English suggestion when a job asks far more RAM than history shows.
@@ -441,6 +473,9 @@ func spreadScore(m model.Machine, u Usage, cores, memMB int) float64 {
 		if m.MemAvailMB > 0 && m.MemAvailMB < free {
 			free = m.MemAvailMB
 		}
+		if m.MemMeasured {
+			free = JobsBudgetMB(m) - u.CountedMB
+		}
 		score += float64(free-memMB) / float64(m.MemTotalMB)
 	}
 	return score
@@ -493,7 +528,7 @@ func Plan(snap Snapshot) []Action {
 	for _, m := range snap.Machines {
 		machines[m.Name] = m
 	}
-	used := UsageOf(snap.Machines, snap.Running, snap.History)
+	used := UsageOf(snap.Machines, snap.Running, snap.History, now)
 	// What jobs held this round for a machine being woken will take on it.
 	waking := map[string]Usage{}
 	// Queue order: priority, aged (see queuePriority), then age.

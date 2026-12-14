@@ -122,3 +122,6 @@ func hasSystemdUser() bool { return false }
 func machineMemPressure(host float64) (outside, jobs float64, sessions []model.SessionPressure, byJob map[string]float64) {
 	return host, 0, nil, nil
 }
+
+// jobsMemoryHere: Windows has no cgroups to measure the jobs in.
+func jobsMemoryHere() (map[string]int, int, int, bool) { return nil, 0, 0, false }

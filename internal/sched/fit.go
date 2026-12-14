@@ -43,13 +43,25 @@ type Usage struct {
 	Jobs     int
 	MacJobs  int // jobs in macOS VMs (Apple allows two)
 	WinJobs  int // jobs in Windows VMs
+	// On a machine whose worker measures its jobs (Machine.MemMeasured):
+	// CountedMB is what the jobs there count for by the room they really
+	// take, and CushionMB the most any one of them may still grow beyond
+	// that (see countMem).
+	CountedMB int
+	CushionMB int
 	// fresh are cores placed in this planning round, after the machine's
 	// last CPU reading, so that reading doesn't show them yet.
 	fresh int
 }
 
-// add is u with j placed on m, holding n with cores of its cores.
+// add is u with j placed on m, holding n with cores of its cores. A job
+// about to start counts as a young one that hasn't shown its size yet.
 func (u Usage) add(m model.Machine, j model.Job, n model.Needs, cores int) Usage {
+	return u.place(m, j, n, cores).count(countMem(m, j, n, 0, 0))
+}
+
+// place is add without what the job counts for in memory.
+func (u Usage) place(m model.Machine, j model.Job, n model.Needs, cores int) Usage {
 	u.Cores += cores
 	u.MemMB += n.MemMB
 	if InDockerVM(m, j) {
@@ -66,9 +78,66 @@ func (u Usage) add(m model.Machine, j model.Job, n model.Needs, cores int) Usage
 	return u
 }
 
+// count is u with a job counting for counted MB that may grow by surprise.
+func (u Usage) count(counted, surprise int) Usage {
+	u.CountedMB += counted
+	u.CushionMB = max(u.CushionMB, surprise)
+	return u
+}
+
+// YoungFor is how long a running job counts for at least what an ordinary
+// run of it uses, whatever it uses so far: it hasn't grown to its size yet.
+const YoungFor = 5 * time.Minute
+
+// UseMarginPct is added to a job's measured memory when it counts by it.
+const UseMarginPct = 10
+
+// typicalMemMB is what an ordinary run of a job sized n uses: never more
+// than n.MemMB, and all of it when nothing says less.
+func typicalMemMB(n model.Needs) int {
+	if n.TypicalMemMB > 0 && n.TypicalMemMB < n.MemMB {
+		return n.TypicalMemMB
+	}
+	return n.MemMB
+}
+
+// countMem is what job j, sized n and running for age on m with useMB
+// measured (0: not measured yet), counts for on a machine that measures
+// its jobs, and how far it may still grow beyond that:
+//
+//   - a job in a VM holds the VM's memory, whatever it uses of it;
+//   - a job running YoungFor or longer counts at what it uses plus a
+//     margin, and is expected to stay there;
+//   - a younger one, or one not measured, counts at an ordinary run's
+//     size (or its use plus the margin, when that is more), and may still
+//     grow to its worst run's.
+//
+// Takt keeps room for one such surprise at a time, the biggest, not for
+// every job's: several jobs rarely have their worst run at once.
+func countMem(m model.Machine, j model.Job, n model.Needs, useMB int, age time.Duration) (counted, surprise int) {
+	if InWindowsVM(m, j) {
+		return n.MemMB, 0
+	}
+	use := useMB + useMB*UseMarginPct/100
+	if useMB > 0 && age >= YoungFor {
+		// Its sidecars run in cgroups of their own, outside its measure.
+		return use + n.SidecarMemMB, 0
+	}
+	counted = max(typicalMemMB(n), use)
+	return counted, max(n.MemMB-counted, 0)
+}
+
+// JobsBudgetMB is the memory the jobs on m may use together, on a machine
+// that measures them: what is free now and what the jobs already hold,
+// less the headroom kept for the system. It moves with what the person
+// and their sessions use.
+func JobsBudgetMB(m model.Machine) int {
+	return max(m.MemAvailMB+m.JobsUseMB-memHeadroomMB(m), 0)
+}
+
 // UsageOf is what the running jobs hold on each machine, sized as
 // placement sizes them.
-func UsageOf(machines []model.Machine, running []model.Job, history map[string]model.HistoryStats) map[string]Usage {
+func UsageOf(machines []model.Machine, running []model.Job, history map[string]model.HistoryStats, now time.Time) map[string]Usage {
 	byName := make(map[string]model.Machine, len(machines))
 	for _, m := range machines {
 		byName[m.Name] = m
@@ -79,7 +148,12 @@ func UsageOf(machines []model.Machine, running []model.Job, history map[string]m
 			continue // an attached job shares another's run and reserves nothing
 		}
 		n := EffectiveNeeds(r, history)
-		used[r.Machine] = used[r.Machine].add(byName[r.Machine], r, n, n.Cores)
+		m := byName[r.Machine]
+		var age time.Duration
+		if !r.StartedAt.IsZero() {
+			age = now.Sub(r.StartedAt)
+		}
+		used[r.Machine] = used[r.Machine].place(m, r, n, n.Cores).count(countMem(m, r, n, m.JobsMemMB[r.ID], age))
 	}
 	return used
 }
@@ -325,6 +399,28 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 			busy += fmt.Sprintf(", %d more kept for interactive use", d)
 		}
 		return Refusal{State: fmt.Sprintf("%d of %d cores free%s", free, m.Cores, busy), Need: fmt.Sprint(n.Cores), Busy: true}
+	}
+	if m.MemMeasured {
+		// By measured room: what the running jobs count for, an ordinary
+		// run of this one and room for the biggest surprise among them all
+		// must fit in the jobs' budget.
+		typ := typicalMemMB(n)
+		spare := max(u.CushionMB, n.MemMB-typ)
+		budget := JobsBudgetMB(m)
+		if free := budget - u.CountedMB; free < typ+spare {
+			need := fmtGB(typ)
+			if spare > 0 {
+				need += " plus " + fmtGB(spare) + " spare for a bigger run"
+			}
+			return Refusal{State: fmtOf(max(free, 0), budget) + " of the memory for jobs free", Need: need, Busy: true}
+		}
+		if m.MemPSI >= MaxMemPSI {
+			return Refusal{State: fmt.Sprintf("memory pressure %.0f%%", m.MemPSI), Busy: true}
+		}
+		if n.GPUMemMB > 0 && m.TotalGPUMemMB(n.Features...)-u.GPUMemMB < n.GPUMemMB {
+			return Refusal{State: "GPU VRAM full", Busy: true}
+		}
+		return Refusal{}
 	}
 	if free := bookableMemMB(m) - u.MemMB; m.MemTotalMB > 0 && free < n.MemMB {
 		have := fmtOf(free, m.MemTotalMB)

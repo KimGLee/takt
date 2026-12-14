@@ -34,6 +34,12 @@ func ShortOfMemory(m model.Machine) string {
 	if m.MemPSI >= ShedMemPSI {
 		return fmt.Sprintf("memory pressure %.0f%% outside its jobs", m.MemPSI)
 	}
+	// Its jobs are at the ceiling on what they may use together and wait
+	// for memory there: a job stalled at its own cap, below the ceiling, is
+	// its own business and sending another back would give it nothing.
+	if m.JobsBudgetMB > 0 && m.JobsUseMB >= m.JobsBudgetMB*95/100 && m.MemPSIJobs >= ShedMemPSI {
+		return fmt.Sprintf("its jobs use %s of the %s they may use together, memory pressure %.0f%% among them", fmtGB(m.JobsUseMB), fmtGB(m.JobsBudgetMB), m.MemPSIJobs)
+	}
 	return ""
 }
 

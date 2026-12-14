@@ -2,6 +2,7 @@ package sched
 
 import (
 	"testing"
+	"time"
 
 	"takt.now/takt/internal/model"
 )
@@ -14,7 +15,7 @@ func TestUsageLeavesOutAttachedJobs(t *testing.T) {
 		{ID: "orig", State: model.StateRunning, Machine: "workstation", Kind: "render", Needs: model.Needs{Cores: 4, MemMB: 4096}},
 		{ID: "dup", State: model.StateRunning, Machine: "workstation", Kind: "render", AttachedTo: "orig", Needs: model.Needs{Cores: 4, MemMB: 4096}},
 	}
-	u := UsageOf([]model.Machine{m}, running, nil)["workstation"]
+	u := UsageOf([]model.Machine{m}, running, nil, time.Now())["workstation"]
 	if u.Jobs != 1 || u.Cores != 4 || u.MemMB != 4096 {
 		t.Fatalf("usage %+v", u)
 	}

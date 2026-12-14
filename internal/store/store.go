@@ -591,6 +591,7 @@ func (s *Store) LoadHistoryStats() (map[string]model.HistoryStats, error) {
 			P50Sec:        percentile(b.durs, 0.50),
 			PeakMemMB:     b.peakMem,
 			P95MemMB:      int(percentile(b.mems, 0.95)),
+			P50MemMB:      int(percentile(b.mems, 0.50)),
 			SidecarPeakMB: b.sidecarPeak,
 			FailedPeakMB:  b.failedPeak,
 			CapKillMB:     b.capKill,

@@ -1774,7 +1774,7 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 	c.mu.Unlock()
 
 	now := time.Now()
-	usageByMachine := sched.UsageOf(machines, running, history)
+	usageByMachine := sched.UsageOf(machines, running, history, now)
 	ms := make([]model.MachineStatus, 0, len(machines))
 	for _, m := range machines {
 		if m.EphemeralJob != "" {

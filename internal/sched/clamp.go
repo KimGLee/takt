@@ -20,6 +20,10 @@ func MemCeilingMB(m model.Machine, u Usage, j model.Job) int {
 	}
 	headroom := memHeadroomMB(m)
 	ceiling := m.MemTotalMB - headroom
+	if m.MemMeasured {
+		// What its jobs really hold, not what they reserved.
+		return min(ceiling, JobsBudgetMB(m))
+	}
 	if m.MemAvailMB > 0 {
 		hostHeld := u.MemMB - u.VMMemMB
 		if hostHeld < 0 {

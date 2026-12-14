@@ -72,6 +72,10 @@ type Needs struct {
 	// Set by sched.EffectiveNeeds only: the part of MemMB the job's compose
 	// sidecars get. MemMB less this is the job container's own cap.
 	SidecarMemMB int `json:"sidecar_mem_mb,omitempty"`
+	// Set by sched.EffectiveNeeds only: what an ordinary run of the job
+	// uses, sidecars included, never above MemMB. MemMB is what its worst
+	// run may reach.
+	TypicalMemMB int `json:"typical_mem_mb,omitempty"`
 }
 
 // Container says how a job runs in Docker: which image (a ref, or built from the
@@ -181,17 +185,27 @@ type Machine struct {
 	// JobsMemPSI is each running job's own memory pressure (PSI some
 	// avg10), by job id, where it is 1% or more: a job waiting for memory,
 	// said on its own row rather than as the machine's.
-	JobsMemPSI   map[string]float64 `json:"jobs_mem_psi,omitempty"`
-	GPUs         []GPU              `json:"gpus,omitempty"`
-	FreeDiskGB   int                `json:"free_disk_gb"`
-	Features     []string           `json:"features,omitempty"`
-	Telemetry    *MachineTelemetry  `json:"telemetry,omitempty"`
-	History      []TelemetryPoint   `json:"history,omitempty"`
-	PubKey       string             `json:"pub_key,omitempty"` // Base64 NaCl X25519 public key for sealed Takt secrets
-	Online       bool               `json:"online"`
-	OfflineSince time.Time          `json:"offline_since,omitempty"`
-	LastProbeAt  time.Time          `json:"last_probe_at"`
-	Docker       *DockerEngine      `json:"docker,omitempty"` // Reachable Docker daemon, if any
+	JobsMemPSI map[string]float64 `json:"jobs_mem_psi,omitempty"`
+	// MemMeasured says its worker measures what its jobs use (Linux, cgroup
+	// v2): jobs then start by measured room, not by what each reserved.
+	// JobsMemMB is each running job's memory by id (its working set: what
+	// it holds less the file cache the kernel can drop), JobsUseMB all the
+	// jobs' together, and JobsBudgetMB the ceiling its worker last put on
+	// the jobs together (0: none).
+	MemMeasured  bool              `json:"mem_measured,omitempty"`
+	JobsMemMB    map[string]int    `json:"jobs_mem_mb,omitempty"`
+	JobsUseMB    int               `json:"jobs_use_mb,omitempty"`
+	JobsBudgetMB int               `json:"jobs_budget_mb,omitempty"`
+	GPUs         []GPU             `json:"gpus,omitempty"`
+	FreeDiskGB   int               `json:"free_disk_gb"`
+	Features     []string          `json:"features,omitempty"`
+	Telemetry    *MachineTelemetry `json:"telemetry,omitempty"`
+	History      []TelemetryPoint  `json:"history,omitempty"`
+	PubKey       string            `json:"pub_key,omitempty"` // Base64 NaCl X25519 public key for sealed Takt secrets
+	Online       bool              `json:"online"`
+	OfflineSince time.Time         `json:"offline_since,omitempty"`
+	LastProbeAt  time.Time         `json:"last_probe_at"`
+	Docker       *DockerEngine     `json:"docker,omitempty"` // Reachable Docker daemon, if any
 
 	// InteractiveApplied is the Interactive mode its worker last applied to the jobs
 	// running there (nil: not yet, or a worker too old to apply it live).
@@ -1078,6 +1092,7 @@ type HistoryStats struct {
 	P50Sec        float64 `json:"p50_sec"`
 	PeakMemMB     int     `json:"peak_mem_mb"`
 	P95MemMB      int     `json:"p95_mem_mb"`
+	P50MemMB      int     `json:"p50_mem_mb,omitempty"`      // an ordinary run's peak
 	SidecarPeakMB int     `json:"sidecar_peak_mb,omitempty"` // highest compose sidecar total measured
 	FailedPeakMB  int     `json:"failed_peak_mb,omitempty"`  // highest peak of failed runs (store.FailedRaisesSize): it may raise the size, never set it
 	CapKillMB     int     `json:"cap_kill_mb,omitempty"`     // highest memory cap a run was killed at: its peak is that cap, not what it needed
