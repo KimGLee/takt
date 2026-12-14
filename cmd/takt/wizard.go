@@ -666,21 +666,17 @@ func (w *wizard) teachAgents() {
 func (w *wizard) joinByApproval(o offer) {
 	name := w.machineName()
 	jobs, autoSleep, interactive := w.settings(false)
-	var asked struct{ ID, Code, Coordinator string }
 	ctx := context.Background()
+	var id, code string
 	for {
 		req := coord.PairRequest{Machine: name, OS: runtime.GOOS, Arch: runtime.GOARCH, RunJobs: jobs, AutoSleep: autoSleep, Interactive: interactive}
-		err := pinnedJSON(ctx, o.pin, "POST", "https://"+o.addr+"/pair", req, &asked)
-		if err == nil {
+		var err error
+		if id, code, err = coord.AskToJoin(ctx, o.addr, o.pin, o.name, req); err == nil {
 			break
 		}
 		if name = w.renameIfTaken(err, name, o.name); name == "" {
 			fatal(fmt.Errorf("asking %s to join: %v", o.name, err))
 		}
-	}
-	code := coord.PairCode(o.pin, asked.ID)
-	if code != asked.Code {
-		fatal(fmt.Errorf("%s answered with another key than it showed; not joining", o.name))
 	}
 	w.say("\nApprove %s on %s with the code %s: takt approve %s there, or its dashboard.", name, o.name, w.st.bold(code), code)
 	w.say("%s", w.st.dim(approvalWaitLine(coord.PairWait)))
@@ -691,7 +687,7 @@ func (w *wizard) joinByApproval(o offer) {
 			Token string
 			URLs  []string
 		}
-		if err := pinnedJSON(ctx, o.pin, "GET", "https://"+o.addr+"/pair/"+asked.ID, nil, &a); err != nil {
+		if err := pinnedJSON(ctx, o.pin, "GET", "https://"+o.addr+"/pair/"+id, nil, &a); err != nil {
 			time.Sleep(2 * time.Second)
 			continue
 		}

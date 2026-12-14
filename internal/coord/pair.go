@@ -1,14 +1,17 @@
 package coord
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -26,12 +29,31 @@ import (
 // short code, and waits; someone approves the request with the same code
 // on the coordinator's dashboard or with takt approve, and only then does
 // the machine get a token. Nobody on the network joins without that.
-// The code is derived from the coordinator's key and the request, so the
-// machine's code and the dashboard's match only when the machine reached
-// this coordinator, not one pretending to be it.
+//
+// The code is made so that neither end can choose it. The machine sends
+// the hash of a random number with its request (a commitment), the
+// coordinator answers with a random number of its own, and only then does
+// the machine reveal its number; the code comes from both numbers and the
+// coordinator's key pin. A machine in the middle, which answers the
+// installer with its own key and passes the request on, can't make the two
+// codes match: it must give its number before it knows the machine's, and
+// commit to the real coordinator before it knows that one's, so each try
+// is a one-in-a-billion guess, and the tries are few (maxPending).
+//
+// An installer from before this (no commitment) still joins, with a code
+// from the coordinator's key and the request's id, which the coordinator
+// chooses. Such an installer can be fooled by a coordinator in the middle
+// (it takes whatever id it is given), which only a newer installer fixes;
+// refusing it here would protect nobody.
 
 // PairWait is how long a request waits for approval.
 var PairWait = 15 * time.Minute
+
+// pairRevealWait is how long a request waits for the machine to reveal its
+// number. The installer does it at once, so this is short: a request never
+// revealed is a guess thrown away, and this bounds how many fit in the time
+// a real request waits.
+var pairRevealWait = time.Minute
 
 // maxPending bounds the requests waiting at once, against a flood.
 const maxPending = 16
@@ -48,8 +70,12 @@ type PairRequest struct {
 	AutoSleep   bool      `json:"auto_sleep,omitempty"`
 	Interactive *bool     `json:"interactive,omitempty"`
 	At          time.Time `json:"at"`
-	State       string    `json:"state"` // pending, approved, denied
-	token       string    // minted on approval, handed over once
+	State       string    `json:"state"` // asked (not revealed yet), pending, approved, denied
+	// Commit is the hash of the machine's random number (PairCommit); empty
+	// from an installer older than the two-number code.
+	Commit string `json:"commit,omitempty"`
+	nonce  string // the coordinator's random number
+	token  string // minted on approval, handed over once
 }
 
 type pairings struct {
@@ -63,19 +89,55 @@ func (p *pairings) init() {
 	}
 }
 
-// expire drops requests past PairWait; caller holds mu.
+// expire drops requests past PairWait, and those never revealed past
+// pairRevealWait; caller holds mu.
 func (p *pairings) expire(now time.Time) {
 	for id, r := range p.reqs {
-		if now.Sub(r.At) > PairWait {
+		if age := now.Sub(r.At); age > PairWait || (r.State == "asked" && age > pairRevealWait) {
 			delete(p.reqs, id)
 		}
 	}
 }
 
-// pairCode is the code both ends show: from the coordinator's key pin and
-// the request's id, six characters in two groups.
-func pairCode(pin, id string) string {
-	sum := sha256.Sum256([]byte("takt-pair\x00" + pin + "\x00" + id))
+// count is how many requests are in state; caller holds mu.
+func (p *pairings) count(state string) int {
+	n := 0
+	for _, r := range p.reqs {
+		if r.State == state {
+			n++
+		}
+	}
+	return n
+}
+
+// PairNonce is a fresh random number for one end of a pairing.
+func PairNonce() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// PairCommit is what a machine sends before it reveals nonce: its hash.
+func PairCommit(nonce string) string {
+	sum := sha256.Sum256([]byte("takt-pair-commit\x00" + nonce))
+	return hex.EncodeToString(sum[:])
+}
+
+// PairCode is the code both ends show: from the coordinator's key pin and
+// both ends' random numbers, six characters in two groups.
+func PairCode(pin, coordNonce, machineNonce string) string {
+	return codeOf(sha256.Sum256([]byte("takt-pair-2\x00" + pin + "\x00" + coordNonce + "\x00" + machineNonce)))
+}
+
+// oldPairCode is the code for an installer that sent no commitment: from
+// the coordinator's key pin and the request's id.
+func oldPairCode(pin, id string) string {
+	return codeOf(sha256.Sum256([]byte("takt-pair\x00" + pin + "\x00" + id)))
+}
+
+func codeOf(sum [sha256.Size]byte) string {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no 0/O, 1/I
 	var b strings.Builder
 	for i := 0; i < 6; i++ {
@@ -87,11 +149,8 @@ func pairCode(pin, id string) string {
 	return b.String()
 }
 
-// PairCode is pairCode, for the wizard, which computes it from the key it
-// pinned.
-func PairCode(pin, id string) string { return pairCode(pin, id) }
-
-// askPair records a request to join.
+// askPair records a request to join. One with a commitment waits for the
+// machine's number (revealPair) before it has a code and anyone sees it.
 func (c *Coordinator) askPair(r PairRequest, from string) (PairRequest, error) {
 	if !machineName.MatchString(r.Machine) || r.Machine == legacyLocal {
 		return PairRequest{}, fmt.Errorf("%q isn't a machine name Takt takes (lowercase letters, digits and -)", r.Machine)
@@ -104,26 +163,67 @@ func (c *Coordinator) askPair(r PairRequest, from string) (PairRequest, error) {
 		return PairRequest{}, err
 	}
 	r.ID = hex.EncodeToString(b)
-	r.Code = pairCode(c.linkPin, r.ID)
-	r.From, r.At, r.State, r.token = from, time.Now(), "pending", ""
+	r.From, r.At, r.token = from, time.Now(), ""
+	r.State, r.Code, r.nonce = "pending", oldPairCode(c.linkPin, r.ID), ""
+	if r.Commit != "" {
+		if len(r.Commit) != 2*sha256.Size {
+			return PairRequest{}, errors.New("bad request")
+		}
+		nonce, err := PairNonce()
+		if err != nil {
+			return PairRequest{}, err
+		}
+		r.State, r.Code, r.nonce = "asked", "", nonce
+	}
 	p := &c.pairs
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.init()
 	p.expire(r.At)
-	pending := 0
-	for _, x := range p.reqs {
-		if x.State == "pending" {
-			pending++
-		}
+	if p.count("pending") >= maxPending {
+		return PairRequest{}, errTooManyPairs
 	}
-	if pending >= maxPending {
-		return PairRequest{}, errors.New("too many machines are waiting to join; approve or deny them first")
+	if p.count("asked") >= maxPending {
+		return PairRequest{}, errors.New("too many machines are asking to join at once; try again in a minute")
 	}
 	p.reqs[r.ID] = &r
-	fmt.Fprintf(os.Stderr, "takt: %s (%s) asks to join, code %s: takt approve %s, or the dashboard\n", r.Machine, from, r.Code, r.Code)
-	c.triggerTick()
+	if r.State == "pending" {
+		c.announcePair(r)
+	}
 	return r, nil
+}
+
+var errTooManyPairs = errors.New("too many machines are waiting to join; approve or deny them first")
+
+func (c *Coordinator) announcePair(r PairRequest) {
+	fmt.Fprintf(os.Stderr, "takt: %s (%s) asks to join, code %s: takt approve %s, or the dashboard\n", r.Machine, r.From, r.Code, r.Code)
+	c.triggerTick()
+}
+
+// revealPair takes the machine's number for request id. When it is the one
+// the machine committed to, the request gets its code and waits for
+// approval. A request is revealed once; a wrong number ends it.
+func (c *Coordinator) revealPair(id, machineNonce string) (PairRequest, error) {
+	p := &c.pairs
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.init()
+	p.expire(time.Now())
+	r := p.reqs[id]
+	if r == nil || r.State != "asked" {
+		return PairRequest{}, errors.New("the request expired; run the installer again")
+	}
+	if subtle.ConstantTimeCompare([]byte(PairCommit(machineNonce)), []byte(r.Commit)) != 1 {
+		delete(p.reqs, id)
+		return PairRequest{}, errors.New("that isn't the number this request was made with")
+	}
+	if p.count("pending") >= maxPending {
+		delete(p.reqs, id)
+		return PairRequest{}, errTooManyPairs
+	}
+	r.State, r.Code = "pending", PairCode(c.linkPin, r.nonce, machineNonce)
+	c.announcePair(*r)
+	return *r, nil
 }
 
 // PendingPairs are the requests waiting for approval, oldest first.
@@ -196,6 +296,59 @@ func (c *Coordinator) DecidePair(code string, approve bool) (PairRequest, error)
 	return out, nil
 }
 
+// AskToJoin is the installer's side of a request: it asks the coordinator
+// at addr, whose key pin it read, to let this machine join, and returns the
+// request's id and the code to compare. name is what to call the
+// coordinator in errors.
+func AskToJoin(ctx context.Context, addr, pin, name string, req PairRequest) (id, code string, err error) {
+	nonce, err := PairNonce()
+	if err != nil {
+		return "", "", err
+	}
+	req.Commit = PairCommit(nonce)
+	var asked struct{ ID, Nonce string }
+	if err := pairCall(ctx, pin, "https://"+addr+"/pair", req, &asked); err != nil {
+		return "", "", err
+	}
+	if asked.ID == "" || asked.Nonce == "" {
+		// A coordinator from before the two-number code would have this
+		// machine show a code the coordinator chose alone, which is what an
+		// impostor needs, so there is no falling back to it.
+		return "", "", fmt.Errorf("%s runs an older Takt, whose approval code this installer can't trust: update Takt there, or join with a code from takt join-command (--join)", name)
+	}
+	var revealed struct{ Code string }
+	if err := pairCall(ctx, pin, "https://"+addr+"/pair/"+asked.ID+"/reveal", map[string]string{"nonce": nonce}, &revealed); err != nil {
+		return "", "", err
+	}
+	code = PairCode(pin, asked.Nonce, nonce)
+	if revealed.Code != code {
+		return "", "", fmt.Errorf("%s answered with another key than it showed; not joining", name)
+	}
+	return asked.ID, code, nil
+}
+
+// pairCall posts in to url over TLS pinned to pin, and reads the answer.
+func pairCall(ctx context.Context, pin, url string, in, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	resp, err := (&http.Client{Timeout: 10 * time.Second, Transport: link.PinnedTransport(pin)}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1000))
+		return errors.New(strings.TrimSpace(string(msg)))
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
 // pairAnswer is what a waiting machine hears.
 type pairAnswer struct {
 	State string   `json:"state"`
@@ -243,7 +396,23 @@ func (c *Coordinator) addPairRoutes(mux *http.ServeMux) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeJSON(w, map[string]string{"id": out.ID, "code": out.Code, "coordinator": c.selfName()}, nil)
+		// code for an installer that sent no commitment, nonce for one that did.
+		writeJSON(w, map[string]string{"id": out.ID, "code": out.Code, "nonce": out.nonce, "coordinator": c.selfName()}, nil)
+	})
+	mux.HandleFunc("POST /pair/{id}/reveal", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Nonce string `json:"nonce"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		out, err := c.revealPair(r.PathValue("id"), req.Nonce)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, map[string]string{"code": out.Code}, nil)
 	})
 	mux.HandleFunc("GET /pair/{id}", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.pollPair(r.PathValue("id")), nil)
