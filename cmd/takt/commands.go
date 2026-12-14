@@ -314,6 +314,21 @@ var commands = []*command{
 		},
 	},
 	{
+		name: "herdr", group: "Machines",
+		summary: "Set up Herdr Core to start agents with Takt",
+		about:   "Set up local Herdr Core launch templates for Claude Code and Codex.",
+		usage:   []string{"takt herdr setup [--templates DIR]"},
+	},
+	{
+		name:    "herdr setup",
+		summary: "Install Herdr Core templates and agent session hooks",
+		about:   "Install Herdr Core templates and Takt's hooks for the installed coding agents.",
+		details: "Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.",
+		usage:   []string{"takt herdr setup [--templates DIR]"},
+		flags:   func(fs *flag.FlagSet) { defineHerdrSetupFlags(fs) },
+		options: []optionGroup{{"Setup", []string{"templates DIR"}}},
+	},
+	{
 		name: "join", group: "Machines",
 		summary: "Add a machine over SSH",
 		about:   "Add a machine to the fleet over SSH, in one step.",

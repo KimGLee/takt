@@ -51,6 +51,15 @@ SSH checks the host key and authenticates the user. The SSH server sees a connec
 
 ### Herdr Core
 
+Run `takt herdr setup` as the user who runs Herdr Core. This adds the `takt-claude` and `takt-codex` templates and registers Takt's session hooks for those agents when installed. Keep Takt and the agents on Herdr Core's PATH. If Codex asks, trust the new hooks so its session start hook can allocate scratch space.
+
+```sh
+hc run --bg --keep takt-claude
+hc run --bg --keep takt-codex
+```
+
+Herdr Core keeps the terminal. Takt launches the agent and gives it a protected scope on Linux. The session hooks give the agent its own scratch folder and apply the usual cleanup rules.
+
 On the target, use a dedicated SSH key and restrict its `authorized_keys` entry to the absolute path of the installed `hc` executable. The `restrict` option disables SSH forwarding, PTYs, and user startup scripts.
 
 ```text

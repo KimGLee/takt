@@ -31,6 +31,7 @@ Jobs:
 
 Machines:
   connect       Reach a fleet machine's SSH server
+  herdr         Set up Herdr Core to start agents with Takt
   join          Add a machine over SSH
   join-command  Print the line that adds a machine without SSH
   approve       Let a machine that asked join, or list those asking
@@ -301,6 +302,40 @@ On the coordinator:
   --revoke            Remove SSH access from SOURCE to TARGET and close its
                       open streams
   --list              List allowed machine pairs, from the coordinator only
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt herdr
+
+Set up local Herdr Core launch templates for Claude Code and Codex.
+
+```text
+Usage:
+  takt herdr setup [--templates DIR]
+
+Commands:
+  takt herdr setup  Install Herdr Core templates and agent session hooks
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt herdr setup
+
+Install Herdr Core templates and Takt's hooks for the installed coding agents.
+
+Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.
+
+```text
+Usage:
+  takt herdr setup [--templates DIR]
+
+Setup:
+  --templates DIR     Write to this Herdr Core templates directory
 
 Global options:
   -h, --help          Print this help

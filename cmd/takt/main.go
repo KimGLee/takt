@@ -100,6 +100,8 @@ func main() {
 		runCapabilities(stateDir, args)
 	case "connect":
 		runConnect(stateDir, args)
+	case "herdr":
+		runHerdr(args)
 	case "join":
 		runJoinHost(stateDir, args)
 	case "join-command":
