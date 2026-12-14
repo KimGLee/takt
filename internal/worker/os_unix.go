@@ -253,6 +253,12 @@ func plainProcessNote(goos string, memMB int) string {
 // processes at its memory cap itself (treecap.go).
 func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResult) {
 	scoped := systemdScopes()
+	// limitMB is the memory the job is stopped at: its size, or more under
+	// the jobs' shared budget (jobMemLimitMB), where a scope enforces it.
+	limitMB := req.MemMB
+	if scoped {
+		limitMB = jobMemLimitMB(req.MemMB, false)
+	}
 	out = shareWriter(out) // the OOM watch writes to it too
 	if req.TimeoutSec > 0 {
 		var cancel context.CancelFunc
@@ -380,7 +386,7 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 		}
 	}
 	stall := newCapStall(req, killJob)
-	ooms := watchMemCap(func() string { return cg }, req.MemMB, out, stall, killJob)
+	ooms := watchMemCap(func() string { return cg }, limitMB, out, stall, killJob)
 	// Its containers' kills at their cap stop it all the same.
 	killAll := func() {
 		hd.stopContainers()
@@ -393,7 +399,7 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 				return d
 			}
 			return ""
-		}, req.MemMB, out, nil, killAll)
+		}, limitMB, out, nil, killAll)
 	}
 	var overCapMB atomic.Int64 // what the job and its containers used when stopped over its cap
 	// Without a scope, nothing else caps it: the worker watches its
@@ -421,10 +427,10 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 				if d := hd.cgroupDir(); d != "" {
 					cws := cgroupWorkingSetMB(d)
 					ws += cws
-					if req.MemMB > 0 && cws > 0 && ws > req.MemMB && overCapMB.Load() == 0 {
+					if limitMB > 0 && cws > 0 && ws > limitMB && overCapMB.Load() == 0 {
 						overCapMB.Store(int64(ws))
 						if out != nil {
-							fmt.Fprintf(out, "\ntakt: this job and its containers use %s, more than its %s memory cap: stopping them\n", formatMemCap(ws), formatMemCap(req.MemMB))
+							fmt.Fprintf(out, "\ntakt: this job and its containers use %s, more than its %s memory cap: stopping them\n", formatMemCap(ws), formatMemCap(limitMB))
 						}
 						killAll()
 					}
@@ -481,7 +487,7 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 	}
 	if ctx.Err() != context.Canceled { // a stopped job's kills decide nothing
 		defer func() {
-			settleOOMKills(&result, kills, req.MemMB, out)
+			settleOOMKills(&result, kills, limitMB, out)
 			settleCapStall(&result, stall)
 		}()
 	}
@@ -489,7 +495,7 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 		res.ExitCode = 137
 		res.InfraError = ""
 		res.PeakMemMB = max(res.PeakMemMB, used)
-		res.FailReason = capReason(req.MemMB, "the job and its containers used "+formatMemCap(used))
+		res.FailReason = capReason(limitMB, "the job and its containers used "+formatMemCap(used))
 		return res
 	}
 	if err == nil {
@@ -509,9 +515,9 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 		}
 		// Killed near its cap with no kill counted (the cgroup went before
 		// its count was read): the cap all the same.
-		if req.MemMB > 0 && ctx.Err() == nil && sigKill && (res.PeakMemMB == 0 || res.PeakMemMB >= req.MemMB*85/100) {
+		if req.MemMB > 0 && ctx.Err() == nil && sigKill && (res.PeakMemMB == 0 || res.PeakMemMB >= limitMB*85/100) {
 			res.ExitCode = 137
-			res.FailReason = capReason(req.MemMB, "")
+			res.FailReason = capReason(limitMB, "")
 			return res
 		}
 		if res.ExitCode == 137 || res.ExitCode == 143 {

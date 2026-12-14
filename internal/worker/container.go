@@ -1013,7 +1013,7 @@ func runInContainer(ctx context.Context, req ExecRequest, repoRoot string, out i
 		_, _ = docker(kctx, "kill", id)
 	}
 	stall := newCapStall(req, killContainer)
-	ooms := watchMemCap(func() string { return cgroupDirFor(id) }, req.MemMB, out, stall, killContainer)
+	ooms := watchMemCap(func() string { return cgroupDirFor(id) }, jobMemLimitMB(req.MemMB, true), out, stall, killContainer)
 	runErr := dockerStream(context.Background(), out, "start", "-a", id)
 	stopKill()
 	kills := ooms.stop(readOOMKills(cgroupDirFor(id)))
@@ -1046,7 +1046,7 @@ func runInContainer(ctx context.Context, req ExecRequest, repoRoot string, out i
 		res.InfraError = "timeout"
 	}
 	if ctx.Err() != context.Canceled { // a stopped job's kills decide nothing
-		settleOOMKills(&res, kills, req.MemMB, out)
+		settleOOMKills(&res, kills, jobMemLimitMB(req.MemMB, true), out)
 		settleCapStall(&res, stall)
 	}
 	if sidecarKilled != "" && res.ExitCode != 0 && res.FailReason == "" {
