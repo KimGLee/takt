@@ -7,7 +7,7 @@ description: How Takt's agent hooks protect each session as it starts and move h
 
 # The hooks
 
-Takt adds two hooks to Claude Code and Codex. The session-start hook protects each session and tells the agent about the fleet. The command hook moves heavy work out of the session into Takt jobs. The skill tells agents what to send to Takt; the hooks make sure, even when an agent forgets.
+Takt adds two hooks to Claude Code and Codex. The session-start hook protects each session, gives it a scratch folder and tells the agent about the fleet. The command hook moves heavy work out of the session into Takt jobs. The skill tells agents what to send to Takt; the hooks make sure, even when an agent forgets.
 
 ## When a session starts
 

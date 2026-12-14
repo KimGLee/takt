@@ -66,4 +66,4 @@ For a project whose `takt.yml` declares `windows`, jobs run only in VMs from its
 
 ## GPUs
 
-Ask for the capability, not a vendor: `cuda`, `nvenc`, `vaapi`, `vulkan`, `opengl`, `rocm` or `metal`. Each machine offers only what its jobs can really use, and `--gpu-mem` reserves GPU memory. Metal runs in the macOS VM, on Apple's paravirtualized GPU.
+Any GPU works, not only NVIDIA's. Ask for the capability, not a vendor: `cuda`, `nvenc`, `vaapi`, `vulkan`, `opengl`, `rocm` or `metal`. Each machine offers only what its jobs can really use, and `--gpu-mem` reserves GPU memory. A job that has waited a minute for GPU memory holds it against the jobs behind it. Metal runs in the macOS VM, on Apple's paravirtualized GPU.

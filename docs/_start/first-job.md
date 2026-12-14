@@ -19,7 +19,7 @@ Takt snapshots your checkout, uncommitted changes included, and runs the command
 takt: 20261201-142210-8c1f3a2e done (exit 0; used 3.1G of 8G asked, 4.7 of 6 cores, 1m36s, [ship 0.4s, checkout 0.9s, run 1m35s] on build-box)
 ```
 
-Open `http://127.0.0.1:7742` on the coordinator to watch it on the dashboard. While the fleet has run only a few jobs, its event log starts open, with each job, the machine it ran on and how it ended.
+Open `http://127.0.0.1:7742` on the coordinator to watch it on the dashboard. Each machine's bars and job rows show what its jobs really use where Takt measures it (Linux, and container jobs on a Mac), and the sizes they reserved elsewhere. While the fleet has run only a few jobs, its event log starts open, with each job, the machine it ran on and how it ended.
 
 ## Say what it needs
 

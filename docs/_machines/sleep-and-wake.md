@@ -64,7 +64,7 @@ A Linux worker tells the coordinator just before its machine sleeps, for any rea
 takt machine set laptop --interactive on
 ```
 
-For a machine someone is using. Takt keeps 2 cores (1 on a machine with 4 or fewer) and 4 GB of memory free for the person, stops overcommitting its CPU sooner, and runs its jobs at the lowest CPU and IO priority. It takes effect at once, for running jobs too. It's on by default on laptops.
+For a machine someone is using. Takt keeps 2 cores (1 on a machine with 4 or fewer) and 4 GB of memory free for the person, stops starting jobs sooner as its CPU fills, and runs its jobs at the lowest CPU and IO priority. It takes effect at once, for running jobs too. It's on by default on laptops.
 
 To keep more or less on one machine, here or in its ⋯ menu on the dashboard:
 
@@ -88,4 +88,6 @@ takt machine set laptop --jobs off
 takt machine set laptop --jobs on
 ```
 
-Or turn **Run jobs here** off in its ⋯ menu on the dashboard. Its running jobs go back to the queue under the same id, uncounted as failures, and run elsewhere. `takt status` and the dashboard say **jobs off**: Takt runs nothing there and doesn't sleep or wake it until someone turns Run jobs here on again.
+Or turn **Run jobs here** off in its ⋯ menu on the dashboard. Its running jobs go back to the queue under the same id, uncounted as failures, and run elsewhere. `takt status` and the dashboard say **jobs off**: Takt runs nothing there and never wakes it until someone turns Run jobs here on again.
+
+Jobs off means someone may be using the machine, so auto-sleep, if on, waits for them: a Mac sleeps once nobody has touched it, or been logged in remotely, for its auto-sleep time. Linux and Windows workers can't tell yet, so such a machine stays awake.

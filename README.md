@@ -12,16 +12,17 @@ You start an agent. It starts subagents. Each runs a build or a test suite, all 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/dashboard-dark.webp">
-  <img alt="The Takt dashboard: machines with live stats, reserved cores and memory, running jobs by priority, and the queue (example data)" src="docs/assets/images/dashboard-light.webp">
+  <img alt="The Takt dashboard: machines with live stats, what their jobs use, running jobs by priority, and the queue (example data)" src="docs/assets/images/dashboard-light.webp">
 </picture>
 
-- **Protects your machine.** Memory caps, cgroup slices that shield agent sessions, admission on measured free memory and pressure.
+- **Protects your machine.** On Linux, jobs share one memory budget the kernel enforces and start by measured memory and CPU. Under pressure the newest job goes back to the queue, before your sessions are touched.
 - **Uses all your machines.** Linux, macOS and Windows join with one line. Jobs spread to the machine with the most room.
 - **Every OS, nothing installed.** Jobs run in the project's container, a fresh macOS VM or a fresh Windows 11 VM. On a Windows machine, Linux containers run in WSL2.
-- **Sleeps and wakes machines.** Idle machines sleep; Wake-on-LAN brings them back for work.
+- **Sleeps and wakes machines.** Idle machines sleep after 10 minutes; Wake-on-LAN brings them back for work.
 - **Interactive mode.** Keep using a machine while it runs jobs at the lowest priority.
-- **Learns job sizes.** Leave out `--mem` and Takt sizes from history; over-ask and it tells the agent what the job really uses. A job that hits its cap runs again with more.
-- **Agent-native.** A CLI that blocks until the job ends, and an MCP server.
+- **Learns job sizes.** Leave out `--mem` and Takt forecasts from history; over-ask and it tells the agent what the job really uses. A job that hits its limit runs again with more.
+- **Any GPU.** Jobs ask for a capability (`cuda`, `nvenc`, `vaapi`, `vulkan`, `metal`...), not a vendor.
+- **Agent-native.** A CLI that blocks until the job ends, an MCP server, and hooks that move heavy commands into jobs and give each session a scratch folder Takt cleans up.
 
 ## Install
 

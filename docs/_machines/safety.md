@@ -32,12 +32,12 @@ A `--here` job does run as you, in your checkout: on Linux and macOS the install
 
 ## How jobs are bounded
 
-On every OS, jobs run inside hard limits, so they can't take the memory your session needs:
+On every OS, jobs run inside limits the system enforces, so they can't take the memory your session needs:
 
 | Where | Memory | CPU |
 | :--- | :--- | :--- |
-| Linux, container job | Docker `--memory`, with swap capped at the same value | `--cpu-shares` from its cores and priority, on every CPU |
-| Linux, `--here` job | a systemd scope in `takt-jobs.slice` with `MemoryMax`, and `MemorySwapMax=0` so it can't swap beyond its cap | `CPUWeight` from its cores and priority |
+| Linux, container job | the jobs' shared budget, and Docker `--memory` as its own limit, with swap capped at the same value | `--cpu-shares` from its cores and priority, on every CPU |
+| Linux, `--here` job | the jobs' shared budget, and a systemd scope in `takt-jobs.slice` with `MemoryMax` as its own limit, and `MemorySwapMax=0` so it can't swap beyond it | `CPUWeight` from its cores and priority, on every CPU |
 | Mac, macOS job | the VM's size: the job's memory and cores (at least 4 GB and 2) | the VM's cores |
 | Mac, container job | `--memory`, inside the Linux VM's fixed size | `--cpu-shares` |
 | Windows, native job | the Job Object's memory limit | the lowest weight in Interactive mode |
@@ -45,7 +45,9 @@ On every OS, jobs run inside hard limits, so they can't take the memory your ses
 | Windows, container job | `--memory`, inside what WSL gives its VM | `--cpu-shares` |
 | Mac, `--here` job | none: there is no systemd on a Mac, and the job says so | none |
 
-On Linux a job that reaches its cap is stopped whole, not a process at a time: a `--here` job's scope has `OOMPolicy=kill` (its `memory.oom.group` on systemd older than 253), and the worker kills a container job's container at the first process the kernel kills in it. The job ends as a cap hit and runs again once with more memory.
+On Linux (cgroup v2), all jobs share one memory budget: what is free, plus what they already use, less headroom for the system. The kernel holds them to it with `MemoryHigh` on their slices: past it, it takes memory back from the jobs and slows them, never your programs or agent sessions. A job's own limit is then three times its size, and only stops a runaway. When the machine still runs short, Takt sends its newest job back to the queue. See [admission control](/scheduling/#admission-control).
+
+On Linux a job that reaches its own limit is stopped whole, not a process at a time: a `--here` job's scope has `OOMPolicy=kill` (its `memory.oom.group` on systemd older than 253), and the worker kills a container job's container at the first process the kernel kills in it. The job ends as a cap hit and runs again once with more memory.
 
 On Linux, a job Takt stops (`takt cancel`, a timeout, a machine stopped) gets TERM first, so its traps and cleanup run, and KILL only for what is still there 10 seconds later: its scope's `TimeoutStopSec`, `docker stop --time 10` for its containers, and the same for a plain process group. Its log says so as it starts.
 

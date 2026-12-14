@@ -27,6 +27,8 @@ To fix it, ask your agent: "Give this project a devcontainer for Takt." Or write
 
 One machine builds the image and pushes it to the coordinator. The others pull it from there. A job's output says in one line when the image is ready.
 
+Package and build caches (cargo, Gradle, npm, Go and others) persist per project on each machine. A Rust project's jobs that run at once each get a cargo target dir of their own, so they neither wait for cargo's lock nor overwrite each other's crates.
+
 ## macOS and Windows jobs
 
 They don't use the project's image. macOS jobs run in a fresh macOS VM. Windows jobs run in a fresh Windows 11 VM, with the tools a project declares in `takt.yml` baked into an image of its own. See [Run Windows and macOS jobs](/windows-and-macos/).

@@ -11,7 +11,7 @@ description: Takt's model (one coordinator, a worker on every machine, agents th
 
 You have one computer where your coding agents run: your desktop, say. It runs the fleet's **coordinator**, which holds the queue, places jobs, serves the dashboard and keeps the image registry. It also runs a **worker**, so it takes jobs itself.
 
-Agents type `takt run` (or call the MCP server) instead of running a build or a test suite in their session. The coordinator queues the job and gives it to a worker with room. The worker runs it in a container or a VM under a memory cap and streams the log back.
+Agents type `takt run` (or call the MCP server) instead of running a build or a test suite in their session. The coordinator queues the job and gives it to a worker with room. The worker runs it in a container or a VM, inside a memory limit, and streams the log back.
 
 You can then connect other computers, a Mac mini, a home server, a Windows laptop or a rented VPS, to run more at once and to run jobs your desktop can't (macOS, Windows, a GPU). Each one runs a worker that dials out to the coordinator and keeps one connection open. A fleet has exactly one coordinator.
 
@@ -20,8 +20,8 @@ You can then connect other computers, a Mac mini, a home server, a Windows lapto
 With that single computer and nothing else, you get:
 
 - **A queue with priorities.** Jobs wait their turn instead of all starting at once, `P0` (landing) before `P1` (checks) before `P2` and `P3`. See [How scheduling works](/scheduling/).
-- **Admission by real free memory.** A job starts only when the memory it needs, plus headroom, is free right now, as measured, not only as booked.
-- **A memory cap on every job.** A job that grows past its size is stopped; it can't take the memory your session needs.
+- **Starts by measured room.** On Linux a job starts when the machine really has the memory and CPU for it, whatever the jobs there asked for. Jobs run on every core, and the kernel shares them. On macOS and Windows, where Takt can't measure a job as it runs, it goes by the sizes jobs reserved.
+- **Limits the kernel enforces.** On Linux all jobs share one memory budget that moves with what you use; when memory still runs short, the newest job goes back to the queue. On macOS and Windows each job has a hard limit of its size. Either way, jobs can't take the memory your session needs.
 - **Your agent sessions survive.** On Linux, each agent session gets memory that jobs can't take. When memory runs short, jobs stop first. Start a session with `takt agent -- claude`, or run `takt protect --self` in one that's already open.
 - **A fresh box per job.** Linux jobs run in the project's container image; macOS and Windows jobs run in VMs. See [Run Takt safely](/safety/).
 - **Interactive mode.** Takt keeps cores and memory free for you while you use the machine, and runs its jobs at the lowest priority. See [Sleep and wake machines](/sleep-and-wake/#interactive-mode).
@@ -60,7 +60,7 @@ A machine that never joined can't submit. To submit from a laptop without runnin
 The coordinator can run on a home server or a Mac mini that stays on, with your agents on a laptop that joins as a worker. Things to know:
 
 - **Keep it on.** Takt never sleeps the coordinator's machine. When no coordinator answers, `takt run` runs the command on the submitting machine, in place, under the same memory cap, and says so.
-- **The dashboard is on the coordinator's machine,** at `http://127.0.0.1:7742`, answering only that machine. From the laptop, `takt status` shows the fleet, or forward the port: `ssh -L 7742:127.0.0.1:7742 home-server`.
+- **The dashboard is on the coordinator's machine,** at `http://127.0.0.1:7742`, answering only that machine, and only under that name or `localhost`. From the laptop, `takt status` shows the fleet, or forward the port: `ssh -L 7742:127.0.0.1:7742 home-server`.
 - **Adding machines** happens there too: run `takt join <host>` in a shell on it (over SSH is fine), or approve an installer's code there with `takt approve <code>`.
 - **Wake-on-LAN** packets don't cross routers: a sleeping machine on another network than the coordinator's wakes only if an awake machine of the fleet is on its network. A coordinator on a rented VPS can't wake your machines at home by itself.
 
@@ -77,7 +77,7 @@ The coordinator can run on a home server or a Mac mini that stays on, with your 
 ## Not supported
 
 - **A machine in two fleets,** or one CLI switching between fleets. A machine joins one fleet; to move it, remove it from the first.
-- **More than one Takt install on a machine,** such as two people's per-user installs: each worker would book the same memory and cores.
+- **More than one Takt install on a machine,** such as two people's per-user installs: each worker would count the same memory and cores as its own.
 - **Submitting from a machine that hasn't joined,** or reaching the coordinator with a personal token: the CLI's identity is its machine's.
 - **Per-person permissions, quotas or fair share.**
 - **Adding or removing machines from anywhere but the coordinator's machine.**

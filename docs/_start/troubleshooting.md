@@ -52,11 +52,15 @@ macOS may keep apps off the local network until you allow them. The installer an
 
 ## "The coordinator doesn't answer, so this job runs here"
 
-The coordinator's machine is off, asleep or out of reach. `takt run` then runs the job on this machine, under the same memory cap, so the work still gets done, and names the coordinator it tried (`takt -v run` adds the details). Turn the coordinator's machine on, or check the network between the two.
+The coordinator's machine is off, asleep or out of reach. `takt run` then runs the job on this machine, under the same memory limit, so the work still gets done, and names the coordinator it tried (`takt -v run` adds the details). Turn the coordinator's machine on, or check the network between the two.
 
 ## A job was stopped at its memory cap
 
 Takt runs it again once with 1.5 times the memory, and remembers the size for next time. If that isn't enough, ask for more with `--mem`.
+
+## A job went back to the queue
+
+Its Linux machine ran short of memory, so Takt sent its newest job back to the queue to free some. The job keeps its id, runs again there or elsewhere, and counts as no failure. See [when memory runs short](/scheduling/#when-memory-runs-short).
 
 ## The coordinator runs another version
 

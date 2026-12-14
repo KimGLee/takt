@@ -11,8 +11,8 @@ description: Nomad, Docker, Windows, security, licensing and other common questi
 
 Nomad and Takt have a similar shape: a coordinator, a worker on each machine, containers and VMs, placement by constraints. Nomad is the more mature system, with highly available servers, ACLs and years of production use. Takt is built for a different fleet: the computers people and their agents already work on, not servers set aside for jobs.
 
-- **Placement on real use.** Nomad places by declared asks. Agents over-ask, so a fleet scheduled by asks sits idle. Takt learns each job's real size and books that.
-- **Sessions come first.** Every job runs inside a hard limit, so it can't take the memory your session needs; on Linux, sessions also get a guaranteed floor and jobs are stopped first under pressure. Nomad assumes the machine is its own.
+- **Placement on real use.** Nomad places by declared asks. Agents over-ask, so a fleet scheduled by asks sits idle. Takt forecasts each job's size from its runs, and on Linux starts jobs by the memory and CPU really in use.
+- **Sessions come first.** Jobs run inside limits the system enforces, so they can't take the memory your session needs; on Linux, sessions also get a guaranteed floor, and under pressure jobs go back to the queue or are stopped first. Nomad assumes the machine is its own.
 - **Machines that sleep.** Takt sleeps idle machines and wakes them for work. To Nomad, a sleeping machine is a lost node.
 - **Macs and Windows.** Takt runs macOS jobs in fresh Tart VMs and Windows jobs in fresh Windows 11 VMs that it builds itself.
 - **Agent semantics.** Shipping uncommitted changes, MCP, groups that fail fast, supersede keys and in-flight deduplication are built in.

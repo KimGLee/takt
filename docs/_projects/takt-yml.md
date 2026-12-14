@@ -67,7 +67,7 @@ Over MCP, `run` takes `job` instead of `command`: `{"job": "test", "work_dir": "
 | :--- | :--- |
 | `run` | The command, run with `sh -c`. Required. |
 | `runs-on` | What the job needs, one or a list: `darwin`, `xcode`, `ios-simulator`, `windows`, `arm64`, `amd64`, or a GPU capability (`cuda`, `nvenc`, `vaapi`, `vulkan`, `opengl`, `rocm`, `metal`). Never a machine. |
-| `cores`, `mem` | Cores and memory (`512M`, `6G`). Leave them out to size from history. |
+| `cores`, `mem` | Cores and memory (`512M`, `6G`). Leave them out to size from history. `cores` says how many workers the job's tools start, and fences nothing. |
 | `gpu-mem` | GPU memory (`8G`). |
 | `timeout` | Seconds or a duration (`25m`). Default one hour. |
 | `priority` | `P0` (landing) to `P3` (idle). Default `P1`. |
@@ -77,7 +77,7 @@ Over MCP, `run` takes `job` instead of `command`: `{"job": "test", "work_dir": "
 | `artifacts` | Paths, globs or folders copied back to the working directory after the job, passed or failed. |
 | `with` | This job's own local repositories to build against, on top of the top-level ones. |
 
-Flags on the command line win over a job's keys. `--feature`, `--env`, `--artifact` and `--with` add to them. Every job gets `TAKT_JOB_ID`, `TAKT_CORES` and `TAKT_MEM_MB` in its environment, so parallel suites can size themselves, and the well-known worker counts (`PARALLEL_WORKERS`, `OMP_NUM_THREADS`, `CARGO_BUILD_JOBS`, `GOMAXPROCS`, `MAKEFLAGS=-jN`, `CMAKE_BUILD_PARALLEL_LEVEL`, `PYTEST_XDIST_AUTO_NUM_WORKERS`) set to its cores unless `env:` or `--env` sets them (see [visible cores](/scheduling/#admission-control)).
+Flags on the command line win over a job's keys. `--feature`, `--env`, `--artifact` and `--with` add to them. Every job gets `TAKT_JOB_ID`, `TAKT_CORES` and `TAKT_MEM_MB` in its environment, so parallel suites can size themselves, and the well-known worker counts (`PARALLEL_WORKERS`, `OMP_NUM_THREADS`, `CARGO_BUILD_JOBS`, `GOMAXPROCS`, `MAKEFLAGS=-jN`, `CMAKE_BUILD_PARALLEL_LEVEL`, `PYTEST_XDIST_AUTO_NUM_WORKERS`) set to its cores unless `env:` or `--env` sets them (see [CPU](/scheduling/#cpu)).
 
 ## Build against another local repository
 

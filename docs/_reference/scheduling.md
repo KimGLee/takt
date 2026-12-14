@@ -12,14 +12,16 @@ description: "Takt's scheduler in the vocabulary of Borg, Kubernetes and Nomad: 
 
 Takt has one coordinator with a central queue, and a worker on each machine. The scheduler is a pure function: given a snapshot of machines, running jobs, the queue and run history, it returns a list of actions (start, wait, cancel). The coordinator runs it whenever something changes. State lives in one SQLite database.
 
+Takt decides the three things the kernel can't: which machine a job runs on, when it starts, and which job yields when memory runs short. Everything else it leaves to the kernel. Every number is a measurement or a forecast from one, and the only hard wall is the machine.
+
 This page uses the usual cluster-scheduling words. If you only want to build with agents, the short version is: **say what a job needs, leave the size out, and Takt puts it where it fits without hurting anything else.**
 
 ## A job's life
 
 1. **Submit.** `takt run` snapshots the working tree as a git commit, uncommitted changes included, and pushes it to the coordinator. The coordinator keeps one store per repository, which its linked worktrees (`git worktree add`) share, so a new worktree's first job sends only the commits the coordinator doesn't have yet, not the repository's whole history.
-2. **Size.** The scheduler computes the job's effective resource request from what it asked and from history ([learned sizing](#learned-sizing)).
+2. **Size.** The scheduler forecasts the job's size from its history, and from what it asked ([learned sizing](#learned-sizing)).
 3. **Place.** The job is filtered, scored and bound to a machine, or stays queued with a reason.
-4. **Run.** The worker fetches the commit (only what its copy of the repository lacks), starts the container or VM with the job's memory cap, caches and secrets, and streams the log.
+4. **Run.** The worker fetches the commit (only what its copy of the repository lacks), starts the container or VM with the job's memory limit, caches and secrets, and streams the log.
 5. **Report.** The worker reports the exit code, peak memory and CPU, which feed back into sizing. Files the job declared as artifacts come back to your checkout, whether it passed or failed, and so do the screenshots a failed job's log names (`tmp/screenshots/`, `tmp/capybara/`).
 
 Binding is late: a job stays in the central queue until a machine has room, and is never pre-assigned to a per-machine queue (as in Sparrow).
@@ -28,59 +30,98 @@ Binding is late: a job stays in the central queue until a machine has room, and 
 
 Four priority classes: `P0` (landing a change), `P1` (checks, the default), `P2` (exploration), `P3` (idle). The queue is ordered by priority, then age. To keep a steady stream of checks from holding exploration back forever, a `P2` or `P3` job that has waited 30 minutes queues one class higher (`P3` as `P2`, `P2` as `P1`); `P1` never ages into `P0`, which stays for landing. A job that can't be placed doesn't block the jobs behind it: each scheduling pass considers every queued job, so a small job runs as soon as it fits somewhere (no head-of-line blocking).
 
-Takt does not preempt running jobs. A higher priority wins the next free slot, and gets a larger CPU weight while it runs.
+Takt never stops a running job to make room for a more urgent one. A higher priority starts first when room frees up, and gets a larger CPU weight while it runs. Only a machine short of memory sends a job back to the queue ([below](#when-memory-runs-short)).
 
 Takt never keeps a machine idle for a job that can't start yet. A large job waits until enough frees up on a machine it fits, and smaller jobs behind it run meanwhile wherever they fit. When room frees up, the queue order decides who gets it, so the large job goes first if it is ahead. A large job that has to start soon should be submitted in a higher class. A job that an asleep machine could take waits for that machine's wake instead, and a request no machine could ever satisfy is clamped (below).
+
+GPU memory is the one thing a waiting job holds. Once a job has waited a minute for it, jobs behind it take none on the machines it waits for, so a stream of small GPU jobs can't keep a bigger one waiting for good.
 
 ## Feasibility filtering
 
 A machine is **feasible** for a job only if all of these hold:
 
 - **Constraints.** It is online, not asleep (or its lid closed), not stopped by its owner, not in a failure cooldown, and has every feature the job needs (`darwin`, `windows`, `cuda`, `arm64`...). A job in its project's container gets `browser` from its image, not from the machine, so any machine that runs containers, a Mac's Linux VM included, takes it. Before such a job runs, the worker checks its image has a Chromium (on its `PATH` or in Playwright's cache), once per image; if it has none, the job fails at once, since every machine builds the same image, and says to add it to the project's `.devcontainer/` (which Takt uses before a root `Dockerfile`), not to a production image. Jobs name needs, never machines.
-- **Reservations.** Its reserved cores, memory and GPU memory, plus this job's, fit what it may book. Interactive mode takes cores and memory out of the bookable total.
-- **Live memory floor.** Measured `MemAvailable` covers the job plus headroom (5% of RAM, between 512 MB and 2 GB; in Interactive mode what it keeps for the person, 4 GB unless set for the machine), and Linux memory pressure (PSI `some avg10`) is under 10%. Reservations alone can't see processes outside Takt; this check can.
-- **Limits per kind.** At most two macOS VMs per Mac and two Windows VMs per host. 
+- **Size.** The job's size fits the machine at all: its memory, less what Interactive mode keeps, and its GPU memory.
+- **Room now.** The machine has memory, CPU and GPU memory for it at this moment ([admission control](#admission-control)).
+- **Limits per kind.** At most two macOS VMs per Mac and two Windows VMs per host.
+- **Disk.** At least 5% of the disk its jobs write to is free.
 
 A request no machine can ever satisfy is clamped to the most the biggest feasible machine could give, and the job says so when it asked for that size (`--mem`); a size Takt chose itself, such as a Windows job's 4 GB, is clamped without a word. A job whose needs no machine has, and no setting could give, is rejected at submit with the reason.
 
 ## Admission control
 
-Takt separates **reservations** from **limits**, as Borg and Kubernetes do:
+A job starts on a machine when the machine has room for it now. Where Takt can measure what jobs use, room is measured. Elsewhere it adds up the sizes jobs reserved.
 
-- **Memory** is a hard limit. Every job runs under a memory cap: a Docker container limit or a systemd scope's `MemoryMax` on Linux, the VM's size on a Mac, a Job Object or the VM's size on Windows (see [how jobs are bounded](/safety/#how-jobs-are-bounded)). Admission reserves memory so the sum of reservations fits.
-- **CPU** is a weight, not a limit. A job's cores set its cgroup CPU weight. Exceeding them slows neighbours a little and kills nothing.
-- **Workers, not a fence.** A test runner or build tool starts a worker per core it sees, so every job gets variables that say how many to start, unless it sets them itself: `TAKT_CORES`, `PARALLEL_WORKERS` (Rails), `OMP_NUM_THREADS`, `CARGO_BUILD_JOBS`, `GOMAXPROCS`, `MAKEFLAGS`, `CMAKE_BUILD_PARALLEL_LEVEL` and `PYTEST_XDIST_AUTO_NUM_WORKERS`. The number is the job's cores, and at least a quarter of the machine's. Nothing fences a job's CPUs: it may run on every core, and the kernel shares them by the jobs' weights.
+| Where the job runs | Memory | CPU |
+| :--- | :--- | :--- |
+| Linux (cgroup v2) | measured: what the jobs there really use | measured: CPU use and CPU pressure |
+| A Mac's Linux VM (container jobs) | measured: what Docker says each job's container uses, against the VM's memory | reserved cores, up to 2x while the Mac's CPU is under 85% busy |
+| macOS and Windows VMs | reserved: a VM holds its whole size | reserved cores, as above |
+| Windows, natively or in its Linux VM (WSL 2) | reserved sizes | reserved cores, as above |
 
-On Linux, a job starts by what the machine measures, not by reserved cores. Up to 85% CPU use a machine simply takes the job. Past that it takes one more job at a time, each once the last has shown its load, while its CPU pressure (the share of the time work waits for a CPU) stays under 30%. The wait reason then reads "CPU 97% busy, and its work waits for a CPU 34% of the time". A machine that doesn't report CPU pressure (macOS, Windows) may reserve up to 2x its cores while its measured CPU use stays under 85%.
+GPU memory is reserved everywhere, from `--gpu-mem`.
 
-On a Linux machine that holds its jobs to one memory budget, a job's own memory limit is three times its size: it only stops a runaway, and the budget is what keeps the machine safe.
+### Memory by measurement
 
-If no machine has the asked cores, the job may get an **elastic grant** of at least half of them on a machine that has that many free.
+On Linux, all jobs share one **budget**: the memory free now, plus what the jobs already use, less headroom for the system (5% of RAM, between 512 MB and 2 GB; in Interactive mode what it keeps for the person, 4 GB unless set for the machine). The budget moves with what you and your sessions use. The kernel holds the jobs to it (`MemoryHigh` on their slices): past it, it takes memory back from the jobs and slows them, never your programs or agent sessions.
 
-Those hard limits keep jobs out of your session's memory on every OS. On Linux, sessions also get a guaranteed floor (`MemoryLow` on `takt-agents.slice`), and systemd-oomd stops jobs first. Jobs that grow after they start can still leave a Linux machine short of memory for everything else. When its `MemAvailable` falls below the headroom above, or memory pressure outside its jobs reaches 25%, Takt sends one job running there back to the queue: the lowest priority class first, and in it the newest. The job keeps its id, reruns later or on another machine, and no failure is counted; its log says *chalk was short of memory (...), so Takt sent this job back to the queue to free it*. Takt waits 30 seconds before it sends another from the same machine, so each one's memory comes back first. When a session reaches its own memory cap and the kernel kills one of its processes, such as a build or a `takt wait` it started, the session keeps running (`OOMPolicy=continue` on its scope, from systemd 253). macOS and Windows have no equivalent mechanism, so there the jobs' limits are the protection.
+Against that budget, each running job counts for what it takes:
+
+- A job that has run 5 minutes counts at what it uses, plus 10%.
+- A younger job hasn't grown to its size yet, so it counts at what an ordinary run of it uses, or at its use plus 10% when that is more. An ordinary run is the median peak of its past runs; with none, what its project's similar jobs used; else its whole size.
+- A job in a VM counts at the VM's size.
+
+A new job starts when an ordinary run of it fits in what is left, with spare room for one bad run: the largest gap, among it and the young jobs there, between a job's forecast size and its ordinary run. Takt keeps room for one such surprise at a time, since jobs rarely have their worst run together. The machine's memory pressure outside its jobs (PSI `some avg10`) must also be under 10%. A job that waits for memory says so: *2 GB of 31 GB of the memory for jobs free, needs 3 GB plus 1 GB spare for a bigger run*.
+
+So memory a job asked for but doesn't use no longer keeps others waiting.
+
+A job's own memory limit there is three times its size. It only stops a runaway: the budget is what keeps the machine safe. A job that reaches its own limit is stopped whole and [runs again once with more](#rescheduling).
+
+Container jobs in a Mac's Linux VM start the same way, against the VM's memory less a tenth (at least 512 MB) for the VM's own system. Each keeps a limit of its size.
+
+### Memory by reservation
+
+A macOS or Windows VM holds its whole size, whatever the job in it uses, and Takt can't yet measure a native Windows job or a container in WSL 2 as it runs. There a job starts when the sizes reserved on the machine, plus its own, fit the machine's memory (less what Interactive mode keeps), and the memory free right now covers the job plus the headroom above. Each job runs under a hard limit of its size (see [how jobs are bounded](/safety/#how-jobs-are-bounded)).
+
+Learned sizes keep those reservations close to what jobs use.
+
+### CPU
+
+On Linux no cores are fenced or pinned. A job runs on every core, and the kernel shares them by the jobs' weights, which come from their cores and priority. Exceeding its cores slows neighbours a little and kills nothing.
+
+A job starts by what the machine measures. Up to 85% CPU use a machine simply takes the job. Past that it takes one more job at a time, each once the last has shown its load (15 seconds), while its CPU pressure (the share of the time work waits for a CPU) stays under 30%. The wait reason then reads "CPU 97% busy, and its work waits for a CPU 34% of the time". In Interactive mode the cores kept for the person come off that 85%, and the machine stops there.
+
+A machine that doesn't report CPU pressure (macOS, Windows) goes by reserved cores, up to 2x its cores while its measured CPU use stays under 85%. If no such machine has the asked cores, the job may get an **elastic grant** of at least half of them on a machine that has that many free.
+
+**`--cores` is a hint, not a fence.** A test runner or build tool starts a worker per core it sees, so every job gets variables that say how many to start, unless it sets them itself: `TAKT_CORES`, `PARALLEL_WORKERS` (Rails), `OMP_NUM_THREADS`, `CARGO_BUILD_JOBS`, `GOMAXPROCS`, `MAKEFLAGS`, `CMAKE_BUILD_PARALLEL_LEVEL` and `PYTEST_XDIST_AUTO_NUM_WORKERS`. The number is the job's cores, and at least a quarter of the machine's (two at least).
+
+### When memory runs short
+
+Jobs that grow after they start can still leave a Linux machine short of memory. When its `MemAvailable` falls below the headroom above, when memory pressure outside its jobs reaches 25%, or when its jobs fill their budget and stall there, Takt sends one job running there back to the queue: the lowest priority class first, and in it the newest, which loses the least work. The job keeps its id, reruns later or on another machine, and no failure is counted; its log says *build-box was short of memory (...), so Takt sent this job back to the queue to free it*. Takt waits 30 seconds before it sends another from the same machine, so each one's memory comes back first.
+
+Agent sessions are protected apart from jobs. On Linux they get a guaranteed floor (`MemoryLow` on `takt-agents.slice`), and systemd-oomd stops jobs first. When a session reaches its own memory cap and the kernel kills one of its processes, such as a build or a `takt wait` it started, the session keeps running (`OOMPolicy=continue` on its scope, from systemd 253). macOS and Windows have no equivalent mechanism, so there the jobs' limits are the protection.
 
 ## Placement and scoring
 
 Among feasible machines, Takt picks one by these keys, in order:
 
-1. **No overcommit.** A machine that takes the job within its physical cores beats one that would overcommit.
-2. **Spread score.** The share of cores and memory left free after placing the job, counting real CPU use where it is higher than reservations. Highest wins. This is spread (worst fit), not bin packing: on a few machines people also use, keeping load even matters more than leaving whole machines empty.
-3. **Not the coordinator's machine**, where someone is most likely working.
-4. **Image locality.** A machine that already holds the project's newest image (no pull, no build).
+1. **No overcommit.** A machine whose jobs' cores, with this job's, stay within its own beats one that would go past them.
+2. **No avoidable VM.** A Linux machine's own Docker beats a Mac's Linux VM or WSL 2, and a joined Windows machine beats a Windows VM: no boot, and no share of a host held for the VM.
+3. **Spread score.** The share of cores and memory left free after placing the job: measured CPU use where it is higher than the jobs' cores, and the measured budget for jobs where there is one. Highest wins. This is spread (worst fit), not bin packing: on a few machines people also use, keeping load even matters more than leaving whole machines empty.
+4. **Not the coordinator's machine**, where someone is most likely working.
+5. **Image locality.** A machine that already holds the project's newest image (no pull, no build).
 
-Building a project's image on a machine that hasn't it takes minutes (a Mac's Linux VM or WSL 2 spends them on apt and bundle), longer than many test suites run. So for a job whose history says it runs for less than 3 minutes, image locality comes right after overcommit, before the spread score, and a machine with the image that would overcommit still beats one without it. When only machines without its image have room, such a job waits up to 3 minutes for one that has it (*waits up to 3 minutes for build-box, which has its image ready: building it on mac-mini would take longer than the job runs*), then builds where there is room. A job with no history, or a longer one, is placed by room as above.
-
-A Windows job prefers a joined Windows machine with room over a VM, since it starts at once.
+Building a project's image on a machine that hasn't it takes minutes (a Mac's Linux VM or WSL 2 spends them on apt and bundle), longer than many test suites run. So for a job whose history says it runs for less than 3 minutes, image locality comes right after overcommit, before everything else, and a machine with the image that would overcommit still beats one without it. When only machines without its image have room, such a job waits up to 3 minutes for one that has it (*waits up to 3 minutes for build-box, which has its image ready: building it on mac-mini would take longer than the job runs*), then builds where there is room. A job with no history, or a longer one, is placed by room as above.
 
 ## Wake-on-demand
 
 Sleeping machines are capacity too. When a job has no feasible awake machine, or the best one would have to overcommit, and an asleep machine with auto-sleep on would take it outright, the coordinator wakes that machine with Wake-on-LAN and holds the job for it. Jobs held for the same machine count against it, so one wake isn't promised to more work than fits. If the machine isn't back within 3 minutes, the job overcommits after all.
 
-An auto-sleep machine sleeps after 10 minutes with no jobs (or the time set for it with `takt machine set MACHINE --auto-sleep-after`), when nothing queued could run on it.
+An auto-sleep machine sleeps after 10 minutes with no jobs (or the time set for it with `takt machine set MACHINE --auto-sleep-after`), when nothing queued could run on it. See [Sleep and wake machines](/sleep-and-wake/).
 
 ## Learned sizing
 
-Agents are bad at guessing resource requests. They over-ask by habit, which strands capacity, or under-ask, which gets jobs killed. Takt learns instead. Each job has a kind (its name, within its project), and every run records its peak memory and average cores.
+Agents are bad at guessing resource requests. They over-ask by habit, which strands capacity, or under-ask, which gets jobs killed. Takt forecasts instead. Each job has a kind (its name, within its project), and every run records its peak memory and average cores.
 
 The learned size is:
 
@@ -89,22 +130,22 @@ The learned size is:
 
 The effective request then follows these rules:
 
-| The job asks | Takt reserves | The cap the job runs under |
+| The job asks | Its size | Its own limit |
 | :--- | :--- | :--- |
-| nothing | the learned size; with no history, its project's similar jobs, else 2 GB and 1 core | the reservation |
+| nothing | the learned size; with no history, its project's similar jobs, else 2 GB and 1 core | its size |
 | far more than learned: over 2x after one run, or any amount over after three | the learned size | what it asked |
-| less than its measured peak | the peak | the reservation |
+| less than its measured peak | the peak | its size |
 | about what it uses | what it asked | what it asked |
 
-So an over-ask no longer strands free memory, and the job still keeps its own limit as a safety margin. When a job asks at least twice its peak over at least three runs, Takt tells the agent: *this job peaked at 2.8G over the last 5 runs; ask --mem 4G (or omit --mem: Takt reserves 4 GB)*. A memory-cap kill is recorded too, at its cap, which says only that the job needs more: when no run reached more, the next estimate is 1.5x that cap, the step its retry got, and the hint says *a run of this job was stopped at its 3 GB memory cap, so it needs more than that; ask --mem 5G (or omit --mem: Takt reserves 4.5 GB)*, never the cap as its peak. One cap kill may be an accident (a leak in one branch) rather than what the job needs, so it sizes only until the runs after it say otherwise: once three passing runs recorded after it each used less than that cap, the kill stops counting, and the job is sized from its passing runs again. A job that really needs more passes above the cap, or is killed again, and stays sized up. Only passing runs and memory-cap kills set the learned size. A failed run may have stopped before its real work (a missing database), so its peak can only raise the size above what passing runs used, and alone it never sizes a job below the 2 GB default; a run that failed within 10 seconds, or for an infrastructure reason, counts for nothing.
+The size is what a machine that reserves books for the job, and on a machine that measures, the most Takt expects it to grow to. The limit is tripled where jobs share a budget ([above](#memory-by-measurement)). So an over-ask no longer strands free memory, and the job still keeps its own limit as a safety margin. When a job asks at least twice its peak over at least three runs, Takt tells the agent: *this job peaked at 2.8G over the last 5 runs; ask --mem 4G (or omit --mem: Takt reserves 4 GB)*. A memory-cap kill is recorded too, at its cap, which says only that the job needs more: when no run reached more, the next estimate is 1.5x that cap, the step its retry got, and the hint says *a run of this job was stopped at its 3 GB memory cap, so it needs more than that; ask --mem 5G (or omit --mem: Takt reserves 4.5 GB)*, never the cap as its peak. One cap kill may be an accident (a leak in one branch) rather than what the job needs, so it sizes only until the runs after it say otherwise: once three passing runs recorded after it each used less than that cap, the kill stops counting, and the job is sized from its passing runs again. A job that really needs more passes above the cap, or is killed again, and stays sized up. Only passing runs and memory-cap kills set the learned size. A failed run may have stopped before its real work (a missing database), so its peak can only raise the size above what passing runs used, and alone it never sizes a job below the 2 GB default; a run that failed within 10 seconds, or for an infrastructure reason, counts for nothing.
 
 A job whose name has no history yet (names that change every run, such as "app: test <files>") is sized from its project's other jobs of the same family: the same command (as `bin/rails test` or `go test`) and the same features (`browser`). It takes the 90th percentile of what those jobs needed, plus the same margin, and never less than the 2 GB default; it needs at least two such runs. The result line says where an unsized job's size came from: *used 4.1G of 6G reserved (sized from 12 runs of similar bin/rails test +browser jobs)*. A job with no such runs yet gets the 2 GB default, and its result says only what it used: *used 3M of 2G reserved*. A `--here` job on Linux whose containers ran in its own slice (see [how jobs are bounded](/safety/#how-jobs-are-bounded)) is measured with them: its result reads *used 6G of 14G asked (with the containers it started)*, and its run sizes the next. A run whose work went elsewhere (a `docker build`, which the daemon runs itself, or containers on another Docker host) measured only the client, so it sizes nothing and its result says *(not counting the containers it started)*.
 
-Cores work the same way, with one more rule: since CPU is a weight, a job that uses more cores than it asks is reserved at what it really uses, so the machine isn't overcommitted unseen.
+Cores work the same way, with one more rule: since CPU is a weight, a job that uses more cores than it asks counts at what it really uses.
 
 ## Rescheduling
 
-- **Memory cap.** A job killed at its cap is requeued once with 1.5x the memory it reached (bounded by the biggest machine), and placed again. On Linux the first process the kernel kills at the cap stops the whole job: a `--here` job's scope goes at once (`OOMPolicy=kill`, which sets `memory.oom.group`), and a container job's container within a fraction of a second, so the kernel never kills its processes one at a time while the job starts new ones. Its log says it in one line, *stopped at its 4G memory cap; retrying with 6G*, and so does the result of a job stopped there again (*stopped at its 6G memory cap; it was retried once already, so ask for more with --mem*). A cap hit is never reported as an infrastructure failure, even when the job's runner was lost with it.
+- **Memory limit.** A job killed at its own limit is requeued once with 1.5x the memory it reached (bounded by the biggest machine), and placed again. On Linux the first process the kernel kills at the cap stops the whole job: a `--here` job's scope goes at once (`OOMPolicy=kill`, which sets `memory.oom.group`), and a container job's container within a fraction of a second, so the kernel never kills its processes one at a time while the job starts new ones. Its log says it in one line, *stopped at its 4G memory cap; retrying with 6G*, and so does the result of a job stopped there again (*stopped at its 6G memory cap; it was retried once already, so ask for more with --mem*). A cap hit is never reported as an infrastructure failure, even when the job's runner was lost with it.
 - **Infrastructure failure.** A run that ended without a result (its runner was lost) or a known crash pattern requeues the job once on another machine. It is never blamed on the commit. A `--here` job is the exception: it runs in your folder as it is, and what it already did there isn't undone, so it is never run again by itself. It ends as lost and says why, for example *the job's runner on build-box ended without a result (its worker restarted, or the runner was stopped); it was not rerun because --here jobs may have side effects*. Two infrastructure failures in a row put a machine in a short cooldown.
 - **Link failure at start.** A job whose machine's link fails as it starts (its worker restarting to update, say) never ran, so it goes back to the queue under its own id and place, waits for the machine to reconnect, or starts elsewhere first. Only after 3 such trips within 3 minutes is it lost.
 - **Lid closed.** When a Windows laptop's lid closes, its worker lets Windows sleep and tells the coordinator, which puts its running jobs back in the queue under the same id, counted as neither failure nor retry, and places nothing there until the lid opens.
@@ -125,7 +166,7 @@ Cores work the same way, with one more rule: since CPU is a weight, a job that u
 
 | From | Takt borrows | Takt leaves out |
 | :--- | :--- | :--- |
-| [Borg](https://doi.org/10.1145/2741948.2741964), [Kubernetes](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/) | filter then score, reservations vs limits, compressible CPU, image locality | preemption, the plugin framework |
+| [Borg](https://doi.org/10.1145/2741948.2741964), [Kubernetes](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/) | filter then score, reservations vs limits, compressible CPU, image locality | preemption by priority, the plugin framework |
 | [Nomad](https://developer.hashicorp.com/nomad/docs/job-specification/constraint) | one Go binary, workers that dial in, constraints, spread | Raft, Serf, placement by declared asks only |
 | [HTCondor](https://htcondor.readthedocs.io/en/latest/concepts-overview/matchmaking-with-classads.html) | probed machine features matched against job needs | the ClassAd language |
 | [Slurm](https://slurm.schedmd.com/priority_multifactor.html) | multi-resource accounting, priority classes | backfill, fair-share trees |

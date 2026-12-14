@@ -7,7 +7,7 @@ description: What Claude Code, Codex and other coding agents do with Takt, how t
 
 # Use Takt with agents
 
-Installing Takt teaches the coding agents it finds on that machine. Each gets a skill that tells it when and how to use Takt, Takt's MCP server, and [two hooks](/hook/): one that protects each session as it starts and tells the agent about the fleet, and one that moves heavy commands into Takt jobs. The skill comes with Takt and carries its version, so updating Takt updates it.
+Installing Takt teaches the coding agents it finds on that machine. Each gets a skill that tells it when and how to use Takt, Takt's MCP server, and [two hooks](/hook/): one that protects each session as it starts, gives it a scratch folder and tells the agent about the fleet, and one that moves heavy commands into Takt jobs. The skill comes with Takt and carries its version, so updating Takt updates it.
 
 | You ask | The agent |
 | :--- | :--- |
@@ -83,7 +83,7 @@ Then ask your agent to run the project's tests. It should run them with `takt ru
 
 ## The hook
 
-The skill tells agents what to send to Takt. The hooks make sure, even when an agent forgets: one protects each session as it starts and tells the agent about the fleet, the other moves heavy commands into Takt jobs. See [The hooks](/hook/) for what they do, how git hooks are handled, and how to turn them off.
+The skill tells agents what to send to Takt. The hooks make sure, even when an agent forgets: one protects each session as it starts and gives it a [scratch folder](/hook/#a-scratch-folder-for-each-session) that Takt removes later, the other moves heavy commands into Takt jobs. See [The hooks](/hook/) for what they do, how git hooks are handled, and how to turn them off.
 
 ## Projects need an image
 
@@ -104,7 +104,7 @@ A project's jobs run on any machine only when it has an image: a `.devcontainer/
   ```
 
 - **Supersede.** A newer job with the same `--supersede` key cancels the older one, queued or running.
-- **Sizing feedback.** The result line says what the job used against what it asked, with a hint when it asked for far too much. Leave the size out and Takt sizes the job from its history.
+- **Sizing feedback.** The result line says what the job used against what it asked, with a hint when it asked for far too much. Leave the size out and Takt sizes the job from its history. `--cores` only tells the job's tools how many workers to start (`TAKT_CORES`): on Linux a job runs on every core.
 - **Artifacts.** `--artifact <path, glob or folder>` copies files back to the working directory when the job ends, passed or failed. A failed job also brings back up to 10 screenshots its log names under `tmp/screenshots/` or `tmp/capybara/`.
 - **Failure hints.** When a failed job's log shows what it lacked, the result says how to run it again. A darwin job missing `XCTest` or `xcodebuild` gets `--feature xcode`.
 - **Scripts that use Takt themselves.** A `takt run` inside a Takt job (a project's `bin/ci` that sends its steps to Takt) runs in that job, under its limits, unless it asks for something that job may lack.

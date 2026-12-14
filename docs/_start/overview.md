@@ -18,7 +18,7 @@ Agents start more work than one computer can take. Takt queues it, caps it, and 
 
 ## What Takt does
 
-**Your computer stays usable.** Every job runs in its own box under a memory cap, so it can't take the memory your session needs. On Linux, agent sessions also get memory that jobs can't take.
+**Your computer stays usable.** Jobs run inside memory limits the system enforces, so they can't take what your session needs. On Linux they share one budget that moves with what you use, they start by the memory and CPU the machine really has, and agent sessions get memory that jobs can't take.
 
 **Every computer you own helps.** A Mac mini, a gaming PC, a home server or a rented VPS joins with one command. Jobs say what they need, such as macOS or a GPU, and run where it is.
 
@@ -45,7 +45,7 @@ Agents start more work than one computer can take. Takt queues it, caps it, and 
 | Fleet | Your computers working together. It has one coordinator. |
 | Coordinator | The machine that holds the queue and decides where each job runs. |
 | Worker | The part of Takt on every machine that runs jobs. |
-| Job | One command, run once, in a clean box, under a memory cap. |
+| Job | One command, run once, in a clean box, inside a memory limit. |
 | Job ID | Like `20261201-142210-8c1f3a2e`: when the job was queued, in the coordinator's local time, then 8 random characters. Commands take the whole ID. |
 | Image | A project's container, from its `.devcontainer/` or `Dockerfile`. Without one, the project's jobs run only on the machine that sent them. See [Project images](/images/). |
 | Feature | Something a job needs: `darwin`, `windows`, `xcode`, `cuda` and so on. Jobs name features, never machines. |
