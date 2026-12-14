@@ -111,6 +111,7 @@ type Coordinator struct {
 	cancels             map[string]context.CancelFunc
 	runDone             map[string]chan struct{}                            // job attempt -> closed when the goroutine running it returns
 	requeueing          map[string]string                                   // job -> why it waits: its stopped machine is still ending its last run
+	shedAt              map[string]time.Time                                // machine -> when Takt last sent a job back from it to free memory
 	stopFn              func(m model.Machine, jobID string)                 // tests replace stopping a job on a worker
 	stopWinVMFn         func(host model.Machine, jobID string, attempt int) // tests replace destroying a Windows job's VM
 	waiters             map[string][]chan model.Job
@@ -155,6 +156,7 @@ func New(cfg Config) (*Coordinator, error) {
 		cancels:         map[string]context.CancelFunc{},
 		runDone:         map[string]chan struct{}{},
 		requeueing:      map[string]string{},
+		shedAt:          map[string]time.Time{},
 		waiters:         map[string][]chan model.Job{},
 		sealedSecrets:   map[string]map[string]string{},
 		startedAt:       time.Now(),
@@ -936,11 +938,47 @@ func (c *Coordinator) scheduleTick() {
 		}
 	}
 	c.powerTickLocked(machines, running, unplaced, history, now)
+	shed := c.shedForMemoryLocked(machines, running, now)
 	c.mu.Unlock()
 
 	for _, item := range toLaunch {
 		go c.runJob(item.job, item.m)
 	}
+	for _, s := range shed {
+		go c.requeue(s.job.ID, s.m, s.note, RequeueStopWait)
+	}
+}
+
+type shedJob struct {
+	job  model.Job
+	m    model.Machine
+	note string
+}
+
+// shedForMemoryLocked picks, on each Linux machine short of memory for
+// what runs on it, one job to send back to the queue, so its jobs give the
+// memory back before its sessions and apps are swapped out or killed: the
+// lowest priority class first, and in it the newest. It sends one at a
+// time per machine, sched.ShedCooldown apart, so each one's memory comes back
+// before Takt judges again. The job keeps its id and reruns later or
+// elsewhere, with no failure counted.
+func (c *Coordinator) shedForMemoryLocked(machines []model.Machine, running []model.Job, now time.Time) []shedJob {
+	var out []shedJob
+	for _, m := range machines {
+		why := sched.ShortOfMemory(m)
+		if why == "" || now.Sub(c.shedAt[m.Name]) < sched.ShedCooldown {
+			continue
+		}
+		j, ok := sched.ShedVictim(m.Name, running, c.requeueing)
+		if !ok {
+			continue
+		}
+		c.shedAt[m.Name] = now
+		note := fmt.Sprintf("%s was short of memory (%s), so Takt sent this job back to the queue to free it", m.Name, why)
+		fmt.Fprintf(os.Stderr, "takt: job %s: %s\n", j.ID, note)
+		out = append(out, shedJob{job: j, m: m, note: note})
+	}
+	return out
 }
 
 // MinOwnMemMB is the least a clamped job's own container is capped at.
