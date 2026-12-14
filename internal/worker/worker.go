@@ -150,6 +150,7 @@ func Probe(name string, freshPower bool) model.Machine {
 	var containersMB, hereMB int
 	m.JobsMemMB, containersMB, hereMB, m.MemMeasured = jobsMemoryHere()
 	m.JobsUseMB = containersMB + hereMB
+	m.JobsCPUCores = jobsCPUHere()
 	m.JobsBudgetMB = applyJobsBudget(m, containersMB, hereMB)
 	m.InputIdleSec = inputIdleSec()
 	m.FreeDiskGB, _ = homeDiskGB()
@@ -168,8 +169,8 @@ func Probe(name string, freshPower bool) model.Machine {
 	m.Docker = sp.Docker
 	if !m.MemMeasured && m.Docker != nil {
 		// Docker in a VM (a Mac): Docker itself says what each job uses there.
-		if byJob, ok := vmJobsMemory(); ok {
-			m.JobsMemMB, m.VMJobsMeasured = byJob, true
+		if byJob, cores, ok := vmJobsMemory(); ok {
+			m.JobsMemMB, m.JobsCPUCores, m.VMJobsMeasured = byJob, cores, true
 		}
 	}
 	m.Power = loadPower(freshPower)

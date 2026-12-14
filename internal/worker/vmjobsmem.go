@@ -28,13 +28,14 @@ var vmStats struct {
 	asked   time.Time
 	at      time.Time
 	byJob   map[string]int
+	cores   map[string]float64
 }
 
 // vmJobsMemory is each container job's memory in the Docker VM, by job id;
 // ok is false where there is no such VM, or no fresh answer yet.
-func vmJobsMemory() (map[string]int, bool) {
+func vmJobsMemory() (map[string]int, map[string]float64, bool) {
 	if runtime.GOOS != "darwin" {
-		return nil, false
+		return nil, nil, false
 	}
 	vmStats.Lock()
 	defer vmStats.Unlock()
@@ -44,9 +45,9 @@ func vmJobsMemory() (map[string]int, bool) {
 		go readVMStats()
 	}
 	if time.Since(vmStats.at) > vmStatsStale {
-		return nil, false
+		return nil, nil, false
 	}
-	return vmStats.byJob, true
+	return vmStats.byJob, vmStats.cores, true
 }
 
 // readVMStats reads docker stats while probes keep asking, and stops once
@@ -54,11 +55,12 @@ func vmJobsMemory() (map[string]int, bool) {
 func readVMStats() {
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		out, err := docker(ctx, "stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}")
+		out, err := docker(ctx, "stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}")
 		cancel()
 		vmStats.Lock()
 		if err == nil {
-			vmStats.byJob, vmStats.at = parseDockerStats(out), time.Now()
+			vmStats.byJob, vmStats.cores = parseDockerStats(out)
+			vmStats.at = time.Now()
 		}
 		idle := time.Since(vmStats.asked) > vmStatsStale
 		if idle {
@@ -72,26 +74,32 @@ func readVMStats() {
 	}
 }
 
-// parseDockerStats reads "name<TAB>1.5GiB / 7.6GiB" lines into each job's
-// own container's memory in MB. Sidecars and other containers are left
-// out, as a job's cgroup measure leaves them out on Linux.
-func parseDockerStats(out string) map[string]int {
-	byJob := map[string]int{}
+// parseDockerStats reads "name<TAB>1.5GiB / 7.6GiB<TAB>212.5%" lines into
+// each job's own container's memory in MB and CPU in cores. Sidecars and
+// other containers are left out, as a job's cgroup measure leaves them
+// out on Linux.
+func parseDockerStats(out string) (map[string]int, map[string]float64) {
+	byJob, cores := map[string]int{}, map[string]float64{}
 	for _, line := range strings.Split(out, "\n") {
-		name, usage, ok := strings.Cut(strings.TrimSpace(line), "\t")
-		if !ok {
+		f := strings.Split(strings.TrimSpace(line), "\t")
+		if len(f) < 2 {
 			continue
 		}
-		m := jobContainerName.FindStringSubmatch(name)
+		m := jobContainerName.FindStringSubmatch(f[0])
 		if m == nil {
 			continue
 		}
-		used, _, _ := strings.Cut(usage, "/")
+		used, _, _ := strings.Cut(f[1], "/")
 		if mb := parseMemSize(strings.TrimSpace(used)); mb > 0 {
 			byJob[m[1]] = mb
 		}
+		if len(f) > 2 {
+			if pct, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(f[2]), "%"), 64); err == nil {
+				cores[m[1]] = float64(int(pct/10+0.5)) / 10
+			}
+		}
 	}
-	return byJob
+	return byJob, cores
 }
 
 // parseMemSize reads Docker's "512MiB", "1.5GiB", "900kB" as MB.

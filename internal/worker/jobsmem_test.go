@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func writeCgroup(t *testing.T, dir string, currentMB, inactiveFileMB int) {
@@ -114,5 +115,31 @@ func TestJobWorkers(t *testing.T) {
 	}
 	if pct, ok := parseCPUPressure("some avg10=12.50 avg60=3.00 avg300=1.00 total=1\nfull avg10=0.00\n"); !ok || pct != 12.5 {
 		t.Fatalf("cpu pressure %v %v", pct, ok)
+	}
+}
+
+func TestJobsCPUFromTheCountersBetweenTwoReadings(t *testing.T) {
+	root := t.TempDir()
+	scope := filepath.Join(root, "user.slice", "user-1000.slice", "user@1000.service", "takt.slice", "takt-jobs.slice", "takt-j1-r0.scope")
+	if err := os.MkdirAll(scope, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(root, "cgroup.controllers"), []byte("cpu memory\n"), 0o644)
+	stat := func(usec int64) {
+		_ = os.WriteFile(filepath.Join(scope, "cpu.stat"), []byte("usage_usec "+itoa64(usec)+"\nuser_usec 1\n"), 0o644)
+	}
+	jobsCPULast.at, jobsCPULast.usec, jobsCPULast.cores = time.Time{}, nil, nil
+	t0 := time.Now()
+	stat(10_000_000)
+	if got := jobsCPU(root, t0); got != nil {
+		t.Fatalf("one reading gave %v", got)
+	}
+	stat(32_000_000) // 22 CPU-seconds in 4 seconds
+	if got := jobsCPU(root, t0.Add(4*time.Second)); got["j1"] != 5.5 {
+		t.Fatalf("cores %v, want 5.5", got)
+	}
+	stat(99_000_000)
+	if got := jobsCPU(root, t0.Add(5*time.Second)); got["j1"] != 5.5 {
+		t.Fatalf("a reading a second later changed it: %v", got)
 	}
 }

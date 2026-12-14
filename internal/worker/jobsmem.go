@@ -4,6 +4,7 @@ package worker
 
 import (
 	"context"
+	"math"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -119,3 +120,46 @@ func jobsMemory(root string) (byJob map[string]int, containersMB, hereMB int, ok
 }
 
 func jobsMemoryHere() (map[string]int, int, int, bool) { return jobsMemory(cgroupRoot) }
+
+// jobsCPUEvery is the least time between two readings of the jobs' CPU
+// counters: a shorter stretch gives a figure that jumps about.
+const jobsCPUEvery = 3 * time.Second
+
+var jobsCPULast struct {
+	sync.Mutex
+	at    time.Time
+	usec  map[string]int64
+	cores map[string]float64
+}
+
+// jobsCPU is each running job's CPU use in cores, by id, from its
+// cgroups' CPU counters since the reading before; nil until there are two.
+func jobsCPU(root string, now time.Time) map[string]float64 {
+	if !cgroupV2(root) {
+		return nil
+	}
+	jobsCPULast.Lock()
+	defer jobsCPULast.Unlock()
+	if !jobsCPULast.at.IsZero() && now.Sub(jobsCPULast.at) < jobsCPUEvery {
+		return jobsCPULast.cores
+	}
+	usec := map[string]int64{}
+	for id, dirs := range jobCgroupsByName(root) {
+		for _, d := range dirs {
+			usec[id] += readCPUStatUsec(filepath.Join(d, "cpu.stat"))
+		}
+	}
+	var cores map[string]float64
+	if sec := now.Sub(jobsCPULast.at).Seconds(); !jobsCPULast.at.IsZero() && sec > 0 {
+		cores = map[string]float64{}
+		for id, u := range usec {
+			if was, ok := jobsCPULast.usec[id]; ok && u >= was {
+				cores[id] = math.Round(float64(u-was)/1e6/sec*10) / 10
+			}
+		}
+	}
+	jobsCPULast.at, jobsCPULast.usec, jobsCPULast.cores = now, usec, cores
+	return cores
+}
+
+func jobsCPUHere() map[string]float64 { return jobsCPU(cgroupRoot, time.Now()) }

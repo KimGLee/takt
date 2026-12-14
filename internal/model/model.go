@@ -200,20 +200,23 @@ type Machine struct {
 	// it holds less the file cache the kernel can drop), JobsUseMB all the
 	// jobs' together, and JobsBudgetMB the ceiling its worker last put on
 	// the jobs together (0: none).
-	MemMeasured  bool              `json:"mem_measured,omitempty"`
-	JobsMemMB    map[string]int    `json:"jobs_mem_mb,omitempty"`
-	JobsUseMB    int               `json:"jobs_use_mb,omitempty"`
-	JobsBudgetMB int               `json:"jobs_budget_mb,omitempty"`
-	GPUs         []GPU             `json:"gpus,omitempty"`
-	FreeDiskGB   int               `json:"free_disk_gb"`
-	Features     []string          `json:"features,omitempty"`
-	Telemetry    *MachineTelemetry `json:"telemetry,omitempty"`
-	History      []TelemetryPoint  `json:"history,omitempty"`
-	PubKey       string            `json:"pub_key,omitempty"` // Base64 NaCl X25519 public key for sealed Takt secrets
-	Online       bool              `json:"online"`
-	OfflineSince time.Time         `json:"offline_since,omitempty"`
-	LastProbeAt  time.Time         `json:"last_probe_at"`
-	Docker       *DockerEngine     `json:"docker,omitempty"` // Reachable Docker daemon, if any
+	MemMeasured bool           `json:"mem_measured,omitempty"`
+	JobsMemMB   map[string]int `json:"jobs_mem_mb,omitempty"`
+	// JobsCPUCores is each running job's CPU use by id, in cores, over the
+	// last few seconds. A job that isn't in it isn't measured.
+	JobsCPUCores map[string]float64 `json:"jobs_cpu_cores,omitempty"`
+	JobsUseMB    int                `json:"jobs_use_mb,omitempty"`
+	JobsBudgetMB int                `json:"jobs_budget_mb,omitempty"`
+	GPUs         []GPU              `json:"gpus,omitempty"`
+	FreeDiskGB   int                `json:"free_disk_gb"`
+	Features     []string           `json:"features,omitempty"`
+	Telemetry    *MachineTelemetry  `json:"telemetry,omitempty"`
+	History      []TelemetryPoint   `json:"history,omitempty"`
+	PubKey       string             `json:"pub_key,omitempty"` // Base64 NaCl X25519 public key for sealed Takt secrets
+	Online       bool               `json:"online"`
+	OfflineSince time.Time          `json:"offline_since,omitempty"`
+	LastProbeAt  time.Time          `json:"last_probe_at"`
+	Docker       *DockerEngine      `json:"docker,omitempty"` // Reachable Docker daemon, if any
 	// VMJobsMeasured says JobsMemMB holds what each container job uses in
 	// the machine's Docker VM (a Mac), as Docker reports it.
 	VMJobsMeasured bool `json:"vm_jobs_measured,omitempty"`
