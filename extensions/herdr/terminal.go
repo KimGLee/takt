@@ -341,7 +341,17 @@ func (s *screen) render(w, h int, interactive bool) string {
 				tint = "33"
 			}
 			bar := style(tint, strings.Repeat("━", filled)) + muted(strings.Repeat("─", barWidth-filled))
+			if len(m.Markers) > 0 && barWidth > 0 {
+				cells := []rune(strings.Repeat("━", filled) + strings.Repeat("─", barWidth-filled))
+				for _, tick := range m.Markers {
+					cells[min(barWidth-1, int(tick.Used*float64(barWidth)/100))] = '┃'
+				}
+				bar = style(tint, string(cells[:filled])) + muted(string(cells[filled:]))
+			}
 			body = append(body, "  "+label+strings.Repeat(" ", labelWidth-width(label)+1)+bar+fmt.Sprintf(" %3.0f%% ", m.Used)+muted(strings.Repeat(" ", hintWidth-width(hint))+hint))
+			for _, tick := range m.Markers {
+				body = append(body, muted("  "+trim(fmt.Sprintf("┃ %s %.1f%%", tick.Name, tick.Used), w-2)))
+			}
 		}
 		if r.Detail != "" {
 			body = append(body, muted("  "+trim(r.Detail, w-2)))

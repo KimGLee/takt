@@ -252,3 +252,24 @@ func TestBundleUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestModelMarkers(t *testing.T) {
+	a := sampleAccounts()
+	p := &a.Providers[0].Accounts[0]
+	now := time.Now()
+	p.Updated = now.Add(-14 * time.Minute).Format(time.RFC3339)
+	p.Stale = true
+	p.Windows = []accounts.Window{{Name: "Fable Weekly", Used: 72}, {Name: "Weekly (7-day)", Used: 35}, {Name: "Other Session", Used: 28}}
+	r := accountRows(a, now, false).Rows[0]
+	if len(r.Meters) != 2 || r.Meters[0].Name != "Weekly" || r.Meters[0].Used != 35 || len(r.Meters[0].Markers) != 1 || r.Meters[0].Markers[0] != (marker{"Fable", 72}) || !strings.Contains(r.Meters[0].Tooltip, "Fable 72") || r.Meters[1].Name != "Other Session" || r.Detail != "Updated 14m ago" || r.Warning != "" {
+		t.Fatal(r)
+	}
+}
+
+func TestFleetUsesJobMeasurements(t *testing.T) {
+	st := model.StatusSummary{Machines: []model.MachineStatus{{Machine: model.Machine{Name: "atlas", JobsCPUCores: map[string]float64{"one": 0}, JobsMemMB: map[string]int{"one": 314}}}}, Running: []model.Job{{ID: "one", Machine: "atlas", Priority: model.PriorityShip, ReservedCores: 8, ReservedMemMB: 2048, State: model.StateRunning}, {ID: "two", Machine: "atlas", ReservedCores: 3, ReservedMemMB: 1024, State: model.StateRunning}}, Queued: []model.Job{{ID: "three", State: model.StateQueued, WaitReason: "needs GPU"}}}
+	v := fleet(st, time.Now())
+	if len(v.Rows) != 4 || v.Rows[1].CPU != 0 || v.Rows[1].Memory != 314 || v.Rows[1].Priority != "P0" || v.Rows[2].CPU != 3 || v.Rows[2].Memory != 1024 || v.Rows[3].Warning != "needs GPU" {
+		t.Fatal(v)
+	}
+}

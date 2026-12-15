@@ -2,7 +2,7 @@
 // command on the client or move a pending confirmation to a different host.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, exec, props as currentProps, spaces, theme, window } from "herdr";
+import { agents, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
 
 const views = ["accounts", "agents", "fleet"];
 const providers = ["claude", "codex", "pi", "opencode", "copilot", "grok", "agy", "cursor", "amp"];
@@ -32,11 +32,71 @@ function meter(m, tint, slim, t) {
   return h_flex().h(20).gap(7).items_center().text_color(t.muted).text_size(11.5)
     .tooltip([m.name + " · " + pct.toFixed(1) + "% used", m.tooltip].filter(Boolean).join(" · "))
     .child(label(m.name).w(slim ? 48 : 65))
-    .child(div().flex_1().min_w(12).h(5).rounded(3).bg(t.border)
-      .child(div().h(5).rounded(3).w(pct + "%").bg(tone)))
+    .child(div().flex_1().min_w(12).relative().h(5).rounded(3).bg(t.border)
+      .child(div().h(5).rounded(3).w(pct + "%").bg(tone))
+      .children((m.markers || []).map(mark => div().absolute().top(-4)
+        .left(Math.min(98, Math.max(0, mark.used)) + "%").w(3).h(13).rounded(2).bg(t.foreground))))
     .child(div().w(34).text_right().text_color(pct >= 90 ? tone : t.foreground)
       .child(Math.round(pct) + "%"))
     .child(label(m.hint || "").text_right().w(slim ? 46 : 62));
+}
+
+const priorityColor = (p, t) => ({ P0: "#ff6938", P1: "#63aafa", P2: "#31c9bd", P3: "#939aa8" })[p] || t.muted;
+
+function jobCard(j, t) {
+  const color = priorityColor(j.priority, t);
+  return v_flex().flex_none().gap(4).px(9).py(7).rounded(6).bg(t.raised)
+    .border_l(4).border_color(color).tooltip([j.title, j.subtitle, j.detail, j.warning].filter(Boolean).join(" · "))
+    .child(h_flex().items_center().gap(7)
+      .child(div().rounded(3).px(4).bg(color).text_color("#11151c").text_size(11).font_semibold().child(j.priority))
+      .child(label(j.title).flex_1().font_semibold())
+      .child(label(j.hint || "").text_size(11).text_color(t.muted)))
+    .child(label(j.detail || j.subtitle).text_size(11.5).text_color(t.muted))
+    .when(!!j.warning, e => e.child(div().text_size(12).text_color(t.amber).child(j.warning)));
+}
+
+function allocation(name, key, total, jobs, t) {
+  const track = h_flex().flex_1().h(9).rounded(4).overflow_hidden().bg(t.border);
+  let sum = 0;
+  for (const j of jobs) {
+    const value = Math.max(0, j[key] || 0);
+    const share = Math.min(value, Math.max(0, total - sum));
+    sum += value;
+    if (share > 0) track.child(div().h(9).w(100 * share / total + "%").bg(priorityColor(j.priority, t)));
+  }
+  const format = n => String(+(key === "memory" ? n / 1024 : n).toFixed(1));
+  return h_flex().items_center().gap(7).text_size(11)
+    .child(div().w(28).text_color(t.muted).child(name)).child(track)
+    .child(label(format(sum) + " / " + format(total) + (key === "memory" ? "G" : " cores")).text_right().w(94));
+}
+
+function lane(machine, jobs, compact, t) {
+  const block = v_flex().gap(6).flex_none().py(10).border_b(1).border_color(t.border);
+  block.child(h_flex().items_center().gap(7)
+    .child(div().size(8).rounded(4).bg(machine.highlight ? t.green : t.muted))
+    .child(label(machine.title).font_semibold().text_size(14).flex_1())
+    .child(label(machine.badge).text_color(machine.highlight ? t.green : t.muted).text_size(12)));
+  if (!compact) {
+    block.child(label([machine.subtitle, machine.hint].filter(Boolean).join(" · ")).text_size(11.5).text_color(t.muted));
+    if (machine.meters?.length) {
+      const strip = h_flex().p(8).gap(8).rounded(7).border_1().border_color(t.border);
+      for (const m of machine.meters) {
+        const color = m.used >= 90 ? t.amber : m.name === "CPU" ? "#66a8f3" : "#ff743e";
+        strip.child(v_flex().min_w(0).flex_1().gap(5)
+          .child(h_flex().gap(5).items_center().text_size(11)
+            .child(label(m.name).text_color(t.muted))
+            .child(label(Math.round(m.used) + "%").font_semibold())
+            .child(label(m.hint || "").flex_1().text_right().text_color(t.muted)))
+          .child(div().h(4).rounded(2).bg(t.border).child(div().rounded(2).h(4).w(m.used + "%").bg(color))));
+      }
+      block.child(strip);
+      if (machine.detail) block.child(label(machine.detail).tooltip(machine.detail).text_size(11.5).text_color(t.muted));
+    }
+    if (jobs.length && machine.cores) block.child(allocation("CPU", "cpu", machine.cores, jobs, t));
+    if (jobs.length && machine.total_mb) block.child(allocation("MEM", "memory", machine.total_mb, jobs, t));
+  }
+  for (const j of jobs) block.child(jobCard(j, t));
+  return block;
 }
 
 export default class Takt extends View {
@@ -57,6 +117,8 @@ export default class Takt extends View {
 
   reset(host, view) {
     this.host = host;
+    this.showOld = false;
+    this.copied = null;
     this.view = view;
     this.pending = this.data = this.problem = null;
     this.busy = false;
@@ -145,6 +207,77 @@ export default class Takt extends View {
         }, t).text_color(t.accent).bg(t.background)));
   }
 
+  fleet(content, t) {
+    const rows = this.data.rows;
+    const hosts = rows.filter(r => r.kind === "machine");
+    const running = rows.filter(r => r.kind === "job");
+    const queue = rows.filter(r => r.kind === "queue");
+    content.child(h_flex().flex_none().items_center().gap(6).py(4)
+      .child(label(this.width >= 540 ? this.data.summary + "     " + this.data.wait : this.data.wait || "").flex_1().text_color(t.muted).text_size(11.5))
+      .child(button("compact", this.compact ? "Expand" : "Compact", cx => {
+        this.compact = !this.compact; cx.notify();
+      }, t).bg(t.raised)));
+    const wide = this.width >= 680;
+    const lanes = v_flex().min_w(0);
+    for (const m of hosts) lanes.child(lane(m, running.filter(j => j.machine === m.title), this.compact, t));
+    for (const j of running) if (!hosts.some(m => m.title === j.machine)) lanes.child(jobCard(j, t));
+    const waiting = v_flex().gap(6).py(10)
+      .child(h_flex().text_color(t.muted).text_size(12)
+        .child(label("QUEUE").flex_1().font_semibold()).child(label(String(queue.length))));
+    for (const j of queue) waiting.child(jobCard(j, t));
+    if (wide) content.child(h_flex().flex_none().gap(16).items_start()
+      .child(lanes.flex_1()).child(waiting.w("31%").pl(14).border_l(1).border_color(t.border)));
+    else if (queue.length) content.child(waiting.flex_none()).child(lanes.flex_none());
+    else content.child(lanes.flex_none());
+  }
+
+  conversations() {
+    if (this.demo) return [
+      { address: "example1", space_name: "journal", tab_name: "Search", app: "Claude Code", status: "blocked" },
+      { address: "example2", space_name: "engine", tab_name: "Build", app: "Codex", status: "working" }
+    ];
+    const local = new Set(spaces().filter(s => s.machine === this.host).map(s => s.id));
+    const rank = { blocked: 0, done: 1, working: 2, idle: 3 };
+    return agents().filter(a => local.has(a.space)).sort((a,b) => rank[a.status] - rank[b.status] || b.seq - a.seq);
+  }
+
+  focusAgent(a) {
+    if (this.demo || this.view !== "agents" || target() !== this.host) return;
+    if (this.conversations().some(item => item.address === a.address && item.space === a.space))
+      run("agent.focus", { terminal: a.address });
+  }
+
+  inbox(content, t) {
+    const list = this.conversations();
+    if (!list.length) return;
+    const state = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
+    for (const a of list) {
+      const color = a.status === "blocked" ? t.amber : a.status === "done" ? t.green : t.muted;
+      const title = [a.space_name, a.pane_name || a.tab_name].filter(Boolean).join(" / ");
+      content.child(h_flex().flex_none().items_center().gap(8).py(9).border_b(1).border_color(t.border)
+        .child(v_flex().min_w(0).flex_1().gap(2)
+          .child(label(title).font_semibold().tooltip(title))
+          .child(label(a.program?.name || a.app || "Agent").text_color(t.muted).text_size(12)))
+        .child(label(state[a.status] || "Unknown").text_color(color).text_size(12))
+        .when(!this.demo, e => e.child(button("focus-" + a.address, "Open", () => this.focusAgent(a), t).bg(t.raised))));
+    }
+    content.child(div().flex_none().pt(16).text_size(11).font_semibold().text_color(t.muted).child("PROTECTION & SCRATCH"));
+  }
+
+  agents(content, slim, t) {
+    const rows = this.data.rows;
+    const active = rows.filter(r => r.kind !== "retained").sort((a,b) => Number(!!a.highlight) - Number(!!b.highlight));
+    const retained = rows.filter(r => r.kind === "retained");
+    if (!active.length) content.child(div().py(12).text_color(t.muted).child("No active agents tracked on this host."));
+    active.forEach((r, i) => content.child(this.row(r, i, slim, t)));
+    if (retained.length) {
+      content.child(button("retained", (this.showOld ? "Hide" : "Show") + " retained scratch (" + retained.length + ")", cx => {
+        this.showOld = !this.showOld; cx.notify();
+      }, t).mt(12).bg(t.raised));
+      if (this.showOld) retained.forEach((r, i) => content.child(this.row(r, active.length+i, slim, t)));
+    }
+  }
+
   row(r, i, slim, t) {
     const provider = providers.includes(r.provider);
     const tint = provider ? t.tint(r.provider) : t.accent;
@@ -161,7 +294,17 @@ export default class Takt extends View {
     if (editable && r.switch) top.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).bg(t.raised));
     item.child(top);
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
-    if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
+    if (!this.demo && (r.kind === "retained" || r.kind === "session")) {
+      if (r.kind === "session" && !r.highlight) item.child(div().text_size(12).text_color(t.amber)
+        .child("No memory cap detected. Start the next session with takt agent."));
+      if (r.detail) item.child(h_flex().gap(6).items_center()
+        .child(label(r.detail).flex_1().text_size(11.5).text_color(t.muted).tooltip(r.detail))
+        .child(button("copy-" + i, this.copied === r.detail ? "Copied" : "Copy path", cx => {
+          if (target() !== this.host) return;
+          cx.write_to_clipboard(r.detail); this.copied = r.detail; cx.notify();
+          cx.timer.after(1600, cx => { this.copied = null; cx.notify(); });
+        }, t).bg(t.raised)));
+    } else if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
     if (r.warning) item.child(div().text_size(12).text_color(t.amber).child(r.warning));
     if (editable && typeof r.auto === "boolean") {
       item.child(h_flex().justify_end().child(button("auto-" + i, "Auto switch " + (r.auto ? "on" : "off"),
@@ -179,9 +322,14 @@ export default class Takt extends View {
     const t = palette(), slim = this.width < 300;
     const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : 16);
     if (this.pending) content.child(this.confirmation(t));
+    if (this.view === "agents" && host !== undefined && !checking()) this.inbox(content, t);
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);
     if (message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
-    if (!this.pending) (this.data?.rows ?? []).forEach((r, i) => content.child(this.row(r, i, slim, t)));
+    if (!this.pending && this.data?.rows?.length) {
+      if (this.view === "fleet" && this.data.rows[0].kind) this.fleet(content, t);
+      else if (this.view === "agents") this.agents(content, slim, t);
+      else this.data.rows.forEach((r, i) => content.child(this.row(r, i, slim, t)));
+    }
     return v_flex().id("takt").size_full().min_h(0).overflow_hidden().bg(t.surface)
       .text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { this.width = s.width; cx.notify(); })

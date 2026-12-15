@@ -19,7 +19,7 @@ func sampleData(view string, now time.Time) []byte {
 	}
 	return []byte(fmt.Sprintf(`{"providers":[
       {"id":"claude","name":"Claude Code","active":"work","accounts":[
-        {"id":"work","name":"Work","plan":"Max 20x","windows":[{"name":"Session","used":68,"reset":"%s"},{"name":"Weekly","used":42,"reset":"%s"}]},
+        {"id":"work","name":"Work","plan":"Max 20x","windows":[{"name":"Session","used":68,"reset":"%s"},{"name":"Fable Weekly","used":72},{"name":"Weekly","used":42,"reset":"%s"}]},
         {"id":"home","name":"Personal","plan":"Pro","windows":[{"name":"Session","used":14,"reset":"%s"},{"name":"Weekly","used":23,"reset":"%s"}]}]},
       {"id":"codex","name":"Codex","active":"studio","accounts":[
         {"id":"studio","name":"Studio","plan":"Business","windows":[{"name":"Session","used":92,"reset":"%s"},{"name":"Weekly","used":52,"reset":"%s"}]}]},
@@ -30,15 +30,15 @@ func sampleData(view string, now time.Time) []byte {
 
 func sampleFleet(now time.Time) snapshot {
 	return fleet(model.StatusSummary{
-		Machines: []model.MachineStatus{
-			{Machine: model.Machine{Name: "atlas", Online: true, OS: "linux", Arch: "amd64", Cores: 24, CPUUsePct: 72, MemTotalMB: 65536, MemAvailMB: 24064}, RunningJobs: 1},
-			{Machine: model.Machine{Name: "mini", Online: true, OS: "darwin", Arch: "arm64", Cores: 10, CPUUsePct: 41, MemTotalMB: 16384, MemAvailMB: 9152}, RunningJobs: 1},
+		MedianSubmitSec: 5, P90SubmitSec: 32, Machines: []model.MachineStatus{
+			{Machine: model.Machine{Name: "atlas", GPUs: []model.GPU{{UtilKnown: true, UtilPct: 16}}, FreeDiskGB: 608, Telemetry: &model.MachineTelemetry{NetKnown: true, NetRxBPS: 12000}, Load1: 5.1, Online: true, OS: "linux", Arch: "amd64", Cores: 24, CPUUsePct: 72, MemTotalMB: 65536, MemAvailMB: 24064}, RunningJobs: 1},
+			{Machine: model.Machine{Name: "mini", AutoSleep: true, Load1: 2.4, Online: true, OS: "darwin", Arch: "arm64", Cores: 10, CPUUsePct: 41, MemTotalMB: 16384, MemAvailMB: 9152}, RunningJobs: 1},
 			{Machine: model.Machine{Name: "notebook", OS: "windows", Arch: "amd64", State: "asleep"}},
 		},
 		Running: []model.Job{
-			{Kind: "Unit tests", Project: "journal", Machine: "atlas", State: model.StateRunning, StartedAt: now.Add(-4 * time.Minute)},
-			{Kind: "Xcode build", Project: "studio", Machine: "mini", State: model.StateRunning, StartedAt: now.Add(-2 * time.Minute)},
+			{Kind: "Unit tests", Priority: model.PriorityShip, Needs: model.Needs{Cores: 8, MemMB: 12288}, Project: "journal", Machine: "atlas", State: model.StateRunning, StartedAt: now.Add(-4 * time.Minute)},
+			{Kind: "Xcode build", Priority: model.PriorityCheck, Needs: model.Needs{Cores: 6, MemMB: 4096}, Project: "studio", Machine: "mini", State: model.StateRunning, StartedAt: now.Add(-2 * time.Minute)},
 		},
-		Queued: []model.Job{{Kind: "Integration tests", Project: "engine", State: model.StateQueued, WaitReason: "Waiting for a free GPU"}},
+		Queued: []model.Job{{Kind: "Integration tests", Priority: model.PriorityExplore, CreatedAt: now.Add(-3 * time.Minute), Needs: model.Needs{Cores: 8, MemMB: 16384}, Project: "engine", State: model.StateQueued, WaitReason: "Waiting for a free GPU"}},
 	}, now)
 }

@@ -9,7 +9,7 @@ const source = await readFile(new URL("mods/takt/main.js", import.meta.url), "ut
 
 async function setup(props = {}, checking = false) {
   const commands = [], tasks = [], timers = [];
-  const host = { name: "remote", result: null };
+  const host = { name: "remote", result: null, agents: [] };
   const cx = {
     spawn(task) { tasks.push(task(cx)); },
     notify() {},
@@ -23,7 +23,9 @@ async function setup(props = {}, checking = false) {
       window: () => ({ visible: true }),
       theme: () => ({}),
       props: () => props,
-      spaces: () => [{ active: true, machine: host.name }],
+      spaces: () => [{ id: "s1", active: true, machine: host.name }, { id: "s2", machine: "other" }],
+      agents: () => host.agents,
+      run: (cmd, opts) => commands.push([cmd, opts.terminal]),
       exec: async (cmd, argv, options) => {
         commands.push([cmd, ...argv, options.on]);
         const data = { view: props.view || "accounts", rows: [
@@ -96,4 +98,23 @@ test("failed remote commands never retry locally or expose diagnostics", async (
   assert.doesNotMatch(view.problem, /private/);
   assert.equal(view.data, null);
   assert.deepEqual(commands.map(c => c.at(-1)), ["remote", "remote"]);
+});
+
+test("focus only a current conversation on the selected machine, blocked first", async () => {
+  const { view, host, commands } = await setup({ view: "agents" });
+  host.agents = [
+    { address: "a", space: "s1", status: "working" },
+    { address: "b", space: "s2", status: "blocked" },
+    { address: "c", space: "s1", status: "blocked" }
+  ];
+  const list = view.conversations();
+  assert.equal(list.length, 2);
+  assert.equal(list[0].address, "c");
+  view.focusAgent(list[0]);
+  assert.deepEqual(commands.at(-1), ["agent.focus", "c"]);
+  host.agents.pop();
+  view.focusAgent(list[0]);
+  host.name = "elsewhere";
+  view.focusAgent(list[1]);
+  assert.equal(commands.length, 2);
 });

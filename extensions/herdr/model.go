@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-
 	"path/filepath"
 	"strings"
 	"time"
@@ -22,6 +21,7 @@ import (
 )
 
 type snapshot struct {
+	Wait    string `json:"wait,omitempty"`
 	View    string `json:"view"`
 	Summary string `json:"summary"`
 	Rows    []row  `json:"rows"`
@@ -30,6 +30,14 @@ type snapshot struct {
 }
 
 type row struct {
+	Kind     string  `json:"kind,omitempty"`
+	Machine  string  `json:"machine,omitempty"`
+	Priority string  `json:"priority,omitempty"`
+	CPU      float64 `json:"cpu,omitempty"`
+	Memory   int     `json:"memory,omitempty"`
+	Cores    int     `json:"cores,omitempty"`
+	TotalMB  int     `json:"total_mb,omitempty"`
+
 	Title     string  `json:"title"`
 	Subtitle  string  `json:"subtitle,omitempty"`
 	Detail    string  `json:"detail,omitempty"`
@@ -45,14 +53,54 @@ type row struct {
 	Impact    string  `json:"impact,omitempty"`
 }
 type meter struct {
-	Name    string  `json:"name"`
-	Used    float64 `json:"used"`
-	Hint    string  `json:"hint,omitempty"`
-	Tooltip string  `json:"tooltip,omitempty"`
+	Markers []marker `json:"markers,omitempty"`
+	Name    string   `json:"name"`
+	Used    float64  `json:"used"`
+	Hint    string   `json:"hint,omitempty"`
+	Tooltip string   `json:"tooltip,omitempty"`
 }
 
 type sessionList struct {
 	Sessions []sessions.Session `json:"sessions"`
+}
+
+type marker struct {
+	Name string  `json:"name"`
+	Used float64 `json:"used"`
+}
+
+// Only the presentation combines windows. Each model retains its own limit
+// and reset time in account records and switching decisions.
+func groupWindows(meters []meter) []meter {
+	bases := map[string]*meter{}
+	for i := range meters {
+		base, _, _ := strings.Cut(meters[i].Name, " (")
+		switch base {
+		case "Session", "Weekly", "Monthly", "Daily":
+			meters[i].Name = base
+			bases[base] = &meters[i]
+		}
+	}
+	hidden := make([]bool, len(meters))
+	for i, m := range meters {
+		index := strings.LastIndexByte(m.Name, ' ')
+		if index <= 0 {
+			continue
+		}
+		if base := bases[m.Name[index+1:]]; base != nil {
+			model := m.Name[:index]
+			base.Markers = append(base.Markers, marker{model, m.Used})
+			base.Tooltip = join(base.Tooltip, fmt.Sprintf("%s %.1f%%", model, m.Used), m.Tooltip)
+			hidden[i] = true
+		}
+	}
+	var out []meter
+	for i, m := range meters {
+		if !hidden[i] {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, error) {
@@ -114,7 +162,7 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 					r.Auto = &p.Auto
 				}
 			}
-			if a.Stale && len(a.Windows) > 0 && r.Warning == "" {
+			if a.Stale && a.Updated == "" && len(a.Windows) > 0 && r.Warning == "" {
 				r.Warning = "Last known limits"
 			}
 			for _, w := range a.Windows {
@@ -128,12 +176,19 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 				}
 				r.Meters = append(r.Meters, m)
 			}
+			r.Meters = groupWindows(r.Meters)
 			if len(r.Meters) == 0 {
 				r.Detail = "Usage unavailable"
 				r.Hint = r.Warning
 				r.Warning = ""
 			}
 			if t, err := time.Parse(time.RFC3339, a.Updated); err == nil {
+				if a.Stale && len(r.Meters) > 0 {
+					r.Detail = "Updated " + duration(now.Sub(t)) + " ago"
+					if now.Before(t) {
+						r.Detail = "Check the host clock"
+					}
+				}
 				for j := range r.Meters {
 					m := &r.Meters[j]
 					m.Tooltip = join(m.Tooltip, "Updated "+duration(now.Sub(t))+" ago")
@@ -158,12 +213,13 @@ func agentRows(data sessionList, now time.Time) snapshot {
 			if live != a.Active {
 				continue
 			}
-			r := row{Title: join(a.Agent, a.Account), Badge: "Retained", Detail: clean(a.Scratch)}
+			r := row{Kind: "retained", Title: join(a.Agent, a.Account), Badge: "Retained", Detail: clean(a.Scratch)}
 			if a.Cwd != "" {
 				r.Subtitle = clean(filepath.Base(a.Cwd))
 			}
 			if live {
 				active++
+				r.Kind = "session"
 				r.Badge = "Unprotected"
 				if a.Protected {
 					protected++
@@ -190,46 +246,135 @@ func agentRows(data sessionList, now time.Time) snapshot {
 	return s
 }
 
+func rate(b int64) string {
+	if b < 1024 {
+		return fmt.Sprintf("%d B/s", b)
+	}
+	if b < 1024*1024 {
+		return fmt.Sprintf("%.0f K/s", float64(b)/1024)
+	}
+	return fmt.Sprintf("%.1f M/s", float64(b)/(1024*1024))
+}
+
 func fleet(st model.StatusSummary, now time.Time) snapshot {
 	s := snapshot{View: "fleet", Summary: fmt.Sprintf("%s · %d running · %d queued", count(len(st.Machines), "host"), len(st.Running), len(st.Queued)), Rows: []row{}}
 	if st.Draining {
 		s.Summary = "Draining · " + s.Summary
 	}
-	for _, m := range st.Machines {
+	s.Wait = fmt.Sprintf("wait p50 %.0fs · p90 %.0fs", st.MedianSubmitSec, st.P90SubmitSec)
+	hosts := make(map[string]*model.MachineStatus)
+	for i := range st.Machines {
+		m := &st.Machines[i]
+		hosts[m.Name] = m
 		state := m.State
 		if state == "" {
 			state = m.MachineState()
 		}
-		r := row{Title: clean(m.Name), Subtitle: join(m.OS, m.Arch, count(m.RunningJobs, "job")), Badge: clean(state), Highlight: state == model.StateReady}
+		r := row{Kind: "machine", Cores: m.Cores, TotalMB: m.MemTotalMB, Title: clean(m.Name), Subtitle: join(m.OS, m.Arch, count(m.RunningJobs, "job")), Badge: clean(state), Highlight: state == model.StateReady}
+		if m.AutoSleep {
+			r.Hint = "Auto-sleep"
+		}
+		if m.InteractiveOn {
+			r.Hint = join(r.Hint, "Interactive")
+		}
 		if m.Online {
-			r.Meters = []meter{{Name: "CPU", Used: math.Max(0, math.Min(m.CPUUsePct, 100)), Hint: count(m.Cores, "core")}}
+			for _, g := range m.GPUs {
+				if g.UtilKnown {
+					r.Detail = join(r.Detail, fmt.Sprintf("GPU %d%%", g.UtilPct))
+				}
+			}
+			if m.FreeDiskGB > 0 {
+				r.Detail = join(r.Detail, fmt.Sprintf("%dG free disk", m.FreeDiskGB))
+			}
+			if v := m.Telemetry; v != nil && v.NetKnown {
+				r.Detail = join(r.Detail, "↓ "+rate(v.NetRxBPS), "↑ "+rate(v.NetTxBPS))
+			}
+			r.Meters = []meter{{Name: "CPU", Used: math.Max(0, math.Min(m.CPUUsePct, 100)), Hint: fmt.Sprintf("load %.1f", m.Load1)}}
 			if m.MemTotalMB > 0 {
 				used := max(0, m.MemTotalMB-m.MemAvailMB)
-				r.Meters = append(r.Meters, meter{Name: "RAM", Used: math.Min(100, 100*float64(used)/float64(m.MemTotalMB)), Hint: fmt.Sprintf("%.1f GiB", float64(used)/1024)})
+				r.Meters = append(r.Meters, meter{Name: "RAM", Used: math.Min(100, 100*float64(used)/float64(m.MemTotalMB)), Hint: fmt.Sprintf("%.1fG free", float64(max(0, m.MemAvailMB))/1024)})
 			}
 		}
 		s.Rows = append(s.Rows, r)
 	}
 	for _, jobs := range [][]model.Job{st.Running, st.Queued} {
 		for _, j := range jobs {
-			name := j.Kind
-			if name == "" {
-				name = j.ID
-			}
-			r := row{Title: clean(name), Subtitle: join(j.Project, j.Machine, j.VM), Badge: clean(string(j.State)), Highlight: j.State == model.StateRunning}
-			if j.State == model.StateQueued {
-				r.Detail = clean(j.WaitReason)
-			}
-			if j.State == model.StateRunning && !j.StartedAt.IsZero() {
-				r.Subtitle = join(r.Subtitle, duration(now.Sub(j.StartedAt)))
-			}
-			s.Rows = append(s.Rows, r)
+			s.Rows = append(s.Rows, jobRow(j, hosts[j.Machine], now))
 		}
 	}
 	if len(s.Rows) == 0 {
 		s.Empty = "No workers connected. Run takt doctor to check this host."
 	}
 	return s
+}
+
+// Keep job fields explicit. Commands, environment and secret names stay on the host.
+func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
+	name := j.Kind
+	if name == "" {
+		name = j.ID
+	}
+	r := row{Kind: "job", Machine: clean(j.Machine), Priority: j.Priority.String(), Title: clean(name), Subtitle: join(j.Project, j.Machine, j.VM), Badge: clean(string(j.State)), Highlight: j.State == model.StateRunning}
+	if j.State == model.StateQueued {
+		r.Kind = "queue"
+		r.Warning = clean(j.WaitReason)
+		if !j.CreatedAt.IsZero() {
+			r.Hint = "wait " + duration(now.Sub(j.CreatedAt))
+		}
+	}
+	if j.State == model.StateRunning && !j.StartedAt.IsZero() {
+		r.Hint = duration(now.Sub(j.StartedAt))
+	}
+	if j.AttachedTo == "" {
+		r.CPU = float64(max(1, j.Needs.Cores))
+		if j.ReservedCores > 0 {
+			r.CPU = float64(j.ReservedCores)
+		}
+		r.Memory = j.Needs.MemMB
+		if j.MemClampMB > 0 {
+			r.Memory = j.MemClampMB
+		}
+		if j.ReservedMemMB > 0 {
+			r.Memory = j.ReservedMemMB
+		}
+		if r.Memory <= 0 {
+			r.Memory = 512
+		}
+		cpu, mem := "reserved", "reserved"
+		if r.Kind == "queue" {
+			cpu, mem = "asked", "asked"
+		}
+		if m != nil && r.Kind == "job" {
+			if v, ok := m.JobsCPUCores[j.ID]; ok {
+				r.CPU = v
+				cpu = "used"
+			}
+			if v, ok := m.JobsMemMB[j.ID]; ok {
+				r.Memory = v
+				mem = "used"
+			}
+		}
+		size := fmt.Sprintf("%dM", r.Memory)
+		if r.Memory >= 1024 {
+			size = fmt.Sprintf("%gG", math.Round(float64(r.Memory)*10/1024)/10)
+		}
+		cores := fmt.Sprintf("%g cores", math.Round(r.CPU*10)/10)
+		if r.CPU == 1 {
+			cores = "1 core"
+		}
+		if r.CPU > 0 && r.CPU < 0.05 {
+			cores = "<0.1 cores"
+		}
+		if cpu == mem {
+			r.Detail = join(j.Project, fmt.Sprintf("%s · %s %s", cores, size, mem))
+		} else {
+			r.Detail = join(j.Project, fmt.Sprintf("%s %s · %s %s", cores, cpu, size, mem))
+		}
+		r.Subtitle = join(r.Priority, j.Machine, j.VM, r.Hint)
+	} else {
+		r.Subtitle = join(r.Priority, r.Subtitle, "shared", r.Hint)
+	}
+	return r
 }
 
 // Never let machine names, cwd or a provider response write terminal controls.
