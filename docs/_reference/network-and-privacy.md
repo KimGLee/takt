@@ -37,9 +37,9 @@ Connect Herdr to the machine where the agents run. Jobs submitted there use the
 same Takt fleet and secret handling as jobs submitted in an ordinary terminal.
 Takt does not copy machine lists, manage SSH access or move conversations.
 The optional [Herdr panel]({{ '/herdr-panels/' | relative_url }}) uses the existing Herdr connection.
-The client can see account labels and limits, agent names, scratch paths,
+The client can see account labels and limits, host metrics, scratch paths during cleanup,
 project names and fleet activity. A client with command access can request
-an account change on that host. Herdr permissions still govern that access.
+an account change or scratch cleanup on that host. Herdr permissions still govern that access.
 
 ## Agent accounts
 

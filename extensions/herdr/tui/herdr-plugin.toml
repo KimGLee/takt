@@ -2,7 +2,7 @@ id = "takt"
 name = "Takt"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
-description = "Track agent limits, switch accounts and watch Takt sessions and jobs."
+description = "Track agent limits, switch accounts and watch Takt jobs."
 platforms = ["linux", "macos", "windows"]
 
 [[panes]]
@@ -10,12 +10,6 @@ id = "accounts"
 title = "Takt Accounts"
 placement = "split"
 command = ["takt", "panel", "accounts"]
-
-[[panes]]
-id = "agents"
-title = "Takt Agents"
-placement = "split"
-command = ["takt", "panel", "agents"]
 
 [[panes]]
 id = "fleet"

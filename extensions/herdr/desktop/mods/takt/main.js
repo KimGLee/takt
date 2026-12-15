@@ -2,9 +2,9 @@
 // command on the client or move a pending confirmation to a different host.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
+import { panes, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
 
-const views = ["accounts", "agents", "fleet"];
+const views = ["accounts", "fleet"];
 const providers = ["claude", "codex", "pi", "opencode", "copilot", "grok", "agy", "cursor", "amp"];
 const target = () => spaces().find(space => space.active)?.machine;
 const hostName = host => host === null ? "This computer" : host;
@@ -70,7 +70,34 @@ function allocation(name, key, total, jobs, t) {
     .child(label(format(sum) + " / " + format(total) + (key === "memory" ? "G" : " cores")).text_right().w(94));
 }
 
-function lane(machine, jobs, compact, t) {
+function strip(stats, width, t) {
+  const box = v_flex().flex_none().p(7).gap(8).rounded(7).border_1().border_color(t.border);
+  const columns = Math.max(1, Math.floor((width - 48) / 132));
+  for (let i = 0; i < stats.length; i += columns) {
+    const line = h_flex().gap(6).items_center();
+    for (const m of stats.slice(i, i + columns)) {
+      const samples = m.samples || [];
+      const scale = ["DSK", "NET"].includes(m.name) ? Math.max(1, ...samples.map(([a,b]) => a+b)) : 100;
+      const chart = h_flex().items_end().gap(1).flex_none().h(24);
+      for (const [a,b] of samples) {
+        const height = n => Math.max(0, Math.min(24, Math.round(24*n/scale)));
+        chart.child(v_flex().w(1).flex_none()
+          .child(div().h(Math.min(height(b), 24-height(a))).bg("#ff743e"))
+          .child(div().h(height(a)).bg("#66a8f3")));
+      }
+      line.child(h_flex().flex_1().min_w(0).gap(6).items_center().text_size(11)
+        .child(div().text_color(t.muted).child(m.name))
+        .when(samples.length > 0, el => el.child(chart))
+        .child(v_flex().min_w(0).flex_1()
+          .child(label(m.value).font_semibold())
+          .when(!!m.hint, el => el.child(label(m.hint).tooltip(m.hint).text_color(t.muted)))));
+    }
+    box.child(line);
+  }
+  return box;
+}
+
+function lane(machine, jobs, compact, width, t) {
   const block = v_flex().gap(6).flex_none().py(10).border_b(1).border_color(t.border);
   block.child(h_flex().items_center().gap(7)
     .child(div().size(8).rounded(4).bg(machine.highlight ? t.green : t.muted))
@@ -78,20 +105,8 @@ function lane(machine, jobs, compact, t) {
     .child(label(machine.badge).text_color(machine.highlight ? t.green : t.muted).text_size(12)));
   if (!compact) {
     block.child(label([machine.subtitle, machine.hint].filter(Boolean).join(" · ")).text_size(11.5).text_color(t.muted));
-    if (machine.meters?.length) {
-      const strip = h_flex().p(8).gap(8).rounded(7).border_1().border_color(t.border);
-      for (const m of machine.meters) {
-        const color = m.used >= 90 ? t.amber : m.name === "CPU" ? "#66a8f3" : "#ff743e";
-        strip.child(v_flex().min_w(0).flex_1().gap(5)
-          .child(h_flex().gap(5).items_center().text_size(11)
-            .child(label(m.name).text_color(t.muted))
-            .child(label(Math.round(m.used) + "%").font_semibold())
-            .child(label(m.hint || "").flex_1().text_right().text_color(t.muted)))
-          .child(div().h(4).rounded(2).bg(t.border).child(div().rounded(2).h(4).w(m.used + "%").bg(color))));
-      }
-      block.child(strip);
-      if (machine.detail) block.child(label(machine.detail).tooltip(machine.detail).text_size(11.5).text_color(t.muted));
-    }
+    if (machine.stats?.length) block.child(strip(machine.stats, width, t));
+    else if (machine.detail) block.child(label(machine.detail).text_color(t.muted));
     if (jobs.length && machine.cores) block.child(allocation("CPU", "cpu", machine.cores, jobs, t));
     if (jobs.length && machine.total_mb) block.child(allocation("MEM", "memory", machine.total_mb, jobs, t));
   }
@@ -108,6 +123,13 @@ export default class Takt extends View {
     this.token = 0;
     this.due = 0;
     if (checking()) return;
+    // Herdr gives mod splits their folder name and has no mod icon slot.
+    // Only label unnamed Takt splits, never the focused terminal or a custom title.
+    cx.timer.after(200, () => {
+      for (const p of panes()) {
+        if (p.mod === "takt" && !p.name && p.pane) run("pane.rename", { pane: p.pane, name: "⁄⁄⁄⁄  Takt" });
+      }
+    });
     cx.timer.every(3000, cx => {
       if (window()?.visible && Date.now() >= this.due && !this.busy && !this.pending) {
         this.fetchData(cx);
@@ -117,10 +139,8 @@ export default class Takt extends View {
 
   reset(host, view) {
     this.host = host;
-    this.showOld = false;
-    this.copied = null;
     this.view = view;
-    this.pending = this.data = this.problem = null;
+    this.pending = this.data = this.problem = this.notice = null;
     this.busy = false;
     this.due = 0;
     this.token++;
@@ -130,7 +150,7 @@ export default class Takt extends View {
     if (checking() || this.busy || this.pending || this.host === undefined || target() !== this.host) return;
     if (action && (this.demo || action.host !== this.host || action.token !== this.token)) return;
     this.busy = true;
-    this.problem = null;
+    this.problem = this.notice = null;
     const token = ++this.token, view = this.view, host = this.host;
     const opts = { on: host, timeout: 30000 };
     cx.spawn(async cx => {
@@ -139,6 +159,22 @@ export default class Takt extends View {
           const result = await exec("takt", action.args, opts);
           if (result.code !== 0) throw new Error();
           if (this.token !== token || target() !== host) return;
+          if (action.args[0] === "gc") {
+            const report = JSON.parse(result.stdout);
+            if (report.dry_run !== !!action.preview || !Array.isArray(report.folders)) throw new Error();
+            const count = report.folders.filter(f => f.removed === true).length;
+            if (action.preview && count) {
+              this.pending = {
+                host, token, expires: Date.now() + 30000, args: ["gc", "--json"],
+                title: "Clean up expired scratch?",
+                impact: count + " eligible now. Takt rechecks all folders before cleanup and leaves running sessions alone."
+              };
+              this.watchConfirmation(this.pending, cx);
+            } else {
+              this.notice = action.preview ? "No expired scratch" : "Folders removed: " + count;
+            }
+            return;
+          }
         }
         const args = this.demo ? ["panel", "--demo", "--json", view] : ["panel", "--json", view];
         const result = await exec("takt", args, opts);
@@ -149,7 +185,8 @@ export default class Takt extends View {
       } catch {
         if (this.token !== token) return;
         this.data = null;
-        this.problem = action ? "Check takt accounts on this host before trying again."
+        this.problem = action?.args[0] === "gc" ? "Check takt gc --dry-run on this host."
+          : action ? "Check takt accounts on this host before trying again."
           : "Can’t load " + view + ". Check the connection and run takt panel --json " + view + " on this host.";
       } finally {
         if (this.token === token) {
@@ -159,6 +196,11 @@ export default class Takt extends View {
         }
       }
     });
+  }
+
+  reviewScratch(cx) {
+    if (this.view !== "accounts" || !this.data || this.data.demo || this.demo) return;
+    this.fetchData(cx, { host: this.host, token: this.token, args: ["gc", "--dry-run", "--json"], preview: true });
   }
 
   ask(r, auto, cx) {
@@ -213,13 +255,15 @@ export default class Takt extends View {
     const running = rows.filter(r => r.kind === "job");
     const queue = rows.filter(r => r.kind === "queue");
     content.child(h_flex().flex_none().items_center().gap(6).py(4)
-      .child(label(this.width >= 540 ? this.data.summary + "     " + this.data.wait : this.data.wait || "").flex_1().text_color(t.muted).text_size(11.5))
+      .child(label(this.data.wait || "").flex_1().text_color(t.muted).text_size(11.5))
+      .when(this.width >= 460, el => el.children(["P0", "P1", "P2", "P3"].map(p =>
+        label(p).text_size(11).px(4).rounded(3).bg(priorityColor(p, t)).text_color("#11151c"))))
       .child(button("compact", this.compact ? "Expand" : "Compact", cx => {
         this.compact = !this.compact; cx.notify();
       }, t).bg(t.raised)));
     const wide = this.width >= 680;
     const lanes = v_flex().min_w(0);
-    for (const m of hosts) lanes.child(lane(m, running.filter(j => j.machine === m.title), this.compact, t));
+    for (const m of hosts) lanes.child(lane(m, running.filter(j => j.machine === m.title), this.compact, wide ? this.width * .69 - 16 : this.width, t));
     for (const j of running) if (!hosts.some(m => m.title === j.machine)) lanes.child(jobCard(j, t));
     const waiting = v_flex().gap(6).py(10)
       .child(h_flex().text_color(t.muted).text_size(12)
@@ -229,53 +273,6 @@ export default class Takt extends View {
       .child(lanes.flex_1()).child(waiting.w("31%").pl(14).border_l(1).border_color(t.border)));
     else if (queue.length) content.child(waiting.flex_none()).child(lanes.flex_none());
     else content.child(lanes.flex_none());
-  }
-
-  conversations() {
-    if (this.demo) return [
-      { address: "example1", space_name: "journal", tab_name: "Search", app: "Claude Code", status: "blocked" },
-      { address: "example2", space_name: "engine", tab_name: "Build", app: "Codex", status: "working" }
-    ];
-    const local = new Set(spaces().filter(s => s.machine === this.host).map(s => s.id));
-    const rank = { blocked: 0, done: 1, working: 2, idle: 3 };
-    return agents().filter(a => local.has(a.space)).sort((a,b) => rank[a.status] - rank[b.status] || b.seq - a.seq);
-  }
-
-  focusAgent(a) {
-    if (this.demo || this.view !== "agents" || target() !== this.host) return;
-    if (this.conversations().some(item => item.address === a.address && item.space === a.space))
-      run("agent.focus", { terminal: a.address });
-  }
-
-  inbox(content, t) {
-    const list = this.conversations();
-    if (!list.length) return;
-    const state = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
-    for (const a of list) {
-      const color = a.status === "blocked" ? t.amber : a.status === "done" ? t.green : t.muted;
-      const title = [a.space_name, a.pane_name || a.tab_name].filter(Boolean).join(" / ");
-      content.child(h_flex().flex_none().items_center().gap(8).py(9).border_b(1).border_color(t.border)
-        .child(v_flex().min_w(0).flex_1().gap(2)
-          .child(label(title).font_semibold().tooltip(title))
-          .child(label(a.program?.name || a.app || "Agent").text_color(t.muted).text_size(12)))
-        .child(label(state[a.status] || "Unknown").text_color(color).text_size(12))
-        .when(!this.demo, e => e.child(button("focus-" + a.address, "Open", () => this.focusAgent(a), t).bg(t.raised))));
-    }
-    content.child(div().flex_none().pt(16).text_size(11).font_semibold().text_color(t.muted).child("PROTECTION & SCRATCH"));
-  }
-
-  agents(content, slim, t) {
-    const rows = this.data.rows;
-    const active = rows.filter(r => r.kind !== "retained").sort((a,b) => Number(!!a.highlight) - Number(!!b.highlight));
-    const retained = rows.filter(r => r.kind === "retained");
-    if (!active.length) content.child(div().py(12).text_color(t.muted).child("No active agents tracked on this host."));
-    active.forEach((r, i) => content.child(this.row(r, i, slim, t)));
-    if (retained.length) {
-      content.child(button("retained", (this.showOld ? "Hide" : "Show") + " retained scratch (" + retained.length + ")", cx => {
-        this.showOld = !this.showOld; cx.notify();
-      }, t).mt(12).bg(t.raised));
-      if (this.showOld) retained.forEach((r, i) => content.child(this.row(r, active.length+i, slim, t)));
-    }
   }
 
   row(r, i, slim, t) {
@@ -294,17 +291,7 @@ export default class Takt extends View {
     if (editable && r.switch) top.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).bg(t.raised));
     item.child(top);
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
-    if (!this.demo && (r.kind === "retained" || r.kind === "session")) {
-      if (r.kind === "session" && !r.highlight) item.child(div().text_size(12).text_color(t.amber)
-        .child("No memory cap detected. Start the next session with takt agent."));
-      if (r.detail) item.child(h_flex().gap(6).items_center()
-        .child(label(r.detail).flex_1().text_size(11.5).text_color(t.muted).tooltip(r.detail))
-        .child(button("copy-" + i, this.copied === r.detail ? "Copied" : "Copy path", cx => {
-          if (target() !== this.host) return;
-          cx.write_to_clipboard(r.detail); this.copied = r.detail; cx.notify();
-          cx.timer.after(1600, cx => { this.copied = null; cx.notify(); });
-        }, t).bg(t.raised)));
-    } else if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
+    if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
     if (r.warning) item.child(div().text_size(12).text_color(t.amber).child(r.warning));
     if (editable && typeof r.auto === "boolean") {
       item.child(h_flex().justify_end().child(button("auto-" + i, "Auto switch " + (r.auto ? "on" : "off"),
@@ -322,24 +309,16 @@ export default class Takt extends View {
     const t = palette(), slim = this.width < 300;
     const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : 16);
     if (this.pending) content.child(this.confirmation(t));
-    if (this.view === "agents" && host !== undefined && !checking()) this.inbox(content, t);
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);
-    if (message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
+    if (!this.pending && message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
     if (!this.pending && this.data?.rows?.length) {
       if (this.view === "fleet" && this.data.rows[0].kind) this.fleet(content, t);
-      else if (this.view === "agents") this.agents(content, slim, t);
       else this.data.rows.forEach((r, i) => content.child(this.row(r, i, slim, t)));
     }
     return v_flex().id("takt").size_full().min_h(0).overflow_hidden().bg(t.surface)
       .text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { this.width = s.width; cx.notify(); })
-      .child(h_flex().items_center().flex_none().gap(8).h(49).px(14)
-        .child(image("mods/takt/mark-" + (t.dark ? "dark" : "light") + ".svg").size(26))
-        .child(div().font_semibold().text_size(16).child("Takt"))
-        .child(label(hostName(host) || "").flex_1().text_right().text_size(12).text_color(t.muted))
-        .child(button("refresh", this.busy ? "…" : "↻", cx => { this.fetchData(cx); cx.notify(); }, t)
-          .tooltip("Refresh").text_size(17)))
-      .child(h_flex().flex_none().px(slim ? 8 : 14).gap(2).children(views.map(view =>
+      .child(h_flex().flex_none().pt(8).px(slim ? 8 : 14).gap(2).children(views.map(view =>
         button(view, view[0].toUpperCase() + view.slice(1), cx => {
           if (view === this.view) return;
           this.reset(target(), view);
@@ -349,7 +328,9 @@ export default class Takt extends View {
           .when(this.view !== view, e => e.text_color(t.muted)))))
       .child(div().flex_1().min_h(0).relative().mt(9).child(content))
       .child(h_flex().flex_none().px(15).h(37).items_center().gap(6).border_t(1).border_color(t.border).text_size(12)
-        .child(label(this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
+        .child(label(this.notice || this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
+        .when(this.view === "accounts" && !!this.data && !this.demo && !this.data.demo && !this.pending && !this.busy,
+          el => el.child(button("scratch", "Clean scratch", cx => this.reviewScratch(cx), t).tooltip("Review expired folders before cleanup")))
         .when(this.demo || !!this.data?.demo, el => el.child(div().text_color(t.amber).child("Demo"))));
   }
 }

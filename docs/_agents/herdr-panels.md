@@ -2,18 +2,18 @@
 layout: default
 title: Takt for Herdr
 nav_order: 4
-description: See accounts, sessions and fleet activity in Herdr or any terminal. Use your existing Herdr Core connection to switch accounts on the host running your agents.
+description: See accounts and fleet activity in Herdr or any terminal. Use your existing Herdr Core connection to switch accounts on the host running your agents.
 ---
 
 # Takt for Herdr
 
-Open one pane beside your code, then choose **Accounts**, **Agents** or
+Open one pane beside your code, then choose **Accounts** or
 **Fleet**. Open a second copy to keep two views side by side. Accounts
-and Agents work on a single computer without a coordinator.
+works on a single computer without a coordinator.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/assets/images/herdr-dark.png' | relative_url }}">
-  <img src="{{ '/assets/images/herdr-light.png' | relative_url }}" alt="Three Takt panes in Herdr with sample account limits, protected agents and fleet activity">
+  <img src="{{ '/assets/images/herdr-light.png' | relative_url }}" alt="Two Takt panes in Herdr with sample account limits and fleet activity">
 </picture>
 
 Try the terminal version with sample data. This preview reads no accounts,
@@ -31,11 +31,11 @@ Run this on the computer with the Herdr window.
 takt panel install desktop
 ```
 
-In Herdr's command palette, search for **Takt Accounts**, **Takt Agents**
+In Herdr's command palette, search for **Takt Accounts**
 or **Takt Fleet**. Each opens a split beside the selected pane. On layouts
 that automatically dock new mods you may already have a copy on the right.
 
-The panel follows the selected space. Its header shows the target machine.
+The panel follows the selected space. Confirmations show the target machine.
 For a remote space, install Takt on that agent host too. Check which Takt
 version the existing Herdr Core connection can reach.
 
@@ -58,18 +58,17 @@ takt panel install tui
 herdr plugin pane open --plugin takt --entrypoint accounts --focus
 ```
 
-Replace `accounts` with `agents` or `fleet` to open a different view.
+Replace `accounts` with `fleet` to open a different view.
 Add `--placement tab` to use a whole tab.
 
 ## Any terminal
 
 ```sh
 takt panel
-takt panel agents
 takt panel fleet
 ```
 
-Use **1**, **2** or **3** to switch views. **Tab** cycles through them.
+Use **1** or **2** to switch views. **Tab** cycles through them.
 Use the arrow keys to select rows and move between views.
 Press **r** to refresh and **q** to close. When piped, the command
 prints a single snapshot. Use `takt panel --json fleet` for JSON.
@@ -80,20 +79,17 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   separate model allowance such as Fable Weekly. Hover the bar for the
   model percentage and both reset times. The terminal prints the model
   below the bar. After five minutes Takt shows the age of the reading.
-  An additional warning means the source marked it stale, a refresh
-  failed or a reset passed. Refresh rereads Omarchy’s local records.
-  It does not force a new Claude request.
-- **Agents** in Herdr desktop lists conversations on the selected machine.
-  Agents waiting for input come first. Use **Open** to focus their terminals.
-  Herdr supplies these states independently of Takt’s protection records.
-  The protection section shows session memory, account and process ID
-  where available. Unprotected sessions come first. Use **Copy path** to
-  copy the scratch location on that host. Expand retained scratch to
-  find a previous session. The terminal version lists Takt sessions only.
+  If new usage is unavailable, you’ll see saved limits with a warning.
+  The desktop panel checks for updates about once a minute.
+- **Clean scratch** at the bottom of Accounts on desktop previews how
+  many expired folders qualify on the selected host. Confirm to run
+  `takt gc`, which checks eligibility again. This leaves live sessions
+  alone. In a terminal, use `takt sessions` to inspect protection and
+  `takt gc --dry-run` to preview cleanup.
 - **Fleet** groups running jobs under their machines in Herdr desktop.
   The queue sits alongside them in a wide pane and above them in a
-  narrow split. Colors match the dashboard priorities. The thin bars show
-  total host usage. The segmented bars show job usage where measured
+  narrow split. Colors match the dashboard priorities. The charts show recent
+  CPU, memory, GPU, disk and network readings where available. The segmented bars show job usage where measured
   and reservations otherwise. Choose **Compact** to hide resource details.
   The web dashboard remains the place for machine controls. If the
   coordinator is unavailable, check `takt status` on the agent host.
@@ -136,11 +132,11 @@ sessions and scratch folders.
 
 The desktop mod runs Takt commands with your permissions through Herdr's
 local or remote command API. It reads a summary for the displayed view
-and requests confirmed account changes on the same host. The TUI plugin
+and requests confirmed account changes or scratch cleanup on the same host. The TUI plugin
 runs `takt panel` in a terminal on its server. The panels require no extra
 listening port, SSH keys, password manager or fleet membership changes.
 
-Displayed data includes profile names, limits, job names, process IDs and
-scratch paths. Account refreshes can contact configured providers. Account
+Displayed data includes profile names, limits, job names and host metrics.
+Cleanup returns folder paths to the client and displays only counts. Account refreshes can contact configured providers. Account
 tokens and job environment variables stay out of the panel response.
 [Job secrets]({{ '/secrets/' | relative_url }}) still go to the worker selected for that job.

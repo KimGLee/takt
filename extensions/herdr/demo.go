@@ -8,15 +8,8 @@ import (
 )
 
 // Demo never reads sign-ins, sessions or a coordinator and offers no actions.
-func sampleData(view string, now time.Time) []byte {
+func sampleAccountData(now time.Time) []byte {
 	t := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
-	if view == "agents" {
-		return []byte(fmt.Sprintf(`{"sessions":[
-          {"agent":"Claude Code","account":"Work","pid":2109,"scratch":"…/scratch/7d4be319","cwd":"~/journal","since":"%s","active":true,"protected":true,"memory_bytes":688128000},
-          {"agent":"Codex","account":"Studio","pid":4128,"scratch":"…/scratch/0be3271f","cwd":"~/engine","since":"%s","active":true,"protected":true,"memory_bytes":324009984},
-          {"agent":"Pi","scratch":"…/scratch/98a7be23","cwd":"~/design"}
-        ]}`, t(-124*time.Minute), t(-43*time.Minute)))
-	}
 	return []byte(fmt.Sprintf(`{"providers":[
       {"id":"claude","name":"Claude Code","active":"work","accounts":[
         {"id":"work","name":"Work","plan":"Max 20x","windows":[{"name":"Session","used":68,"reset":"%s"},{"name":"Fable Weekly","used":72},{"name":"Weekly","used":42,"reset":"%s"}]},
@@ -29,9 +22,13 @@ func sampleData(view string, now time.Time) []byte {
 }
 
 func sampleFleet(now time.Time) snapshot {
+	var history []model.TelemetryPoint
+	for i, v := range []float64{14, 23, 42, 38, 51, 48, 69, 35, 12, 16, 30, 41, 20, 19, 45, 68, 74, 54, 49, 60} {
+		history = append(history, model.TelemetryPoint{CPUUser: v, CPUSys: v / 5, MemUsedPct: 44 + float64(i), GPUUtil: float64(i*17%51) + 16, DiskReadBPS: int64(v * 10000), DiskWriteBPS: int64(i%4) * 42000, NetRxBPS: int64(i%7) * 2400, NetTxBPS: int64(i%3) * 1300})
+	}
 	return fleet(model.StatusSummary{
 		MedianSubmitSec: 5, P90SubmitSec: 32, Machines: []model.MachineStatus{
-			{Machine: model.Machine{Name: "atlas", GPUs: []model.GPU{{UtilKnown: true, UtilPct: 16}}, FreeDiskGB: 608, Telemetry: &model.MachineTelemetry{NetKnown: true, NetRxBPS: 12000}, Load1: 5.1, Online: true, OS: "linux", Arch: "amd64", Cores: 24, CPUUsePct: 72, MemTotalMB: 65536, MemAvailMB: 24064}, RunningJobs: 1},
+			{Machine: model.Machine{Name: "atlas", History: history, GPUs: []model.GPU{{Model: "RTX 4090", UtilKnown: true, UtilPct: 16}}, FreeDiskGB: 608, Telemetry: &model.MachineTelemetry{DiskIOKnown: true, DiskReadBPS: 600000, DiskWriteBPS: 126000, NetKnown: true, NetRxBPS: 12000}, Load1: 5.1, Online: true, OS: "linux", Arch: "amd64", Cores: 24, CPUUsePct: 72, MemTotalMB: 65536, MemAvailMB: 24064}, RunningJobs: 1},
 			{Machine: model.Machine{Name: "mini", AutoSleep: true, Load1: 2.4, Online: true, OS: "darwin", Arch: "arm64", Cores: 10, CPUUsePct: 41, MemTotalMB: 16384, MemAvailMB: 9152}, RunningJobs: 1},
 			{Machine: model.Machine{Name: "notebook", OS: "windows", Arch: "amd64", State: "asleep"}},
 		},

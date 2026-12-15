@@ -86,7 +86,7 @@ func TestConfirmation(t *testing.T) {
 	if ok, args := s.key('y'); !ok || !slices.Equal(args, []string{"use", "claude", "Work"}) {
 		t.Fatal(args)
 	}
-	if ok, args := s.key('2'); !ok || args != nil || s.View != "agents" || len(s.Rows) != 0 {
+	if ok, args := s.key('2'); !ok || args != nil || s.View != "fleet" || len(s.Rows) != 0 {
 		t.Fatal(s)
 	}
 }
@@ -136,15 +136,7 @@ func TestProjection(t *testing.T) {
 	if fleet(model.StatusSummary{}, time.Now()).Empty == "" {
 		t.Fatal("missing fleet empty state")
 	}
-	var agents sessionList
-	err = json.Unmarshal([]byte(`{"sessions":[{"agent":"Past","scratch":"old"},{"agent":"Codex","active":true,"protected":true,"account":"Team","memory_bytes":1048576,"cwd":"/private-field/editor","scratch":"current"}]}`), &agents)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := agentRows(agents, time.Now())
-	if !a.Rows[0].Highlight || a.Rows[0].Title != "Codex · Team" || a.Rows[1].Badge != "Retained" || !strings.Contains(a.Rows[0].Subtitle, "1 MiB") || strings.Contains(a.Rows[0].Subtitle, private) {
-		t.Fatal(a)
-	}
+
 }
 
 func TestHerdrEntryPoints(t *testing.T) {
@@ -271,5 +263,21 @@ func TestFleetUsesJobMeasurements(t *testing.T) {
 	v := fleet(st, time.Now())
 	if len(v.Rows) != 4 || v.Rows[1].CPU != 0 || v.Rows[1].Memory != 314 || v.Rows[1].Priority != "P0" || v.Rows[2].CPU != 3 || v.Rows[2].Memory != 1024 || v.Rows[3].Warning != "needs GPU" {
 		t.Fatal(v)
+	}
+}
+
+func TestStripUsesLatestSamplesAndOnlyMeasuredRates(t *testing.T) {
+	m := model.Machine{OS: "windows", Online: true, History: make([]model.TelemetryPoint, 24),
+		Telemetry: &model.MachineTelemetry{NetKnown: true, NetRxBPS: 2048}}
+	m.History[4] = model.TelemetryPoint{CPUUser: 17, CPUSys: 3}
+	m.History[23] = model.TelemetryPoint{NetRxBPS: 2048, NetTxBPS: 7}
+	stats := hostStats(m)
+	if len(stats) != 2 || stats[0].Hint != "" || len(stats[0].Samples) != 20 || stats[0].Samples[0] != [2]int{17, 3} ||
+		stats[1].Name != "NET" || stats[1].Samples[19] != [2]int{2048, 7} {
+		t.Fatal(stats)
+	}
+	m.Online = false
+	if got := fleet(model.StatusSummary{Machines: []model.MachineStatus{{Machine: m}}}, time.Now()); len(got.Rows[0].Stats) != 0 {
+		t.Fatal(got)
 	}
 }

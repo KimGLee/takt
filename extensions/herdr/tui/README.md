@@ -1,7 +1,7 @@
 # Takt for Herdr TUI
 
-Watch provider limits and reset times, switch accounts, inspect agent
-protection and see what your fleet is running. Works with one computer.
+Watch provider limits and reset times, switch accounts
+and see what your fleet is running. Works with one computer.
 
 Install Takt on the machine that runs Herdr TUI 0.9.5 or later. Try
 `takt panel --demo` for a read-only preview using synthetic data.
@@ -11,17 +11,16 @@ Use only one installation method.
 
 ```sh
 herdr plugin pane open --plugin takt --entrypoint accounts --focus
-herdr plugin pane open --plugin takt --entrypoint agents --focus
 herdr plugin pane open --plugin takt --entrypoint fleet --focus
 ```
 
-Open one pane and press 1, 2 or 3 for each view. Use arrows to select.
+Open one pane and press 1 or 2 for each view. Use arrows to select.
 Enter asks to switch and **a** asks to toggle automatic switching where
 available. Review the impact, then press **y** to confirm or **n** to
 cancel. Press **r** to refresh and **q** to quit.
 
 The plugin runs `takt panel` on the Herdr server with the current user's
-permissions. The panel reads local account and session summaries and may
+permissions. The panel reads local account summaries and may
 query configured usage sources. Fleet uses Takt's coordinator. No build,
 startup hook or separate service is required.
 

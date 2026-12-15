@@ -9,7 +9,7 @@ const source = await readFile(new URL("mods/takt/main.js", import.meta.url), "ut
 
 async function setup(props = {}, checking = false) {
   const commands = [], tasks = [], timers = [];
-  const host = { name: "remote", result: null, agents: [] };
+  const host = { name: "remote", result: null, panes: [] };
   const cx = {
     spawn(task) { tasks.push(task(cx)); },
     notify() {},
@@ -24,8 +24,8 @@ async function setup(props = {}, checking = false) {
       theme: () => ({}),
       props: () => props,
       spaces: () => [{ id: "s1", active: true, machine: host.name }, { id: "s2", machine: "other" }],
-      agents: () => host.agents,
-      run: (cmd, opts) => commands.push([cmd, opts.terminal]),
+      panes: () => host.panes,
+      run: (cmd, opts) => commands.push([cmd, opts.pane, opts.name]),
       exec: async (cmd, argv, options) => {
         commands.push([cmd, ...argv, options.on]);
         const data = { view: props.view || "accounts", rows: [
@@ -51,7 +51,7 @@ async function setup(props = {}, checking = false) {
 }
 
 test("view props reach the chosen remote host and demo controls cannot act", async () => {
-  for (const name of ["accounts", "agents", "fleet"]) {
+  for (const name of ["accounts", "fleet"]) {
     const { view, cx, commands } = await setup({ view: name, demo: true });
     assert.deepEqual(commands, [["takt", "panel", "--demo", "--json", name, "remote"]]);
     view.ask(view.data.rows[0], false, cx);
@@ -65,7 +65,7 @@ test("a hidden split loses its pending action when the machine changes", async (
   view.ask(view.data.rows[0], false, cx);
   assert.ok(view.pending);
   host.name = null;
-  timers.shift()();
+  timers.pop()();
   assert.equal(view.pending, null);
   assert.equal(commands.length, 1);
 });
@@ -99,22 +99,25 @@ test("failed remote commands never retry locally or expose diagnostics", async (
   assert.equal(view.data, null);
   assert.deepEqual(commands.map(c => c.at(-1)), ["remote", "remote"]);
 });
+test("only unnamed Takt splits get a native title", async () => {
+  const { host, commands, timers } = await setup();
+  host.panes = [{ pane: "terminal" }, { pane: "custom", mod: "takt", name: "Mine" }, { pane: "ours", mod: "takt" }];
+  timers.shift()();
+  assert.deepEqual(commands.slice(1), [["pane.rename", "ours", "⁄⁄⁄⁄  Takt"]]);
+});
 
-test("focus only a current conversation on the selected machine, blocked first", async () => {
-  const { view, host, commands } = await setup({ view: "agents" });
-  host.agents = [
-    { address: "a", space: "s1", status: "working" },
-    { address: "b", space: "s2", status: "blocked" },
-    { address: "c", space: "s1", status: "blocked" }
-  ];
-  const list = view.conversations();
-  assert.equal(list.length, 2);
-  assert.equal(list[0].address, "c");
-  view.focusAgent(list[0]);
-  assert.deepEqual(commands.at(-1), ["agent.focus", "c"]);
-  host.agents.pop();
-  view.focusAgent(list[0]);
-  host.name = "elsewhere";
-  view.focusAgent(list[1]);
-  assert.equal(commands.length, 2);
+test("scratch review is read-only and confirmation is bound to the selected host", async () => {
+  const { host, view, cx, commands, tasks } = await setup();
+  host.result = { code: 0, stdout: JSON.stringify({ dry_run: true, folders: [{ removed: true }, { removed: false }] }) };
+  view.reviewScratch(cx);
+  await Promise.all(tasks);
+  assert.match(view.pending.impact, /^1 eligible/);
+  const action = view.pending;
+  view.pending = null;
+  host.name = null;
+  view.fetchData(cx, action);
+  assert.deepEqual(commands.slice(1), [["takt", "gc", "--dry-run", "--json", "remote"]]);
+  const demo = await setup({demo:true});
+  demo.view.reviewScratch(demo.cx);
+  assert.equal(demo.commands.length, 1);
 });

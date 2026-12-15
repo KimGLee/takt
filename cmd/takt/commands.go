@@ -537,9 +537,9 @@ var commands = []*command{
 	},
 	{
 		name: "panel", group: "Agents",
-		summary: "Show accounts, agents or fleet activity",
+		summary: "Show accounts or fleet activity",
 		about:   "Open a terminal panel or manage Herdr extensions for this user.",
-		usage:   []string{"takt panel [--demo] [--json] [accounts|agents|fleet]", "takt panel install [desktop|tui]", "takt panel uninstall [desktop|tui]"},
+		usage:   []string{"takt panel [--demo] [--json] [accounts|fleet]", "takt panel install [desktop|tui]", "takt panel uninstall [desktop|tui]"},
 		details: "The panel opens on Accounts by default. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.",
 		flags: func(fs *flag.FlagSet) {
 			defineJSONFlag(fs)

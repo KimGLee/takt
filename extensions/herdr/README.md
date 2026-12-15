@@ -30,7 +30,6 @@ with all account actions disabled.
   "padding": [12, 12],
   "children": [
     { "id": "accounts", "type": "block", "content": { "mod": "takt", "props": { "view": "accounts", "demo": true } } },
-    { "id": "agents", "type": "block", "content": { "mod": "takt", "props": { "view": "agents", "demo": true } } },
     { "id": "fleet", "type": "block", "content": { "mod": "takt", "props": { "view": "fleet", "demo": true } } }
   ]
 }

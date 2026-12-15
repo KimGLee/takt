@@ -9,7 +9,7 @@ description: "Run Claude Code, Codex and their subagents in parallel without ove
 
 Takt can protect an agent, give it a private scratch folder and track its
 [subscription limits]({{ '/accounts/' | relative_url }}) on one computer. Start with `takt panel`.
-The Accounts and Agents views work without a coordinator. The Fleet view
+The Accounts view works without a coordinator. The Fleet view
 shows the machines and jobs on your coordinator, including a single local worker.
 
 ## Start a session

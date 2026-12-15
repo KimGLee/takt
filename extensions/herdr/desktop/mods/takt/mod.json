@@ -4,7 +4,6 @@
   "size": 354,
   "palette": [
     { "title": "Takt Accounts", "command": "pane.split", "args": { "direction": "right", "mod": "takt", "props": { "view": "accounts" } }, "words": "usage switch limits" },
-    { "title": "Takt Agents", "command": "pane.split", "args": { "direction": "right", "mod": "takt", "props": { "view": "agents" } }, "words": "sessions scratch memory" },
     { "title": "Takt Fleet", "command": "pane.split", "args": { "direction": "right", "mod": "takt", "props": { "view": "fleet" } }, "words": "jobs machines queue" }
   ]
 }

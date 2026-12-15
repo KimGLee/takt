@@ -50,7 +50,7 @@ Setup:
 
 Agents:
   accounts      Check usage and select an agent account
-  panel         Show accounts, agents or fleet activity
+  panel         Show accounts or fleet activity
   sessions      List agent sessions and scratch folders on this machine
   agent         Start an agent session that jobs can't starve
   protect       Protect a running agent session from jobs
@@ -850,7 +850,7 @@ The panel opens on Accounts by default. Installation and removal apply to both H
 
 ```text
 Usage:
-  takt panel [--demo] [--json] [accounts|agents|fleet]
+  takt panel [--demo] [--json] [accounts|fleet]
   takt panel install [desktop|tui]
   takt panel uninstall [desktop|tui]
 

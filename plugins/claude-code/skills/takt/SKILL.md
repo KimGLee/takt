@@ -25,7 +25,7 @@ Takt's agent launcher protects sessions on Linux with systemd, macOS and Windows
 
 Put temporary files, clones and worktrees in `$TAKT_SCRATCH` or the folder reported by the session hook. The launcher points `TMPDIR`, `TEMP` and `TMP` there. Takt removes inactive folders after three days and keeps checkouts with unsaved work. Use `takt gc --dry-run` to preview cleanup.
 
-`takt panel` shows accounts, agent sessions and fleet activity. `takt panel --demo` uses synthetic data. Switch accounts only at the user's request. Switching changes new launches and some Omarchy-managed Claude sessions. Never copy sign-in files between profiles. Project secrets still travel only to the selected worker.
+`takt panel` shows accounts and fleet activity. Use `takt sessions` to inspect protected sessions and retained scratch. `takt panel --demo` uses synthetic data. Switch accounts only at the user's request. Switching changes new launches and some Omarchy-managed Claude sessions. Never copy sign-in files between profiles. Project secrets still travel only to the selected worker.
 
 ## Send heavy work to Takt, never run it in your session
 

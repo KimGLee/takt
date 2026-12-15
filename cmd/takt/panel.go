@@ -23,7 +23,7 @@ func runPanel(stateDir string, args []string) {
 		if err := panel.Configure(fs.Arg(1), view == "install"); err != nil {
 			fatal(err)
 		}
-	case "accounts", "agents", "fleet":
+	case "accounts", "fleet":
 		if fs.NArg() > 1 {
 			fatal(usageErr("panel", "choose one view"))
 		}

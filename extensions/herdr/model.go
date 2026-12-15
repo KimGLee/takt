@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -16,8 +14,6 @@ import (
 	"takt.now/takt/internal/accounts"
 	"takt.now/takt/internal/coord"
 	"takt.now/takt/internal/model"
-	"takt.now/takt/internal/scratch"
-	"takt.now/takt/internal/sessions"
 )
 
 type snapshot struct {
@@ -45,6 +41,7 @@ type row struct {
 	Badge     string  `json:"badge,omitempty"`
 	Highlight bool    `json:"highlight,omitempty"`
 	Warning   string  `json:"warning,omitempty"`
+	Stats     []stat  `json:"stats,omitempty"`
 	Meters    []meter `json:"meters,omitempty"`
 	Provider  string  `json:"provider,omitempty"`
 	Account   string  `json:"account,omitempty"`
@@ -58,10 +55,6 @@ type meter struct {
 	Used    float64  `json:"used"`
 	Hint    string   `json:"hint,omitempty"`
 	Tooltip string   `json:"tooltip,omitempty"`
-}
-
-type sessionList struct {
-	Sessions []sessions.Session `json:"sessions"`
 }
 
 type marker struct {
@@ -119,7 +112,7 @@ func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, erro
 		var a accounts.Snapshot
 		var err error
 		if demo {
-			err = json.Unmarshal(sampleData(view, now), &a)
+			err = json.Unmarshal(sampleAccountData(now), &a)
 		} else {
 			a, err = accounts.List(ctx, false)
 		}
@@ -128,17 +121,7 @@ func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, erro
 		}
 		return accountRows(a, now, demo), nil
 	}
-	var s sessionList
-	var err error
-	if demo {
-		err = json.Unmarshal(sampleData(view, now), &s)
-	} else {
-		s.Sessions, err = sessions.List(scratch.Root(os.Getenv))
-	}
-	if err != nil {
-		return snapshot{}, fmt.Errorf("could not load sessions, check takt sessions")
-	}
-	return agentRows(s, now), nil
+	return snapshot{}, fmt.Errorf("unknown view %q", view)
 }
 
 func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
@@ -204,48 +187,6 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 	return s
 }
 
-func agentRows(data sessionList, now time.Time) snapshot {
-	s := snapshot{View: "agents", Rows: []row{}}
-	active, protected := 0, 0
-	// Keep retained scratch below live work even if a previous agent started first.
-	for _, live := range []bool{true, false} {
-		for _, a := range data.Sessions {
-			if live != a.Active {
-				continue
-			}
-			r := row{Kind: "retained", Title: join(a.Agent, a.Account), Badge: "Retained", Detail: clean(a.Scratch)}
-			if a.Cwd != "" {
-				r.Subtitle = clean(filepath.Base(a.Cwd))
-			}
-			if live {
-				active++
-				r.Kind = "session"
-				r.Badge = "Unprotected"
-				if a.Protected {
-					protected++
-					r.Highlight = true
-					r.Badge = "Protected"
-				}
-				if a.PID > 0 {
-					r.Subtitle = join(r.Subtitle, fmt.Sprintf("PID %d", a.PID))
-				}
-				if a.MemoryBytes > 0 {
-					r.Subtitle = join(r.Subtitle, fmt.Sprintf("%.0f MiB", float64(a.MemoryBytes)/(1<<20)))
-				}
-				if !a.Since.IsZero() {
-					r.Subtitle = join(r.Subtitle, duration(now.Sub(a.Since)))
-				}
-			}
-			s.Rows = append(s.Rows, r)
-		}
-	}
-	s.Summary = fmt.Sprintf("%d active · %d protected · %d retained", active, protected, len(s.Rows)-active)
-	if len(s.Rows) == 0 {
-		s.Empty = "No sessions on this host. Start one with takt agent -- codex."
-	}
-	return s
-}
-
 func rate(b int64) string {
 	if b < 1024 {
 		return fmt.Sprintf("%d B/s", b)
@@ -254,6 +195,59 @@ func rate(b int64) string {
 		return fmt.Sprintf("%.0f K/s", float64(b)/1024)
 	}
 	return fmt.Sprintf("%.1f M/s", float64(b)/(1024*1024))
+}
+
+// Keep the desktop strip bounded independently of the coordinator's history ring.
+type stat struct {
+	Name    string   `json:"name"`
+	Value   string   `json:"value"`
+	Hint    string   `json:"hint,omitempty"`
+	Samples [][2]int `json:"samples,omitempty"`
+}
+
+func hostStats(m model.Machine) []stat {
+	history := m.History[max(0, len(m.History)-20):]
+	var stats []stat
+	add := func(name, value, hint string, sample func(model.TelemetryPoint) (float64, float64)) {
+		v := stat{Name: name, Value: value, Hint: hint}
+		if sample != nil {
+			for _, p := range history {
+				a, b := sample(p)
+				v.Samples = append(v.Samples, [2]int{int(math.Round(a)), int(math.Round(b))})
+			}
+		}
+		stats = append(stats, v)
+	}
+	load := ""
+	if m.OS != "windows" {
+		load = fmt.Sprintf("load %.1f", m.Load1)
+	}
+	add("CPU", fmt.Sprintf("%.0f%%", m.CPUUsePct), load, func(p model.TelemetryPoint) (float64, float64) { return p.CPUUser, p.CPUSys })
+	if m.MemTotalMB > 0 {
+		free := max(0, min(m.MemAvailMB, m.MemTotalMB))
+		add("MEM", fmt.Sprintf("%.0f%%", 100-100*float64(free)/float64(m.MemTotalMB)), fmt.Sprintf("%.1fG free", float64(free)/1024), func(p model.TelemetryPoint) (float64, float64) { return p.MemUsedPct, 0 })
+	}
+	for i, g := range m.GPUs {
+		if !g.UtilKnown {
+			continue
+		}
+		sample := func(p model.TelemetryPoint) (float64, float64) { return p.GPUUtil, 0 }
+		if i != 0 {
+			sample = nil
+		}
+		add("GPU", fmt.Sprintf("%d%%", g.UtilPct), clean(g.Model), sample)
+	}
+	if t := m.Telemetry; t != nil {
+		if t.DiskIOKnown {
+			add("DSK", "R "+rate(t.DiskReadBPS), "W "+rate(t.DiskWriteBPS), func(p model.TelemetryPoint) (float64, float64) {
+				return float64(p.DiskReadBPS), float64(p.DiskWriteBPS)
+			})
+		}
+		if t.NetKnown {
+			add("NET", "↓ "+rate(t.NetRxBPS), "↑ "+rate(t.NetTxBPS), func(p model.TelemetryPoint) (float64, float64) { return float64(p.NetRxBPS), float64(p.NetTxBPS) })
+		}
+	}
+	return stats
 }
 
 func fleet(st model.StatusSummary, now time.Time) snapshot {
@@ -278,6 +272,7 @@ func fleet(st model.StatusSummary, now time.Time) snapshot {
 			r.Hint = join(r.Hint, "Interactive")
 		}
 		if m.Online {
+			r.Stats = hostStats(m.Machine)
 			for _, g := range m.GPUs {
 				if g.UtilKnown {
 					r.Detail = join(r.Detail, fmt.Sprintf("GPU %d%%", g.UtilPct))

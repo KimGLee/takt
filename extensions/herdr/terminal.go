@@ -17,7 +17,7 @@ import (
 	"takt.now/takt/internal/accounts"
 )
 
-var views = []string{"accounts", "agents", "fleet"}
+var views = []string{"accounts", "fleet"}
 
 func read(ctx context.Context, stateDir, view string, demo bool) (snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
@@ -207,16 +207,16 @@ func (s *screen) key(k byte) (refresh bool, args []string) {
 		return
 	}
 	switch k {
-	case '1', '2', '3', 'h', 'l', '\t':
+	case '1', '2', 'h', 'l', '\t':
 		i := 0
 		for views[i] != s.View {
 			i++
 		}
 		switch k {
 		case 'h':
-			i = (i + 2) % 3
+			i = (i + len(views) - 1) % len(views)
 		case 'l', '\t':
-			i = (i + 1) % 3
+			i = (i + 1) % len(views)
 		default:
 			i = int(k - '1')
 		}
@@ -290,7 +290,7 @@ func (s *screen) render(w, h int, interactive bool) string {
 	header := pair(brand, summary, false)
 	var tabs []string
 	for i, name := range views {
-		label := []string{"Accounts", "Agents", "Fleet"}[i]
+		label := []string{"Accounts", "Fleet"}[i]
 		if w >= 32 {
 			label = fmt.Sprint(i+1, " ", label)
 		}
@@ -373,7 +373,7 @@ func (s *screen) render(w, h int, interactive bool) string {
 	if !interactive {
 		return strings.Join(append(lines, body...), "\n")
 	}
-	footer := []string{muted(trim("q quit · ↑↓ rows · 1–3 views · r refresh", w))}
+	footer := []string{muted(trim("q quit · ↑↓ rows · 1–2 views · r refresh", w))}
 	if s.changing {
 		footer = []string{"Updating account…"}
 	}
