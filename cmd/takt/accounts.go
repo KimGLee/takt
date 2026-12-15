@@ -53,6 +53,9 @@ func runAccounts(args []string) {
 				if len(a.Windows) > 0 {
 					fmt.Print("  ", a.Usage.String())
 				}
+				if a.Stale && a.Updated != "" {
+					fmt.Print("  Last reading " + a.Updated)
+				}
 				if a.Warning != "" {
 					fmt.Print("  ", a.Warning)
 				}

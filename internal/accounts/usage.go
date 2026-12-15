@@ -82,6 +82,7 @@ func (u Usage) fresh(now time.Time) bool {
 }
 
 type cache struct {
+	omarchy bool
 	Usage
 	Checked string `json:"checked"`
 	Failed  bool   `json:"failed,omitempty"`
@@ -163,7 +164,20 @@ func (c cache) account(id, name string, now time.Time) Account {
 	}
 	acct := Account{ID: id, Name: name, Usage: c.Usage, Stale: c.Failed || !c.fresh(now)}
 	if acct.Stale {
-		acct.Warning = "Showing the last known limits."
+		switch {
+		case c.omarchy && c.Failed:
+			acct.Warning = "Omarchy marked these limits stale."
+		case c.Failed:
+			acct.Warning = "Refresh failed. Showing saved limits."
+		case c.Updated == "":
+			acct.Warning = "Last update time unknown."
+		}
+		for _, w := range c.Windows {
+			if w.Reset != "" && !instant(w.Reset).After(now) {
+				acct.Warning = "Reset passed. Waiting for new limits."
+				break
+			}
+		}
 	}
 	if len(c.Windows) == 0 {
 		acct.Warning = "Waiting for usage."

@@ -413,3 +413,20 @@ func TestOmarchyLaunchWithoutDispatcher(t *testing.T) {
 		})
 	}
 }
+
+func TestOldReadingDiffersFromStaleSource(t *testing.T) {
+	now := time.Now()
+	c := cache{Usage: Usage{Updated: stamp(now.Add(-15 * time.Minute)), Windows: []Window{{Name: "Weekly", Used: 12}}}, omarchy: true}
+	got := c.account("primary", "Primary", now)
+	if !got.Stale || got.Warning != "" {
+		t.Fatal(got)
+	}
+	c.Failed = true
+	if got := c.account("primary", "Primary", now); !got.Stale || !strings.Contains(got.Warning, "Omarchy") {
+		t.Fatal(got)
+	}
+	c.Windows[0].Reset = stamp(now.Add(-time.Hour))
+	if got := c.account("primary", "Primary", now); !strings.Contains(got.Warning, "Reset passed") {
+		t.Fatal(got)
+	}
+}

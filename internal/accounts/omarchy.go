@@ -25,7 +25,7 @@ type usageRecord struct {
 }
 
 func (r usageRecord) meter() cache {
-	c := cache{Failed: r.Stale || r.LimitsStale}
+	c := cache{Failed: r.Stale || r.LimitsStale, omarchy: true}
 	fetched := max(r.FetchedAt, r.LimitsFetchedAt)
 	if fetched > 0 {
 		c.Updated = stamp(time.UnixMilli(fetched))
