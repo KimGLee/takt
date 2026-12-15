@@ -2,6 +2,62 @@
 
 How Takt schedules, in the vocabulary of Borg, Kubernetes and Nomad, is [docs/_reference/scheduling.md](docs/_reference/scheduling.md), published at [takt.now/scheduling](https://takt.now/scheduling/). What a job can touch, and how jobs are bounded on each OS: [takt.now/safety](https://takt.now/safety/).
 
+## Execution design
+
+Keep Takt in Go. A job describes a command, a checkout, resources and required
+features. Placement belongs to the coordinator. A client submits once and can
+disconnect, reconnect, follow logs, cancel or collect the result by ID. The CLI
+waits by default so shell scripts get an exit code. MCP and other language
+clients can use the same job lifecycle over the coordinator API. A completion
+event should tell a subscriber to fetch the result. Losing that event must
+never lose the result.
+
+### Automatic placement
+
+1. Resolve the project's environment once. A portable build gets the project's
+   devcontainer, Dockerfile or configured image. A request for macOS or Windows
+   gets a clean snapshot for that OS. Keep VM setup scripts inside their guest.
+2. Filter machines by the required environment, tools, trust and resources.
+   Only then rank them by available room. A busy runner can take the job later.
+   A missing prerequisite needs an explanation. An agent should ask the owner
+   before installing tools, enabling a VM or downloading a large image.
+3. Execute within the selected boundary. Keep cancellation, process accounting,
+   timeouts, secrets and artifact collection independent of runner choice.
+   Record the machine and VM for the attempt. Show the execution environment
+   alongside the original diagnostic. Never infer installation instructions
+   from arbitrary command output.
+4. Reserve local execution for a dependency on the live checkout, device or
+   service. A machine preference alone should never require local execution.
+   Keep the existing local compatibility paths visible to the caller.
+
+| Request | Automatic choice | Constraint |
+| :--- | :--- | :--- |
+| Portable project with an image | Linux container, including inside a configured Linux VM | Image or snapshot failure must surface to the caller |
+| macOS, Metal, Xcode or simulator | Native on a new trusted per-user Mac, VM on a Mac configured for VMs | Respect disabled machines and existing VM settings |
+| Windows | Eligible Windows host or configured Windows VM | Explicit VM or project Windows setup requires a VM, explicit native bypasses project VM setup |
+| Live local dependency | Local worker with resource limits | Runs in the user's environment |
+
+### Boundaries and rollout
+
+Native execution uses the worker account and is suitable only for trusted
+projects. A separate checkout and a memory cap provide no filesystem sandbox.
+Existing no-image and offline CLI fallbacks need a migration path before
+retiring `--here`. Keep them explicit in diagnostics. An isolation requirement
+must survive retries and coordinator outages.
+
+Future work is to offer a per-job isolation requirement and a smaller sandbox
+for OS-specific jobs. Evaluate MXC behind a versioned helper with a capability
+probe on each platform. Require a real test of filesystem access, networking,
+process-tree cancellation, resource limits and cleanup before advertising a
+sandbox. If the requested boundary is unavailable, explain what is missing.
+Keep VMs for clean guest state and reproducible setup. Never run guest setup
+on a host as a fallback.
+
+Herdr and other clients own the session. Takt owns job lifetime and scratch
+cleanup. A detached job that still uses session files needs a lease through
+completion before cleanup can reclaim them. Completion subscriptions, leases
+and sandbox selection are design targets.
+
 ## Reading the code
 
 | Package | What it does |
