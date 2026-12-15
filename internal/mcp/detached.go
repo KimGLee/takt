@@ -22,6 +22,7 @@ func listenerDir(key string) (string, string) {
 	return filepath.Join(cache, "takt", "listeners"), fmt.Sprintf("%x-", sha256.Sum256([]byte(key)))
 }
 
+var listenerName = regexp.MustCompile(`^[a-f0-9]{64}-[0-9]+$`)
 var noticeID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 // NotifyDetached is best effort. The coordinator keeps the result by ID.
@@ -53,7 +54,7 @@ func listenDetached(ctx context.Context, key string, watch func(string)) error {
 	// Reap abandoned listeners after a crash. A live one refreshes hourly.
 	entries, _ := os.ReadDir(root)
 	for _, e := range entries {
-		if st, err := e.Info(); err == nil && st.IsDir() && time.Since(st.ModTime()) > 24*time.Hour {
+		if st, err := e.Info(); err == nil && st.IsDir() && listenerName.MatchString(e.Name()) && time.Since(st.ModTime()) > 24*time.Hour {
 			_ = os.RemoveAll(filepath.Join(root, e.Name()))
 		}
 	}
