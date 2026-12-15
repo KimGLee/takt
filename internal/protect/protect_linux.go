@@ -408,7 +408,7 @@ func RunAgent(name, memHigh, memMax string, cmdArgs []string) error {
 				"systemd-run", "--user", "--scope", "--quiet", "--collect",
 				"--slice=takt-agents.slice",
 				"--unit=" + unit,
-				"--description=Takt agent: " + strings.Join(cmdArgs, " "),
+				"--description=Takt agent: " + sanitizeUnitPart(name),
 			}
 			// Without --mem-high or --mem-max, the same caps as a session
 			// takt protect --self moves into its scope.

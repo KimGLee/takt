@@ -148,6 +148,11 @@ func (s AgentSetup) Summary() string {
 // adds the hooks once.
 func SetupAgents(home, takt string) (AgentSetup, error) {
 	res, err := InstallAgents(home, takt, AgentInstall{})
+	if launchErr := InstallLaunchers(home, takt); launchErr != nil {
+		res.Notes = append(res.Notes, "could not prepare automatic agent sessions: "+launchErr.Error())
+	} else {
+		res.Notes = append(res.Notes, "Agent protection and scratch enabled in new interactive shells, including Herdr TUI and Core.")
+	}
 	if cleanup := UnscheduleHerdr(home); cleanup != nil {
 		res.Notes = append(res.Notes, cleanup.Error())
 	}
@@ -344,6 +349,7 @@ func editMCPJSON(path string, change func(servers map[string]any) bool) (bool, e
 // RemoveUserIntegrations also removes the legacy timer on uninstall.
 func RemoveUserIntegrations(home string) (removed, notes []string) {
 	removed, notes = RemoveAgents(home)
+	notes = append(notes, removeLaunchers(home)...)
 	if err := UnscheduleHerdr(home); err != nil {
 		notes = append(notes, err.Error())
 	}

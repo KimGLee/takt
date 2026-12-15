@@ -56,7 +56,7 @@ func SessionStart(r io.Reader, w io.Writer, getenv func(string) string, s Sessio
 	}
 	if dir := openScratch(getenv, in, agent, pid); dir != "" {
 		text = strings.TrimPrefix(text+"\n"+scratchLine(dir), "\n")
-		if s.Sweep != nil {
+		if s.Sweep != nil && getenv("TAKT_AGENT_SESSION") == "" {
 			s.Sweep()
 		}
 	}

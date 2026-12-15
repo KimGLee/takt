@@ -49,6 +49,8 @@ Setup:
   uninstall     Remove Takt from this machine
 
 Agents:
+  accounts      Check usage and select an agent account
+  sessions      List agent sessions and scratch folders on this machine
   agent         Start an agent session that jobs can't starve
   protect       Protect a running agent session from jobs
   gc            Remove the scratch folders of agent sessions long over
@@ -285,10 +287,10 @@ Start protected agent terminals with personal scratch folders.
 
 ```text
 Usage:
-  takt herdr setup [--templates DIR]
+  takt herdr setup
 
 Commands:
-  takt herdr setup  Install Herdr Core templates and agent session hooks
+  takt herdr setup  Prepare the existing Herdr agent launchers
 
 Global options:
   -h, --help          Print this help
@@ -297,16 +299,13 @@ Global options:
 
 ### takt herdr setup
 
-Install Herdr Core templates and Takt's hooks for the installed coding agents.
+Enable agent sessions in Herdr TUI and Core for this user.
 
-Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.
+Run on the host where the agents run. New interactive shells detect installed agents, including those installed later. Existing agent entries keep their names and shortcuts. No machine registration is needed.
 
 ```text
 Usage:
-  takt herdr setup [--templates DIR]
-
-Setup:
-  --templates DIR     Write to this Herdr Core templates directory
+  takt herdr setup
 
 Global options:
   -h, --help          Print this help
@@ -632,7 +631,7 @@ Global options:
 
 Set up this machine as a fleet's coordinator.
 
-takt setup installs the coordinator, this machine's worker, Takt's slices on Linux, and Takt's skill and MCP server for the coding agents here. The installer runs it for you.
+takt setup installs the coordinator, this machine's worker, Takt's slices on Linux, and protection and scratch for supported agents in your login shell. It also installs skills, hooks and MCP servers where supported. The installer runs it for you.
 
 By default Takt runs for the whole machine, from boot, as an account of its own: sudo asks once. --user sets it up for you alone. On a Mac it sets Takt up for you by default, because macOS VMs run only from a login. On a Mac set up for the whole machine, sudo takt setup --user moves Takt back to you, keeping its worker, settings and caches.
 
@@ -814,11 +813,57 @@ Global options:
 
 ## Agents
 
+### takt accounts
+
+Manage local agent profiles, usage limits and switching.
+
+New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a profile keeps its files.
+
+```text
+Usage:
+  takt accounts [list | refresh] [--json]
+  takt accounts add PROVIDER ID [--home PATH | --bin PATH]
+  takt accounts use PROVIDER ID
+  takt accounts auto PROVIDER on|off
+  takt accounts order PROVIDER ID...
+  takt accounts remove PROVIDER ID
+  takt accounts record PROVIDER [ID]
+
+Output:
+  --json              Print JSON instead, which is stable to parse
+
+Adding an account:
+  --home PATH         Use an agent profile directory
+  --bin PATH          Use an account-specific launcher
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt sessions
+
+List live agent sessions and retained scratch folders on this machine.
+
+Reads local session markers without contacting a coordinator. Protection is checked against the live process. A retained folder may still contain unsaved work.
+
+```text
+Usage:
+  takt sessions [--json]
+
+Output:
+  --json              Print JSON instead, which is stable to parse
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
 ### takt agent
 
 Start a coding agent in a protected session.
 
-On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is. With --herdr, it starts a kept terminal in Herdr Core. An interactive shell attaches to it. A script gets its address and can use hc wait.
+On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. macOS monitors the process tree and Windows uses a Job Object. Each session gets a scratch folder and the selected local account. With --herdr, it starts a kept terminal in Herdr Core. An interactive shell attaches to it. A script gets its address and can use hc wait.
 
 ```text
 Examples:
@@ -831,12 +876,11 @@ Usage:
 
 The session:
   --name NAME         Name its scope (default: the command's name)
-  --mem-high SIZE     Slow the session down above this much memory, such as
-                      12G (default: a fifth of the machine's memory, at
-                      least 4G)
-  --mem-max SIZE      Never let the session use more than this much memory,
-                      such as 16G (default: a quarter of it, at least 2G
-                      more)
+  --mem-high SIZE     On Linux, slow the session down above this much
+                      memory, such as 12G (default: a fifth of the machine's
+                      memory, at least 4G)
+  --mem-max SIZE      Cap the session at this much memory, such as 16G
+                      (default: a quarter of it, at least 2G more)
   --herdr             Start a kept Herdr Core terminal and attach when
                       interactive
 
@@ -849,7 +893,7 @@ Global options:
 
 Protect the agent session that runs this command from jobs.
 
-On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take, capped like a session takt agent starts without --mem-high or --mem-max. Takt's skill asks agents to run it at the start of each session.
+On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take, capped like a session takt agent starts without --mem-high or --mem-max. On macOS and Windows it attaches a memory limit to a recognized agent process. For coverage from startup, use takt agent.
 
 ```text
 Usage:
@@ -867,7 +911,7 @@ Global options:
 
 Remove the scratch folders of agent sessions that are long over.
 
-Takt's session hook gives each Claude Code and Codex session a scratch folder of its own ($TAKT_SCRATCH, in ~/.cache/takt/scratch, or in TAKT_SCRATCH_DIR when that is set) and turns away commands that would make a new folder under ~/.cache or /tmp instead. A folder goes three days after its session ended; each new session removes the ones past their time, and takt gc does it now.
+takt agent and the Claude Code and Codex session hooks give each session a scratch folder ($TAKT_SCRATCH, in ~/.cache/takt/scratch, or in TAKT_SCRATCH_DIR when that is set) and the hooks turn away commands that would make a new folder under ~/.cache or /tmp instead. A folder goes three days after its session ended; each new session removes the ones past their time, and takt gc does it now.
 
 A folder holding a checkout with uncommitted changes, or with commits that are on no remote, is never removed: takt gc names it. Set TAKT_SCRATCH=off for a session without one.
 
@@ -953,7 +997,7 @@ Global options:
 
 The agents' session hook: protect the session, and tell it about the fleet.
 
-Claude Code and Codex run it as each session starts, with the hook's JSON on stdin. On Linux it protects the session as takt protect --self does, and it tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.
+Claude Code and Codex run it as each session starts, with the hook's JSON on stdin. On Linux with systemd, macOS and Windows it checks protection as takt protect --self does. It tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.
 
 ```text
 Usage:

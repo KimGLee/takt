@@ -19,7 +19,12 @@ var agents = []struct {
 	{"Claude Code", []string{"CLAUDECODE", "CLAUDE_CODE", "CLAUDE_CODE_ENTRYPOINT"}, []string{"claude"}},
 	{"Codex", []string{"CODEX_SANDBOX", "CODEX_SESSION", "CODEX_CI"}, []string{"codex"}},
 	{"Antigravity", []string{"ANTIGRAVITY_AGENT", "ANTIGRAVITY_SESSION", "GEMINI_CLI"}, []string{"antigravity", "agy"}},
-	{"Cursor", nil, []string{"cursor"}},
+	{"Cursor", nil, []string{"cursor", "agent"}},
+	{"Pi", nil, []string{"pi"}},
+	{"OpenCode", nil, []string{"opencode"}},
+	{"Copilot", nil, []string{"copilot"}},
+	{"Grok", nil, []string{"grok"}},
+	{"Amp", nil, []string{"amp"}},
 }
 
 // requester names who submits a job: the coding agent it runs under, from
@@ -41,6 +46,13 @@ func requester() string {
 }
 
 func agentFromEnv() string {
+	for _, a := range agents {
+		for _, c := range a.comm {
+			if strings.EqualFold(os.Getenv("TAKT_AGENT_NAME"), c) {
+				return a.name
+			}
+		}
+	}
 	for _, a := range agents {
 		for _, v := range a.env {
 			if os.Getenv(v) != "" {
@@ -70,7 +82,7 @@ func agentAncestor() (string, int) {
 		name := strings.ToLower(strings.TrimSpace(string(comm)))
 		for _, a := range agents {
 			for _, c := range a.comm {
-				if name != "" && strings.Contains(name, c) {
+				if name == c || strings.HasPrefix(name, c+"-") {
 					return a.name, pid
 				}
 			}

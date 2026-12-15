@@ -186,8 +186,8 @@ func defineAgentFlags(fs *flag.FlagSet) *agentOptions {
 	return &agentOptions{
 		herdr:   fs.Bool("herdr", false, "Start a kept Herdr Core terminal and attach when interactive"),
 		name:    fs.String("name", "", "Name its scope (default: the command's name)"),
-		memHigh: fs.String("mem-high", "", "Slow the session down above this much memory, such as 12G (default: a fifth of the machine's memory, at least 4G)"),
-		memMax:  fs.String("mem-max", "", "Never let the session use more than this much memory, such as 16G (default: a quarter of it, at least 2G more)"),
+		memHigh: fs.String("mem-high", "", "On Linux, slow the session down above this much memory, such as 12G (default: a fifth of the machine's memory, at least 4G)"),
+		memMax:  fs.String("mem-max", "", "Cap the session at this much memory, such as 16G (default: a quarter of it, at least 2G more)"),
 	}
 }
 
@@ -309,16 +309,14 @@ var commands = []*command{
 		name: "herdr", group: "Machines",
 		summary: "Set up Herdr to start agents with Takt",
 		about:   "Start protected agent terminals with personal scratch folders.",
-		usage:   []string{"takt herdr setup [--templates DIR]"},
+		usage:   []string{"takt herdr setup"},
 	},
 	{
 		name:    "herdr setup",
-		summary: "Install Herdr Core templates and agent session hooks",
-		about:   "Install Herdr Core templates and Takt's hooks for the installed coding agents.",
-		details: "Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.",
-		usage:   []string{"takt herdr setup [--templates DIR]"},
-		flags:   func(fs *flag.FlagSet) { defineHerdrSetupFlags(fs) },
-		options: []optionGroup{{"Setup", []string{"templates DIR"}}},
+		summary: "Prepare the existing Herdr agent launchers",
+		about:   "Enable agent sessions in Herdr TUI and Core for this user.",
+		details: "Run on the host where the agents run. New interactive shells detect installed agents, including those installed later. Existing agent entries keep their names and shortcuts. No machine registration is needed.",
+		usage:   []string{"takt herdr setup"},
 	},
 	{
 		name: "join", group: "Machines",
@@ -453,7 +451,7 @@ var commands = []*command{
 		name: "setup", group: "Setup",
 		summary: "Make this machine the coordinator",
 		about:   "Set up this machine as a fleet's coordinator.",
-		details: "takt setup installs the coordinator, this machine's worker, Takt's slices on Linux, and Takt's skill and MCP server for the coding agents here. The installer runs it for you." +
+		details: "takt setup installs the coordinator, this machine's worker, Takt's slices on Linux, and protection and scratch for supported agents in your login shell. It also installs skills, hooks and MCP servers where supported. The installer runs it for you." +
 			"\n\nBy default Takt runs for the whole machine, from boot, as an account of its own: sudo asks once. --user sets it up for you alone. On a Mac it sets Takt up for you by default, because macOS VMs run only from a login. On a Mac set up for the whole machine, sudo takt setup --user moves Takt back to you, keeping its worker, settings and caches." +
 			"\n\nOn a machine whose worker belongs to another fleet, takt setup moves that worker to the machine-wide install and runs no coordinator here, unless you pass --coordinator." +
 			"\n\nOther machines join with takt join HOST, or by running the installer there.",
@@ -525,10 +523,32 @@ var commands = []*command{
 
 	// Agents
 	{
+		name: "accounts", group: "Agents",
+		summary: "Check usage and select an agent account",
+		about:   "Manage local agent profiles, usage limits and switching.",
+		usage:   []string{"takt accounts [list | refresh] [--json]", "takt accounts add PROVIDER ID [--home PATH | --bin PATH]", "takt accounts use PROVIDER ID", "takt accounts auto PROVIDER on|off", "takt accounts order PROVIDER ID...", "takt accounts remove PROVIDER ID", "takt accounts record PROVIDER [ID]"},
+		details: "New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a profile keeps its files.",
+		flags: func(fs *flag.FlagSet) {
+			defineJSONFlag(fs)
+			fs.String("home", "", "Use an agent profile directory")
+			fs.String("bin", "", "Use an account-specific launcher")
+		},
+		options: []optionGroup{{"Output", []string{"json"}}, {"Adding an account", []string{"home PATH", "bin PATH"}}},
+	},
+	{
+		name: "sessions", group: "Agents",
+		summary: "List agent sessions and scratch folders on this machine",
+		about:   "List live agent sessions and retained scratch folders on this machine.",
+		details: "Reads local session markers without contacting a coordinator. Protection is checked against the live process. A retained folder may still contain unsaved work.",
+		usage:   []string{"takt sessions [--json]"},
+		flags:   func(fs *flag.FlagSet) { defineJSONFlag(fs) },
+		options: []optionGroup{{"Output", []string{"json"}}},
+	},
+	{
 		name: "agent", group: "Agents", passthrough: true,
 		summary:  "Start an agent session that jobs can't starve",
 		about:    "Start a coding agent in a protected session.",
-		details:  "On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is. With --herdr, it starts a kept terminal in Herdr Core. An interactive shell attaches to it. A script gets its address and can use hc wait.",
+		details:  "On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. macOS monitors the process tree and Windows uses a Job Object. Each session gets a scratch folder and the selected local account. With --herdr, it starts a kept terminal in Herdr Core. An interactive shell attaches to it. A script gets its address and can use hc wait.",
 		examples: []string{"takt agent -- claude", "takt agent --mem-max 16G -- codex", "takt agent --herdr -- codex --no-daemon"},
 		usage:    []string{"takt agent [options] -- COMMAND..."},
 		flags:    func(fs *flag.FlagSet) { defineAgentFlags(fs) },
@@ -538,7 +558,7 @@ var commands = []*command{
 		name: "protect", group: "Agents",
 		summary: "Protect a running agent session from jobs",
 		about:   "Protect the agent session that runs this command from jobs.",
-		details: "On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take, capped like a session takt agent starts without --mem-high or --mem-max. Takt's skill asks agents to run it at the start of each session.",
+		details: "On Linux, takt protect --self moves the calling session into a scope with memory that jobs can't take, capped like a session takt agent starts without --mem-high or --mem-max. On macOS and Windows it attaches a memory limit to a recognized agent process. For coverage from startup, use takt agent.",
 		usage:   []string{"takt protect --self"},
 		flags:   func(fs *flag.FlagSet) { defineProtectFlags(fs) },
 		options: []optionGroup{{"Which session", []string{"self"}}},
@@ -547,7 +567,7 @@ var commands = []*command{
 		name: "gc", group: "Agents",
 		summary: "Remove the scratch folders of agent sessions long over",
 		about:   "Remove the scratch folders of agent sessions that are long over.",
-		details: "Takt's session hook gives each Claude Code and Codex session a scratch folder of its own ($TAKT_SCRATCH, in ~/.cache/takt/scratch, or in TAKT_SCRATCH_DIR when that is set) and turns away commands that would make a new folder under ~/.cache or /tmp instead. A folder goes three days after its session ended; each new session removes the ones past their time, and takt gc does it now." +
+		details: "takt agent and the Claude Code and Codex session hooks give each session a scratch folder ($TAKT_SCRATCH, in ~/.cache/takt/scratch, or in TAKT_SCRATCH_DIR when that is set) and the hooks turn away commands that would make a new folder under ~/.cache or /tmp instead. A folder goes three days after its session ended; each new session removes the ones past their time, and takt gc does it now." +
 			"\n\nA folder holding a checkout with uncommitted changes, or with commits that are on no remote, is never removed: takt gc names it. Set TAKT_SCRATCH=off for a session without one." +
 			"\n\nWith --worktrees, also check this repository's Claude Code agent worktrees. A worktree must be clean, unlocked, untouched for at least three days, and merged into the default branch. Its local branch stays in Git. With --cache, run the worker's age and disk-space policy on this machine's Takt project caches.",
 		usage:   []string{"takt gc [--worktrees] [--cache] [--dry-run] [--json]"},
@@ -582,7 +602,7 @@ var commands = []*command{
 		name: "hook session-start", passthrough: true,
 		summary: "The session hook: agents run it as each session starts",
 		about:   "The agents' session hook: protect the session, and tell it about the fleet.",
-		details: "Claude Code and Codex run it as each session starts, with the hook's JSON on stdin. On Linux it protects the session as takt protect --self does, and it tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.",
+		details: "Claude Code and Codex run it as each session starts, with the hook's JSON on stdin. On Linux with systemd, macOS and Windows it checks protection as takt protect --self does. It tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.",
 		usage:   []string{"takt hook session-start < EVENT.json"},
 	},
 

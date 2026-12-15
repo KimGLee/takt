@@ -98,6 +98,10 @@ func main() {
 		runMachines(stateDir)
 	case "capabilities":
 		runCapabilities(stateDir, args)
+	case "accounts":
+		runAccounts(args)
+	case "sessions":
+		runSessions(args)
 	case "herdr":
 		runHerdr(args)
 	case "join":

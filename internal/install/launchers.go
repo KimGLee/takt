@@ -1,0 +1,290 @@
+package install
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+)
+
+// Herdr uses the existing command names, including "agent" for Cursor.
+// Keep each executable in its own directory. Shells add a directory only
+// when the actual command exists, so missing agents stay missing.
+var agentCommands = []string{"claude", "codex", "pi", "opencode", "copilot", "grok", "agy", "antigravity", "agent", "cursor-agent", "amp"}
+
+const launcherMark = "# Takt agent sessions"
+const launcherDir = ".local/share/takt/launchers"
+
+func quoteShell(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+
+func shim(takt, name string) string {
+	return `#!/bin/sh
+` + launcherMark + `
+dir=${0%/*}
+# Drop our entry before looking up the real command, including for probes.
+p=:$PATH:
+while [ "${p#*":$dir:"}" != "$p" ]; do
+  p=${p%%":$dir:"*}:${p#*":$dir:"}
+done
+PATH=${p#:}
+PATH=${PATH%:}
+export PATH
+if [ ! -t 0 ] || [ -n "$TAKT_JOB_ID$TAKT_ACCOUNT_PROBE" ] || [ "$TAKT_AGENTS" = off ] || [ ! -x ` + quoteShell(takt) + ` ]; then
+  exec ` + name + ` "$@"
+fi
+exec ` + quoteShell(takt) + ` agent -- ` + name + ` "$@"
+`
+}
+
+// Personal shell functions can themselves call takt agent with the result of
+// "command -v". Resolve that case once, and keep shims out of descendant tools.
+func UnwrapAgent(home string, argv []string) {
+	if runtime.GOOS == "windows" || len(argv) == 0 {
+		return
+	}
+	root := filepath.Join(home, launcherDir)
+	dirs := filepath.SplitList(os.Getenv("PATH"))
+	filtered := slices.DeleteFunc(dirs, func(dir string) bool {
+		return filepath.Dir(dir) == root && slices.Contains(agentCommands, filepath.Base(dir))
+	})
+	if len(filtered) != len(dirs) {
+		os.Setenv("PATH", strings.Join(filtered, string(os.PathListSeparator)))
+	}
+	name := filepath.Base(argv[0])
+	if slices.Contains(agentCommands, name) && argv[0] == filepath.Join(root, name, name) {
+		argv[0] = name
+	}
+}
+
+func shellActivation(shell, takt string) string {
+	names := strings.Join(agentCommands, " ")
+	switch shell {
+	case "fish":
+		return launcherMark + `
+if status is-interactive; and not set -q TAKT_JOB_ID; and test "$TAKT_AGENTS" != off
+    for _takt_cmd in ` + names + `
+        set -l dir "$HOME/` + launcherDir + `/$_takt_cmd"
+        if command -sq $_takt_cmd; and not contains -- "$dir" $PATH
+            set -gx PATH "$dir" $PATH
+        end
+    end
+end
+`
+	case "ps1":
+		var b strings.Builder
+		b.WriteString(launcherMark + "\n")
+		for _, name := range agentCommands {
+			fmt.Fprintf(&b, `if (-not $env:TAKT_JOB_ID -and $env:TAKT_AGENTS -ne 'off' -and (Get-Command %s -ErrorAction SilentlyContinue).CommandType -eq 'Application') {
+    function global:%s { & %s agent -- %s @args }
+}
+`, name, name, psQuote(takt), name)
+		}
+		return b.String()
+	default:
+		return launcherMark + `
+case $- in
+  *i*) if [ -z "${TAKT_JOB_ID:-}" ] && [ "${TAKT_AGENTS:-}" != off ]; then
+    for _takt_cmd in ` + names + `; do
+      _takt_dir="$HOME/` + launcherDir + `/$_takt_cmd"
+      case ":$PATH:" in
+        *":$_takt_dir:"*) ;;
+        *) if command -v "$_takt_cmd" >/dev/null 2>&1; then PATH="$_takt_dir:$PATH"; fi ;;
+      esac
+    done
+    unset _takt_cmd _takt_dir
+    export PATH
+  fi ;;
+esac
+`
+	}
+}
+
+type profile struct{ path, shell, line string }
+
+func profiles(home, shell string) []profile {
+	var out []profile
+	add := func(path, kind string) {
+		src := "$HOME/" + launcherDir + "/activate." + kind
+		line := `[ ! -r "` + src + `" ] || . "` + src + `"`
+		if kind == "fish" {
+			line = `test ! -r "` + src + `"; or source "` + src + `"`
+		}
+		if kind == "powershell" {
+			kind = "ps1"
+			src = "$HOME/" + launcherDir + "/activate.ps1"
+			line = `if (Test-Path -LiteralPath "` + src + `") { . "` + src + `" }`
+		}
+		out = append(out, profile{path, kind, line + "  " + launcherMark + "\n"})
+	}
+	switch filepath.Base(shell) {
+	case "sh", "dash", "ksh", "mksh":
+		add(filepath.Join(home, ".profile"), "sh")
+	case "bash":
+		add(filepath.Join(home, ".bashrc"), "sh")
+		add(shellProfile("bash", home, ""), "sh")
+	case "zsh":
+		dir := os.Getenv("ZDOTDIR")
+		if !filepath.IsAbs(dir) || home != mustHome() {
+			dir = home
+		}
+		add(filepath.Join(dir, ".zshrc"), "sh")
+	case "fish":
+		dir := os.Getenv("XDG_CONFIG_HOME")
+		if !filepath.IsAbs(dir) || home != mustHome() {
+			dir = filepath.Join(home, ".config")
+		}
+		add(filepath.Join(dir, "fish", "config.fish"), "fish")
+	case "powershell":
+		for _, dir := range []string{"PowerShell", "WindowsPowerShell"} {
+			add(filepath.Join(home, "Documents", dir, "profile.ps1"), "powershell")
+		}
+	}
+	return out
+}
+
+func userShell() string {
+	if runtime.GOOS == "windows" {
+		return "powershell"
+	}
+	if shell := os.Getenv("SHELL"); shell != "" {
+		return shell
+	}
+	if runtime.GOOS == "darwin" {
+		return "zsh"
+	}
+	return "bash"
+}
+
+// Refuse symlinks and foreign files. The loader is the only line appended
+// to the profile, and uninstall removes only that exact line.
+func writeManaged(path, body string) error {
+	if info, err := os.Lstat(path); err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("leave non-regular file %s alone", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if string(data) == body {
+			return nil
+		}
+		if !strings.HasPrefix(string(data), launcherMark+"\n") && !strings.HasPrefix(string(data), "#!/bin/sh\n"+launcherMark+"\n") {
+			return fmt.Errorf("existing file %s is personal", path)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(body), 0700)
+}
+
+func InstallLaunchers(home, takt string) error {
+	if !filepath.IsAbs(takt) || strings.ContainsAny(takt, "\n\r") {
+		return fmt.Errorf("agent launcher needs an absolute Takt path")
+	}
+	targets := profiles(home, userShell())
+	if len(targets) == 0 {
+		return fmt.Errorf("use takt agent -- COMMAND with shell %q", userShell())
+	}
+	root := filepath.Join(home, launcherDir)
+	if runtime.GOOS != "windows" {
+		for _, name := range agentCommands {
+			if err := writeManaged(filepath.Join(root, name, name), shim(takt, name)); err != nil {
+				return err
+			}
+		}
+	}
+	for _, p := range targets {
+		if err := writeManaged(filepath.Join(root, "activate."+p.shell), shellActivation(p.shell, takt)); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(p.path)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if strings.Contains(string(data), p.line) {
+			continue
+		}
+		if info, err := os.Lstat(p.path); err == nil && !info.Mode().IsRegular() {
+			return fmt.Errorf("source Takt launchers manually in %s (not a regular file)", p.path)
+		}
+		if err := os.MkdirAll(filepath.Dir(p.path), 0700); err != nil {
+			return err
+		}
+		line := p.line
+		if len(data) > 0 && data[len(data)-1] != '\n' {
+			line = "\n" + line
+		}
+		f, err := os.OpenFile(p.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = f.WriteString(line)
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	return nil
+}
+
+func LaunchersInstalled(home string) bool {
+	for _, p := range profiles(home, userShell()) {
+		data, _ := os.ReadFile(p.path)
+		if strings.Contains(string(data), p.line) && fileExists(filepath.Join(home, launcherDir, "activate."+p.shell)) {
+			return true
+		}
+	}
+	return false
+}
+
+func removeLaunchers(home string) []string {
+	var notes []string
+	root := filepath.Join(home, launcherDir)
+	for _, shell := range []string{"bash", "fish", "zsh", "powershell", "sh"} {
+		for _, p := range profiles(home, shell) {
+			if st, err := os.Lstat(p.path); err != nil || !st.Mode().IsRegular() {
+				continue
+			}
+			data, err := os.ReadFile(p.path)
+			if err != nil || !strings.Contains(string(data), p.line) {
+				continue
+			}
+			rest := strings.Replace(string(data), p.line, "", 1)
+			if rest == "" {
+				err = os.Remove(p.path)
+			} else {
+				err = os.WriteFile(p.path, []byte(rest), 0600)
+			}
+			if err != nil {
+				notes = append(notes, err.Error())
+			}
+		}
+	}
+	remove := func(path string) {
+		b, err := os.ReadFile(path)
+		if err == nil && (strings.HasPrefix(string(b), launcherMark+"\n") || strings.HasPrefix(string(b), "#!/bin/sh\n"+launcherMark+"\n")) {
+			if err := os.Remove(path); err != nil {
+				notes = append(notes, err.Error())
+			}
+		}
+	}
+	for _, name := range agentCommands {
+		remove(filepath.Join(root, name, name))
+		_ = os.Remove(filepath.Join(root, name))
+	}
+	for _, shell := range []string{"sh", "fish", "ps1"} {
+		remove(filepath.Join(root, "activate."+shell))
+	}
+	_ = os.Remove(root)
+	return notes
+}

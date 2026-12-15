@@ -16,6 +16,7 @@ func TestHerdrDoctor(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "/bin/bash")
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("PATH", home)
 	if got := herdrCheck(home); got.Status != checkInfo || got.Fix != "" {
@@ -25,12 +26,12 @@ func TestHerdrDoctor(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := herdrCheck(home); got.Fix != "takt herdr setup" {
-		t.Fatalf("missing templates: %+v", got)
+		t.Fatalf("missing launchers: %+v", got)
 	}
-	if _, _, err := install.HerdrTemplates(filepath.Join(herdrConfig(home), "templates")); err != nil {
+	if err := install.InstallLaunchers(home, "/usr/bin/takt"); err != nil {
 		t.Fatal(err)
 	}
-	if got := herdrCheck(home); got.Status != checkOK || !strings.Contains(got.Message, "templates installed") {
+	if got := herdrCheck(home); got.Status != checkOK || !strings.Contains(got.Message, "TUI and Core") {
 		t.Fatalf("local only: %+v", got)
 	}
 }
@@ -62,6 +63,24 @@ printf '{"address":"t1"}\n'
 		want := "run\n--bg\n--keep\n--json\n--\n" + exe + "\nagent\n--name=editor\n--mem-high=4G\n--mem-max=6G\n--\ncodex\n--no-daemon\na $ b\n"
 		if err != nil || string(data) != want {
 			t.Fatalf("hc args %q, %v", data, err)
+		}
+	}
+}
+
+func TestCodexInteractiveScope(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"codex"}, "codex --no-daemon"},
+		{[]string{"codex", "--no-daemon", "resume"}, "codex --no-daemon resume"},
+		{[]string{"codex", "resume", "abc"}, "codex --no-daemon resume abc"},
+		{[]string{"codex", "exec", "echo"}, "codex exec echo"},
+		{[]string{"codex", "mcp", "list"}, "codex mcp list"},
+		{[]string{"claude", "hi"}, "claude hi"},
+	} {
+		if got := strings.Join(interactiveArgs(tc.args), " "); got != tc.want {
+			t.Fatalf("%v: %s", tc.args, got)
 		}
 	}
 }

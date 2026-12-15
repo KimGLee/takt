@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
-	"strings"
 
+	"takt.now/takt/internal/accounts"
+	"takt.now/takt/internal/install"
 	"takt.now/takt/internal/protect"
 )
 
@@ -49,10 +49,41 @@ func runAgent(args []string) {
 		return
 	}
 	// Link sibling MCP and CLI processes, including on systems without /proc.
-	os.Setenv("TAKT_AGENT_SESSION", rand.Text())
+	id := rand.Text()
+	os.Setenv("TAKT_AGENT_SESSION", id)
+	install.UnwrapAgent(userHome(), cmdArgs)
+	identity := agentName(*name, cmdArgs[0])
+	if stdinIsTerminal() && stdoutIsTerminal() && os.Getenv("TAKT_CODEX_DAEMON") != "shared" {
+		cmdArgs = interactiveArgs(cmdArgs)
+	}
+	account, err := accounts.Apply(cmdArgs)
+	if err != nil {
+		fatal(err)
+	}
+	os.Setenv("TAKT_AGENT_NAME", identity)
+	if ok, err := startScratch(id, identity, account); err != nil {
+		fmt.Fprintln(os.Stderr, "takt: could not prepare agent scratch:", err)
+	} else if ok {
+		sweepScratch()
+	}
 	if err := protect.RunAgent(*name, *memHigh, *memMax, cmdArgs); err != nil {
 		fatal(err)
 	}
+}
+
+// Shared app-server processes belong to a previous terminal and may carry
+// its account and scratch directory. Leave noninteractive subcommands alone.
+func interactiveArgs(argv []string) []string {
+	if agentName("", argv[0]) != "codex" || slices.Contains(argv, "--no-daemon") {
+		return argv
+	}
+	if len(argv) > 1 {
+		switch argv[1] {
+		case "exec", "e", "review", "login", "logout", "mcp", "mcp-server", "app-server", "exec-server", "remote-control", "completion", "debug", "sandbox", "features", "apply", "cloud", "help", "--help", "-h", "-V", "--version":
+			return argv
+		}
+	}
+	return slices.Insert(slices.Clone(argv), 1, "--no-daemon")
 }
 
 // startHerdrAgent starts exactly once. An attach failure must never launch a
@@ -69,9 +100,8 @@ func startHerdrAgent(o *agentOptions, argv []string) error {
 		}
 	}
 	args = append(args, "--")
-	// Keep Codex commands inside the terminal's Takt scope.
-	if name := strings.TrimSuffix(filepath.Base(argv[0]), ".exe"); strings.EqualFold(name, "codex") && !slices.Contains(argv, "--no-daemon") {
-		argv = slices.Insert(slices.Clone(argv), 1, "--no-daemon")
+	if os.Getenv("TAKT_CODEX_DAEMON") != "shared" {
+		argv = interactiveArgs(argv)
 	}
 	cmd := exec.Command("hc", append(args, argv...)...)
 	cmd.Stderr = os.Stderr
