@@ -8,7 +8,7 @@ description: "Run Claude Code, Codex and their subagents in parallel without ove
 # Use Takt with agents
 
 Takt can protect an agent, give it a private scratch folder and track its
-[subscription limits](/accounts/) on one computer. Start with `takt panel`.
+[subscription limits]({{ '/accounts/' | relative_url }}) on one computer. Start with `takt panel`.
 The Accounts and Agents views work without a coordinator. The Fleet view
 shows the machines and jobs on your coordinator, including a single local worker.
 
@@ -46,7 +46,7 @@ older versions. A shared server can retain a previous session's settings.
 On Linux with a systemd user manager, each session runs in its own scope.
 On macOS a watcher samples the process tree once per second and can stop a
 child over budget. On Windows a Job Object caps committed memory. See
-[session protection](/safety/) for the differences. Running
+[session protection]({{ '/safety/' | relative_url }}) for the differences. Running
 `takt protect --self` from an existing agent can protect it going forward.
 It cannot change the environment the agent inherited.
 
@@ -55,7 +55,7 @@ It cannot change the environment the agent inherited.
 Run `takt herdr setup` as the user on the agent machine to add or repair
 the launchers independently of fleet setup. Both Herdr TUI and Core can be
 installed later. Connect Herdr to that machine and let Takt schedule builds.
-The optional [Herdr panels](/herdr-panels/) use the same commands.
+The optional [Herdr panels]({{ '/herdr-panels/' | relative_url }}) use the same commands.
 
 The installer appends one source line to the login shell's startup files.
 Bash uses `~/.bashrc` and its login profile, Zsh uses `.zshrc`, Fish uses
@@ -100,7 +100,7 @@ Start a new agent session afterwards. Sessions that were already open don't have
 
 `takt uninstall` also takes back exactly what Takt added. The repository has a Claude Code plugin with all of it too, in `plugins/claude-code`.
 
-Agents on any joined machine submit to the whole fleet. See [How Takt works](/how-it-works/#agents-on-more-than-one-machine).
+Agents on any joined machine submit to the whole fleet. See [How Takt works]({{ '/how-it-works/#agents-on-more-than-one-machine' | relative_url }}).
 
 ### Trusting the hook in Codex
 
@@ -138,11 +138,11 @@ Then ask your agent to run the project's tests. It should run them with `takt ru
 
 ## The hook
 
-The skill tells agents what to send to Takt. The hooks make sure, even when an agent forgets: one protects each session as it starts and gives it a [scratch folder](/hook/#a-scratch-folder-for-each-session) that Takt removes later, the other moves heavy commands into Takt jobs. See [The hooks](/hook/) for what they do, how git hooks are handled, and how to turn them off.
+The skill tells agents what to send to Takt. The hooks make sure, even when an agent forgets: one protects each session as it starts and gives it a [scratch folder]({{ '/hook/#a-scratch-folder-for-each-session' | relative_url }}) that Takt removes later, the other moves heavy commands into Takt jobs. See [The hooks]({{ '/hook/' | relative_url }}) for what they do, how git hooks are handled, and how to turn them off.
 
 ## Projects need an image
 
-A project's jobs run on any machine only when it has an image: a `.devcontainer/` or a `Dockerfile`. Without one, portable jobs need a Linux worker with MXC. Your agent adds one when it needs it. See [Project images](/images/).
+A project's jobs run on any machine only when it has an image: a `.devcontainer/` or a `Dockerfile`. Without one, portable jobs need a Linux worker with MXC. Your agent adds one when it needs it. See [Project images]({{ '/images/' | relative_url }}).
 
 ## What an agent gets
 
@@ -166,6 +166,6 @@ A project's jobs run on any machine only when it has an image: a `.devcontainer/
 
 `--here` runs directly on the submitting operating system. Drop it to request a different OS, even when this machine hosts a VM for that OS.
 
-A `--here` job that starts containers runs its work in Docker's processes: its result says so, and the run sizes nothing. On Linux those containers still count toward its memory cap. See [containers a `--here` job starts](/safety/#containers-a---here-job-starts).
+A `--here` job that starts containers runs its work in Docker's processes: its result says so, and the run sizes nothing. On Linux those containers still count toward its memory cap. See [containers a `--here` job starts]({{ '/safety/#containers-a---here-job-starts' | relative_url }}).
 
-See the [CLI](/cli/) and [MCP](/mcp/) references for every flag and tool.
+See the [CLI]({{ '/cli/' | relative_url }}) and [MCP]({{ '/mcp/' | relative_url }}) references for every flag and tool.

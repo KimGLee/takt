@@ -12,8 +12,8 @@ Open one pane beside your code, then choose **Accounts**, **Agents** or
 and Agents work on a single computer without a coordinator.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="/assets/images/herdr-dark.png">
-  <img src="/assets/images/herdr-light.png" alt="Three Takt panes in Herdr with sample account limits, protected agents and fleet activity">
+  <source media="(prefers-color-scheme: dark)" srcset="{{ '/assets/images/herdr-dark.png' | relative_url }}">
+  <img src="{{ '/assets/images/herdr-light.png' | relative_url }}" alt="Three Takt panes in Herdr with sample account limits, protected agents and fleet activity">
 </picture>
 
 Try the terminal version with sample data. This preview reads no accounts,
@@ -98,7 +98,7 @@ can affect existing sessions, so read the displayed warning.
 
 Automatic switching starts off. Where supported, choose **Auto switch**
 on the provider's first row or press **a** there, then confirm. It stays
-within that provider. See [Agent accounts](/accounts/) to add profiles,
+within that provider. See [Agent accounts]({{ '/accounts/' | relative_url }}) to add profiles,
 choose their order and understand when Takt can switch.
 
 ### Install, update or remove
@@ -133,4 +133,4 @@ listening port, SSH keys, password manager or fleet membership changes.
 Displayed data includes profile names, limits, job names, process IDs and
 scratch paths. Account refreshes can contact configured providers. Account
 tokens and job environment variables stay out of the panel response.
-[Job secrets](/secrets/) still go to the worker selected for that job.
+[Job secrets]({{ '/secrets/' | relative_url }}) still go to the worker selected for that job.

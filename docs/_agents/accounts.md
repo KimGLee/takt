@@ -153,4 +153,4 @@ command to revoke a login.
 
 Takt stores the registry and usage cache under `takt/accounts` in your
 user configuration directory. Agent logins do not enter the fleet. Project
-[secrets](/secrets/) continue to be sealed to the worker that runs each job.
+[secrets]({{ '/secrets/' | relative_url }}) continue to be sealed to the worker that runs each job.

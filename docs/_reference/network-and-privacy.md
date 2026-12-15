@@ -36,19 +36,19 @@ A coordinator installed for the whole machine on Windows adds two Windows Firewa
 Connect Herdr to the machine where the agents run. Jobs submitted there use the
 same Takt fleet and secret handling as jobs submitted in an ordinary terminal.
 Takt does not copy machine lists, manage SSH access or move conversations.
-The optional [Herdr panel](/herdr-panels/) uses the existing Herdr connection.
+The optional [Herdr panel]({{ '/herdr-panels/' | relative_url }}) uses the existing Herdr connection.
 The client can see account labels and limits, agent names, scratch paths,
 project names and fleet activity. A client with command access can request
 an account change on that host. Herdr permissions still govern that access.
 
 ## Agent accounts
 
-The [account manager](/accounts/) reads local usage records and can ask the
+The [account manager]({{ '/accounts/' | relative_url }}) reads local usage records and can ask the
 Codex app server and Antigravity CLI for subscription limits. These tools
 may contact their provider using the host's sign-in. Usage checks can run on
 opening or refreshing Accounts and during opt-in automatic selection.
 Takt stores profile references and usage summaries locally. Takt does not
-send provider profiles to the coordinator. Project [job secrets](/secrets/)
+send provider profiles to the coordinator. Project [job secrets]({{ '/secrets/' | relative_url }})
 still travel encrypted to the selected worker.
 
 ## To the internet
@@ -71,7 +71,7 @@ still travel encrypted to the selected worker.
 ## What leaves your machine, and what doesn't
 
 - **Your code** goes to the coordinator as a git snapshot, and from there to the worker that runs the job. It never leaves your fleet.
-- **Secrets** go to the coordinator sealed to the one worker that runs the job. The coordinator can't read them. See [Keep secrets](/secrets/).
+- **Secrets** go to the coordinator sealed to the one worker that runs the job. The coordinator can't read them. See [Keep secrets]({{ '/secrets/' | relative_url }}).
 - **Machine statistics** (CPU, memory, disk, network) go from each worker to its own coordinator, for the dashboard and the scheduler. Nowhere else.
 - **Agents.** Teaching your agents runs their own CLIs (`claude mcp add`, `codex mcp add`) and writes files in their folders. Takt itself sends nothing. `--no-agents` skips it.
 

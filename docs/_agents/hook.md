@@ -20,7 +20,7 @@ Takt: this session is protected: when memory runs short, Takt's jobs stop before
 Takt: webapp has an image (.devcontainer/devcontainer.json), so its jobs run on any machine that fits.
 ```
 
-When the project has no image, the second line says to create `.devcontainer/` before running jobs, since portable jobs otherwise require an offline Linux MXC sandbox. See [Project images](/images/).
+When the project has no image, the second line says to create `.devcontainer/` before running jobs, since portable jobs otherwise require an offline Linux MXC sandbox. See [Project images]({{ '/images/' | relative_url }}).
 
 ## A scratch folder for each session
 
@@ -33,8 +33,8 @@ Takt: this session's scratch folder is /home/you/.cache/takt/scratch/445f92d67f2
 | What | How |
 | :--- | :--- |
 | Where the folders live | The user cache under `takt/scratch`, or the folder `TAKT_SCRATCH_DIR` names, such as one on a bigger disk |
-| What the agent's commands see | The [agent launcher](/agents/) sets `TAKT_SCRATCH`, `TMPDIR`, `TEMP` and `TMP` before startup. A hook alone can export the folder to Claude shell commands and tell Codex the path |
-| When a folder goes | After three days without activity, once its process is gone. Each launcher invocation gets a new directory. Each new session removes the folders past their time, and [`takt gc`](/cli/#takt-gc) does it now |
+| What the agent's commands see | The [agent launcher]({{ '/agents/' | relative_url }}) sets `TAKT_SCRATCH`, `TMPDIR`, `TEMP` and `TMP` before startup. A hook alone can export the folder to Claude shell commands and tell Codex the path |
+| When a folder goes | After three days without activity, once its process is gone. Each launcher invocation gets a new directory. Each new session removes the folders past their time, and [`takt gc`]({{ '/cli/#takt-gc' | relative_url }}) does it now |
 | Detached local jobs | Takt keeps a session folder used as a local job’s working directory, `TAKT_SCRATCH` or `TMPDIR`, or named by absolute path in its command or environment while that job is queued or running. If the coordinator is unavailable, cleanup keeps leased folders until it can check again. |
 | What is never removed | A folder holding a checkout with uncommitted changes, or with commits that are on no remote. `takt gc` names it |
 
@@ -118,7 +118,7 @@ Takt: this starts a test runner in your session. [...] Run it as:
   takt run --name "webapp: upload_test" -- bin/rails test test/system/upload_test.rb
 ```
 
-To have the hook deny every heavy command instead of moving it, set `TAKT_HOOK=deny` in the environment (every project), or `hook: deny` in a project's [`takt.yml`](/takt-yml/).
+To have the hook deny every heavy command instead of moving it, set `TAKT_HOOK=deny` in the environment (every project), or `hook: deny` in a project's [`takt.yml`]({{ '/takt-yml/' | relative_url }}).
 
 ## When a session is at its memory cap
 
@@ -134,7 +134,7 @@ It speaks when the session's scope is within 5% of its memory limit and its proc
 
 | To | Do |
 | :--- | :--- |
-| Keep some commands in the session, such as fast unit tests | List them under [`local`](/takt-yml/#commands-that-stay-local) in the project's `takt.yml` |
+| Keep some commands in the session, such as fast unit tests | List them under [`local`]({{ '/takt-yml/#commands-that-stay-local' | relative_url }}) in the project's `takt.yml` |
 | Refuse heavy commands instead of moving them | `TAKT_HOOK=deny`, or `hook: deny` in `takt.yml` |
 | Give sessions no scratch folder | `TAKT_SCRATCH=off` in the agent's environment |
 | Remove the hooks, the skill and the MCP server | `takt skill remove`. `takt skill install` adds them back. |
