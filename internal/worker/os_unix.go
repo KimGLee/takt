@@ -140,9 +140,9 @@ func probeFeatures() []string {
 		feats = append(feats, "macos-native", "macos")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if path, err := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "xcodebuild").Output(); err == nil && strings.Contains(string(path), "/Contents/Developer/") {
+		if path, err := developerToolOutput(ctx, "/usr/bin/xcrun", "--find", "xcodebuild"); err == nil && strings.Contains(string(path), "/Contents/Developer/") {
 			feats = append(feats, "xcode")
-			if devices, err := exec.CommandContext(ctx, "/usr/bin/xcrun", "simctl", "list", "devices", "available").Output(); err == nil && strings.Contains(string(devices), "-- iOS ") {
+			if devices, err := developerToolOutput(ctx, "/usr/bin/xcrun", "simctl", "list", "devices", "available"); err == nil && strings.Contains(string(devices), "-- iOS ") {
 				feats = append(feats, "ios-simulator")
 			}
 		}
@@ -159,6 +159,16 @@ func probeFeatures() []string {
 		feats = append(feats, "windows", "windows-vm", model.WindowsSetupFeature)
 	}
 	return feats
+}
+
+// xcrun can leave an Xcode license check holding its output pipes open.
+// Bound both the process group and the wait for inherited descriptors.
+func developerToolOutput(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 250 * time.Millisecond
+	return cmd.Output()
 }
 
 func nativeMacSupported() bool {
