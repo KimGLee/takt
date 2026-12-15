@@ -128,24 +128,27 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 	s := snapshot{View: "accounts", Demo: demo, Rows: []row{}}
 	providers := 0
 	for _, p := range data.Providers {
-		if len(p.Accounts) == 0 {
-			continue
-		}
-		providers++
-		for i, a := range p.Accounts {
+		first := len(s.Rows)
+		for _, a := range p.Accounts {
+			if len(a.Windows) == 0 {
+				continue
+			}
+			if len(s.Rows) == first {
+				providers++
+			}
 			active := a.ID == p.Active
 			r := row{Title: clean(p.Name), Provider: p.ID, Account: a.ID, Subtitle: join(a.Name, a.Plan), Warning: clean(a.Warning), Impact: clean(p.Impact)}
-			if active && (p.Switchable || len(a.Windows) > 0) {
+			if active {
 				r.Badge = "Selected"
 				r.Highlight = true
 			}
 			if p.Switchable && len(p.Accounts) > 1 && !demo {
 				r.Switch = !active
-				if i == 0 && p.AutoSupported {
+				if len(s.Rows) == first && p.AutoSupported {
 					r.Auto = &p.Auto
 				}
 			}
-			if a.Stale && a.Updated == "" && len(a.Windows) > 0 && r.Warning == "" {
+			if a.Stale && a.Updated == "" && r.Warning == "" {
 				r.Warning = "Last known limits"
 			}
 			for _, w := range a.Windows {
@@ -160,13 +163,8 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 				r.Meters = append(r.Meters, m)
 			}
 			r.Meters = groupWindows(r.Meters)
-			if len(r.Meters) == 0 {
-				r.Detail = "Usage unavailable"
-				r.Hint = r.Warning
-				r.Warning = ""
-			}
 			if t, err := time.Parse(time.RFC3339, a.Updated); err == nil {
-				if a.Stale && len(r.Meters) > 0 {
+				if a.Stale {
 					r.Detail = "Updated " + duration(now.Sub(t)) + " ago"
 					if now.Before(t) {
 						r.Detail = "Check the host clock"
@@ -182,7 +180,7 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 	}
 	s.Summary = join(count(len(s.Rows), "account"), count(providers, "provider"))
 	if len(s.Rows) == 0 {
-		s.Empty = "No accounts yet. Run takt accounts --help on this host to add one."
+		s.Empty = "No usage readings yet. Run takt accounts on this host to check your accounts."
 	}
 	return s
 }

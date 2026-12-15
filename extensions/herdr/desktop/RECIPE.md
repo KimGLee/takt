@@ -24,8 +24,7 @@ asks before removal. Fleet lists machines, running jobs and the queue.
 ## How it behaves
 
 Choose a tab to change views. The command palette opens each view in a new
-right split. Hover meters for reset details and hover unavailable usage to
-read the reason. Select Switch or Auto switch to review the host and impact.
+right split. Hover meters for reset details and omit profiles without readings. Select Switch or Auto switch to review the host and impact.
 Confirm to apply or cancel to leave it alone. Automatic switching starts off
 and is offered only for eligible providers with multiple profiles.
 

@@ -23,7 +23,7 @@ func sampleAccounts() accounts.Snapshot {
 		Impact: "Future sessions only.",
 		Accounts: []accounts.Account{
 			{ID: "Primary", Name: "Home", Usage: accounts.Usage{Plan: "Pro", Windows: []accounts.Window{{Name: "Session", Used: 27.5, Reset: "2026-03-01T04:30:00Z"}}}},
-			{ID: "Work", Name: "Office", Stale: true, Warning: "No usage record."},
+			{ID: "Work", Name: "Office", Usage: accounts.Usage{Windows: []accounts.Window{{Name: "Weekly", Used: 0}}}},
 		},
 	}}}
 }
@@ -42,7 +42,7 @@ func TestAccounts(t *testing.T) {
 	if m := active.Meters[0]; m.Used != 27.5 || m.Hint != "3h 00m" {
 		t.Fatal(m)
 	}
-	if other.Warning != "" || other.Detail != "Usage unavailable" || !strings.Contains(other.Hint, "No usage") {
+	if len(other.Meters) != 1 || other.Meters[0].Used != 0 {
 		t.Fatal(other)
 	}
 	a.Providers[0].AutoSupported = false
@@ -279,5 +279,19 @@ func TestStripUsesLatestSamplesAndOnlyMeasuredRates(t *testing.T) {
 	m.Online = false
 	if got := fleet(model.StatusSummary{Machines: []model.MachineStatus{{Machine: m}}}, time.Now()); len(got.Rows[0].Stats) != 0 {
 		t.Fatal(got)
+	}
+}
+
+func TestHideAccountsWithoutUsage(t *testing.T) {
+	a := sampleAccounts()
+	a.Providers[0].Accounts[0].Windows = nil
+	a.Providers = append(a.Providers, accounts.Provider{ID: "codex", Accounts: []accounts.Account{{ID: "missing"}}})
+	s := accountRows(a, time.Now(), false)
+	if len(s.Rows) != 1 || s.Rows[0].Account != "Work" || !s.Rows[0].Switch || s.Rows[0].Auto == nil || s.Summary != "1 account · 1 provider" {
+		t.Fatal(s)
+	}
+	a.Providers[0].Accounts[1].Windows = nil
+	if s := accountRows(a, time.Now(), false); len(s.Rows) != 0 || s.Empty == "" {
+		t.Fatal(s)
 	}
 }

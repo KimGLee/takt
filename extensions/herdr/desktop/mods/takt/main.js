@@ -43,16 +43,20 @@ function meter(m, tint, slim, t) {
 
 const priorityColor = (p, t) => ({ P0: "#ff6938", P1: "#63aafa", P2: "#31c9bd", P3: "#939aa8" })[p] || t.muted;
 
-function jobCard(j, t) {
+// Follow dashboard.html .jrow. The pane width takes the place of the viewport.
+function jobCard(j, width, t) {
   const color = priorityColor(j.priority, t);
-  return v_flex().flex_none().gap(4).px(9).py(7).rounded(6).bg(t.raised)
+  const main = h_flex().flex_grow(1).flex_basis(width <= 640 ? "100%" : 280).min_w(0).items_baseline().gap(8)
+    .child(div().flex_none().rounded(3).px(4).bg(color).text_color("#11151c").text_size(11).font_semibold().child(j.priority))
+    .child(label(j.title).font_semibold());
+  const meta = h_flex().max_w("100%").min_w(0).items_baseline().gap(12).text_size(11).text_color(t.muted)
+    .child(label(j.detail || "shared"))
+    .child(label(j.hint || "").flex_none());
+  return h_flex().flex_wrap().items_baseline().flex_none().gap_x(14).gap_y(3).px(10).py(7).rounded(7).bg(t.raised)
     .border_l(4).border_color(color).tooltip([j.title, j.subtitle, j.detail, j.warning].filter(Boolean).join(" · "))
-    .child(h_flex().items_center().gap(7)
-      .child(div().rounded(3).px(4).bg(color).text_color("#11151c").text_size(11).font_semibold().child(j.priority))
-      .child(label(j.title).flex_1().font_semibold())
-      .child(label(j.hint || "").text_size(11).text_color(t.muted)))
-    .child(label(j.detail || j.subtitle).text_size(11.5).text_color(t.muted))
-    .when(!!j.warning, e => e.child(div().text_size(12).text_color(t.amber).child(j.warning)));
+    .child(main)
+    .when(!!j.warning, e => e.child(div().w("100%").text_size(12).text_color(t.amber).child(j.warning)))
+    .child(meta);
 }
 
 function allocation(name, key, total, jobs, t) {
@@ -110,7 +114,7 @@ function lane(machine, jobs, compact, width, t) {
     if (jobs.length && machine.cores) block.child(allocation("CPU", "cpu", machine.cores, jobs, t));
     if (jobs.length && machine.total_mb) block.child(allocation("MEM", "memory", machine.total_mb, jobs, t));
   }
-  for (const j of jobs) block.child(jobCard(j, t));
+  for (const j of jobs) block.child(jobCard(j, width, t));
   return block;
 }
 
@@ -261,17 +265,18 @@ export default class Takt extends View {
       .child(button("compact", this.compact ? "Expand" : "Compact", cx => {
         this.compact = !this.compact; cx.notify();
       }, t).bg(t.raised)));
-    const wide = this.width >= 680;
+    const wide = this.width > 980 && (!this.compact || queue.length > 0);
+    const queueWidth = this.compact && this.width >= 1024 ? 400 : 320;
     const lanes = v_flex().min_w(0);
-    for (const m of hosts) lanes.child(lane(m, running.filter(j => j.machine === m.title), this.compact, wide ? this.width * .69 - 16 : this.width, t));
-    for (const j of running) if (!hosts.some(m => m.title === j.machine)) lanes.child(jobCard(j, t));
+    for (const m of hosts) lanes.child(lane(m, running.filter(j => j.machine === m.title), this.compact, wide ? this.width - queueWidth - 28 : this.width, t));
+    for (const j of running) if (!hosts.some(m => m.title === j.machine)) lanes.child(jobCard(j, this.width, t));
     const waiting = v_flex().gap(6).py(10)
       .child(h_flex().text_color(t.muted).text_size(12)
         .child(label("QUEUE").flex_1().font_semibold()).child(label(String(queue.length))));
-    for (const j of queue) waiting.child(jobCard(j, t));
-    if (wide) content.child(h_flex().flex_none().gap(16).items_start()
-      .child(lanes.flex_1()).child(waiting.w("31%").pl(14).border_l(1).border_color(t.border)));
-    else if (queue.length) content.child(waiting.flex_none()).child(lanes.flex_none());
+    for (const j of queue) waiting.child(jobCard(j, this.width, t));
+    if (wide) content.child(h_flex().flex_none().gap(28).items_start()
+      .child(lanes.flex_1()).child(waiting.w(queueWidth).pl(14).border_l(1).border_color(t.border)));
+    else if (queue.length) content.child(lanes.flex_none()).child(waiting.flex_none());
     else content.child(lanes.flex_none());
   }
 

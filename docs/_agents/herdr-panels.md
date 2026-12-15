@@ -48,6 +48,24 @@ If the second command fails, check that the host's login shell can find
 the updated Takt binary. A disconnected host shows an error. When you
 move to another host, an outstanding switch confirmation is discarded.
 
+### Keep one panel across tabs
+
+A split belongs to one tab. For a shared dock, duplicate the main layout in
+Herdr and add this block after the workspace in the root row’s `children` array
+in your personal layout.
+
+```json
+{
+  "id": "takt", "type": "block", "size": {"px": 354},
+  "min": 260, "max": 800, "resizable": true,
+  "content": {"mod": "takt"}
+}
+```
+
+The dock follows the selected space across tabs. Toggle it with
+`herdr-app do layout.toggle '{"id":"takt"}'`. Switch back to the main
+layout at any time.
+
 ## Herdr TUI
 
 Run the following on the computer running the Herdr TUI server.
@@ -75,7 +93,8 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
 
 ## What you see
 
-- **Accounts** shows usage and reset times. A tick on Weekly marks a
+- **Accounts** shows profiles with usage readings, including 0%. Use
+  `takt accounts` for the full list. A tick on Weekly marks a
   separate model allowance such as Fable Weekly. Hover the bar for the
   model percentage and both reset times. The terminal prints the model
   below the bar. After five minutes Takt shows the age of the reading.
@@ -87,8 +106,9 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   alone. In a terminal, use `takt sessions` to inspect protection and
   `takt gc --dry-run` to preview cleanup.
 - **Fleet** groups running jobs under their machines in Herdr desktop.
-  The queue sits alongside them in a wide pane and above them in a
-  narrow split. Colors match the dashboard priorities. The charts show recent
+  The queue sits alongside them above 980 px and below them otherwise.
+  Job details wrap when space runs out and start on a new line at 640 px
+  or narrower. Colors match the dashboard priorities. The charts show recent
   CPU, memory, GPU, disk and network readings where available. The segmented bars show job usage where measured
   and reservations otherwise. Choose **Compact** to hide resource details.
   The web dashboard remains the place for machine controls. If the

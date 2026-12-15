@@ -61,3 +61,13 @@ use the staged desktop folder for the
 uses the `herdr-plugin` topic and can discover the manifest in its
 subdirectory. Keep the two topics off public repositories until the
 corresponding listings are approved.
+
+## Visual references
+
+Compare Fleet with `internal/coord/dashboard.html` at the same viewport
+width. Use the Herdr pane width as the viewport. The desktop panel uses
+native controls, compact history graphs and a read-only job summary.
+Commands, environment variables and secret names stay on the host.
+Compare Accounts with Omarchy's `shell/plugins/agents/Panel.qml`. Takt
+omits profiles without limit readings. The CLI keeps every profile
+available for management. Herdr supplies the theme and provider icons.
