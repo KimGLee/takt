@@ -29,7 +29,7 @@ func fakeSystem(t *testing.T, osRelease, unameS, unameM string, fakes ...string)
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range []string{"sh", "sed", "awk", "tr", "head", "cat", "mkdir", "mktemp", "rm", "cut", "grep", "tee", "install", "env", "tar", "sha256sum", "chmod", "cp", "curl", "gpg"} {
+	for _, tool := range []string{"sh", "sed", "awk", "tr", "head", "cat", "mkdir", "mktemp", "rm", "cut", "tee", "install", "env", "tar", "sha256sum", "chmod", "cp", "curl", "gpg"} {
 		if p, err := exec.LookPath(tool); err == nil {
 			if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil {
 				t.Fatal(err)
@@ -42,6 +42,17 @@ func fakeSystem(t *testing.T, osRelease, unameS, unameM string, fakes ...string)
 			t.Fatal(err)
 		}
 	}
+	// The simulated Arch install starts without a configured repository,
+	// even on a developer machine that already gets Takt through pacman.
+	grep, err := exec.LookPath("grep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("grep", `for arg do
+  [ "$arg" != /etc/pacman.conf ] || exit 1
+done
+exec "$TEST_GREP" "$@"
+`)
 	write("uname", "case \"$1\" in -s) echo "+unameS+";; -m) echo "+unameM+";; esac\n")
 	write("id", "echo 1000\n")
 	write("systemctl", "exit 3\n")
@@ -53,7 +64,7 @@ func fakeSystem(t *testing.T, osRelease, unameS, unameM string, fakes ...string)
 	if err := os.WriteFile(release, []byte(osRelease), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return []string{"PATH=" + bin, "TAKT_OS_RELEASE=" + release, "HOME=" + dir, "TMPDIR=" + dir}, log
+	return []string{"PATH=" + bin, "TEST_GREP=" + grep, "TAKT_OS_RELEASE=" + release, "HOME=" + dir, "TMPDIR=" + dir}, log
 }
 
 // runInstall runs install.sh with env alone, and returns what it printed
