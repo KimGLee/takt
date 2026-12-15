@@ -11,6 +11,11 @@ Open one pane beside your code, then choose **Accounts**, **Agents** or
 **Fleet**. Open a second copy to keep two views side by side. Accounts
 and Agents work on a single computer without a coordinator.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="/assets/images/herdr-dark.png">
+  <img src="/assets/images/herdr-light.png" alt="Three Takt panes in Herdr with sample account limits, protected agents and fleet activity">
+</picture>
+
 Try the terminal version with sample data. This preview reads no accounts,
 sessions or fleet information and disables switching.
 
