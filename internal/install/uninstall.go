@@ -44,7 +44,7 @@ func Uninstall(exe string, running func() bool) (removed, notes []string, err er
 		return nil, nil, fmt.Errorf("a coordinator still runs here (takt serve, started by hand): stop it, then run takt uninstall again")
 	}
 
-	agentsGone, agentNotes := RemoveAgents(home)
+	agentsGone, agentNotes := RemoveUserIntegrations(home)
 	removed = append(removed, agentsGone...)
 	notes = append(notes, agentNotes...)
 

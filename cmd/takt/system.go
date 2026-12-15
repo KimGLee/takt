@@ -433,7 +433,7 @@ func setupWindowsSystem(exe string) {
 // fail, it gives the line that does it.
 func uninstallWindowsSystem(exe string, keepAccount bool) {
 	home, _ := os.UserHomeDir()
-	gone, agentNotes := install.RemoveAgents(home) // the MCP servers Takt added: takt.exe takes those back itself
+	gone, agentNotes := install.RemoveUserIntegrations(home) // the MCP servers Takt added: takt.exe takes those back itself
 	for _, g := range gone {
 		fmt.Println("takt: removed " + g)
 	}

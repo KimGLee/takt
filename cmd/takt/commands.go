@@ -177,10 +177,14 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 	}
 }
 
-type agentOptions struct{ name, memHigh, memMax *string }
+type agentOptions struct {
+	name, memHigh, memMax *string
+	herdr                 *bool
+}
 
 func defineAgentFlags(fs *flag.FlagSet) *agentOptions {
 	return &agentOptions{
+		herdr:   fs.Bool("herdr", false, "Start a kept Herdr Core terminal and attach when interactive"),
 		name:    fs.String("name", "", "Name its scope (default: the command's name)"),
 		memHigh: fs.String("mem-high", "", "Slow the session down above this much memory, such as 12G (default: a fifth of the machine's memory, at least 4G)"),
 		memMax:  fs.String("mem-max", "", "Never let the session use more than this much memory, such as 16G (default: a quarter of it, at least 2G more)"),
@@ -321,17 +325,29 @@ var commands = []*command{
 	{
 		name: "herdr", group: "Machines",
 		summary: "Set up Herdr Core to start agents with Takt",
-		about:   "Set up local Herdr Core launch templates for Claude Code and Codex.",
-		usage:   []string{"takt herdr setup [--templates DIR]"},
+		about:   "Start protected agents and sync SSH targets with Herdr Core.",
+		usage:   []string{"takt herdr setup [--templates DIR] [--sync]", "takt herdr sync", "takt herdr unsync"},
+	},
+	{
+		name:    "herdr sync",
+		summary: "Refresh Herdr Core machines once",
+		about:   "Add permitted SSH targets and forget revoked or paused ones. Leave personal entries alone.",
+		usage:   []string{"takt herdr sync"},
+	},
+	{
+		name:    "herdr unsync",
+		summary: "Stop fleet sync",
+		about:   "Stop automatic sync and remove Takt's Herdr Core machine entries. Keep terminals, templates and SSH permissions.",
+		usage:   []string{"takt herdr unsync"},
 	},
 	{
 		name:    "herdr setup",
 		summary: "Install Herdr Core templates and agent session hooks",
 		about:   "Install Herdr Core templates and Takt's hooks for the installed coding agents.",
-		details: "Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.",
-		usage:   []string{"takt herdr setup [--templates DIR]"},
+		details: "Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place. With --sync, Takt checks the coordinator every two minutes and uses SSH aliases named MACHINE-via-takt. Set up SSH keys and grants separately.",
+		usage:   []string{"takt herdr setup [--templates DIR] [--sync]"},
 		flags:   func(fs *flag.FlagSet) { defineHerdrSetupFlags(fs) },
-		options: []optionGroup{{"Setup", []string{"templates DIR"}}},
+		options: []optionGroup{{"Setup", []string{"templates DIR", "sync"}}},
 	},
 	{
 		name: "join", group: "Machines",
@@ -541,11 +557,11 @@ var commands = []*command{
 		name: "agent", group: "Agents", passthrough: true,
 		summary:  "Start an agent session that jobs can't starve",
 		about:    "Start a coding agent in a protected session.",
-		details:  "On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is.",
-		examples: []string{"takt agent -- claude", "takt agent --mem-max 16G -- codex"},
+		details:  "On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is. With --herdr, it starts a kept terminal in Herdr Core. An interactive shell attaches to it. A script gets its address and can use hc wait.",
+		examples: []string{"takt agent -- claude", "takt agent --mem-max 16G -- codex", "takt agent --herdr -- codex --no-daemon"},
 		usage:    []string{"takt agent [options] -- COMMAND..."},
 		flags:    func(fs *flag.FlagSet) { defineAgentFlags(fs) },
-		options:  []optionGroup{{"The session", []string{"name NAME", "mem-high SIZE", "mem-max SIZE"}}},
+		options:  []optionGroup{{"The session", []string{"name NAME", "mem-high SIZE", "mem-max SIZE", "herdr"}}},
 	},
 	{
 		name: "protect", group: "Agents",

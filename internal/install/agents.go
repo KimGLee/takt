@@ -337,6 +337,16 @@ func editMCPJSON(path string, change func(servers map[string]any) bool) (bool, e
 	return true, os.WriteFile(path, append(b, '\n'), 0o644)
 }
 
+// RemoveUserIntegrations runs on uninstall. Removing the coding agent
+// skill alone should leave the user's Herdr Core schedule in place.
+func RemoveUserIntegrations(home string) (removed, notes []string) {
+	removed, notes = RemoveAgents(home)
+	if err := UnscheduleHerdr(home); err != nil {
+		notes = append(notes, err.Error())
+	}
+	return removed, notes
+}
+
 // RemoveAgents takes back what Takt added for the agents here: Takt's
 // skill and hooks wherever they are, and the MCP servers Takt registered,
 // never a skill, hook or server the person added. takt skill remove and

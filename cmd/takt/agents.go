@@ -49,7 +49,7 @@ func runAgents(args []string) {
 		}
 		fmt.Println("takt: coding agents: " + res.Summary())
 	case "remove":
-		removed, notes := install.RemoveAgents(home)
+		removed, notes := install.RemoveUserIntegrations(home)
 		for _, r := range removed {
 			fmt.Println("takt: removed " + r)
 		}

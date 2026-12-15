@@ -27,15 +27,26 @@ func WindowsWorkerTask(dir string) string {
 }
 
 func windowsTask(dir, name, args, about string) string {
+	return windowsTriggeredTask(dir, name, args, about, "New-ScheduledTaskTrigger -AtLogOn -User $u")
+}
+
+// WindowsHerdrTask is printed for the user to run in PowerShell, like
+// the worker task. Use the windowless binary so no console flashes.
+func WindowsHerdrTask(dir string) string {
+	return windowsTriggeredTask(dir, herdrTaskName(), "herdr sync", "Refresh permitted Takt machines in Herdr Core.",
+		"New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 2)")
+}
+
+func windowsTriggeredTask(dir, name, args, about, trigger string) string {
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 	exe := strings.TrimRight(dir, `\`) + `\takt-worker.exe` // a Windows path, wherever this runs
 	return fmt.Sprintf(`$u = [Security.Principal.WindowsIdentity]::GetCurrent().Name; `+
 		`Register-ScheduledTask -TaskName %[1]s -Description %[2]s `+
 		`-Action (New-ScheduledTaskAction -Execute %[3]s -Argument %[4]s -WorkingDirectory %[5]s) `+
-		`-Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u) `+
+		`-Trigger (%[6]s) `+
 		`-Principal (New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited) `+
 		`-Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `+
 		`-ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew) `+
 		`-Force | Out-Null; Start-ScheduledTask -TaskName %[1]s`,
-		q(name), q(about), q(exe), q(args), q(dir))
+		q(name), q(about), q(exe), q(args), q(dir), trigger)
 }

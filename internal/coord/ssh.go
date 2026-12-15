@@ -346,3 +346,46 @@ func (c *Client) ListSSHAccess(ctx context.Context) ([]store.SSHAccess, error) {
 	err := c.doJSON(ctx, http.MethodGet, "/connect-access", nil, &result)
 	return result, err
 }
+
+// herdrTargets exposes only the caller's outgoing grants. Keep disconnected
+// targets in the list so a sleeping worker doesn't lose its registration.
+func (c *Coordinator) herdrTargets(w http.ResponseWriter, r *http.Request) {
+	source := clientMachine(r)
+	if source == "" {
+		source = c.selfName()
+	}
+	if !machineName.MatchString(source) {
+		http.Error(w, "cannot identify this fleet machine", http.StatusConflict)
+		return
+	}
+	grants, err := c.store.ListSSHAccess()
+	if err != nil {
+		writeJSON(w, nil, err)
+		return
+	}
+	targets := map[string]bool{}
+	for _, grant := range grants {
+		if grant.Source != source {
+			continue
+		}
+		m, ok, err := c.store.GetMachine(grant.Target)
+		if err != nil {
+			writeJSON(w, nil, err)
+			return
+		}
+		if ok && m.EphemeralJob == "" && !m.Paused() {
+			targets[m.Name] = c.hub.Connected(m.Name)
+		}
+	}
+	writeJSON(w, targets, nil)
+}
+
+// HerdrTargets maps permitted machines to whether their worker is linked.
+func (c *Client) HerdrTargets(ctx context.Context) (map[string]bool, error) {
+	var targets map[string]bool
+	err := c.doJSON(ctx, http.MethodGet, "/herdr/targets", nil, &targets)
+	if err == nil && targets == nil {
+		err = errors.New("coordinator returned no Herdr Core inventory")
+	}
+	return targets, err
+}

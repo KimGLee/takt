@@ -761,7 +761,7 @@ func removeWorkerFiles(ctx context.Context, home, exe string) (notes []string) {
 	}
 	notes = append(notes, removeTaktDocker(ctx)...)
 	removeTunnelKey(home)
-	_, agentNotes := install.RemoveAgents(home)
+	_, agentNotes := install.RemoveUserIntegrations(home)
 	notes = append(notes, agentNotes...)
 	notes = append(notes, install.RemoveOwnDirs()...)
 	if runtime.GOOS == "linux" {

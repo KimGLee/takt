@@ -123,3 +123,49 @@ func TestFleetSSHRequiresAccessAndRevocationClosesTheStream(t *testing.T) {
 		t.Fatalf("replacement inherited SSH grants: %+v, %v", got, err)
 	}
 }
+
+func TestHerdrTargetsFollowRolesAndGrants(t *testing.T) {
+	c, cfg := remoteFleet(t)
+	ctx := t.Context()
+	save := func(m model.Machine) {
+		t.Helper()
+		if err := c.store.UpsertMachine(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(model.Machine{Name: cfg.Name, PausedSince: time.Now()})
+	save(model.Machine{Name: "desk", Coordinator: true})
+	save(model.Machine{Name: "mini"})
+	local := httptest.NewServer(c.routes())
+	defer local.Close()
+	admin := &Client{base: local.URL, http: local.Client()}
+	client := NewRemoteClient(cfg)
+	check := func(cl *Client, want ...string) {
+		t.Helper()
+		got, err := cl.HerdrTargets(ctx)
+		if err != nil || len(got) != len(want) {
+			t.Fatalf("targets %v, %v, want %v", got, err, want)
+		}
+		for _, name := range want {
+			if online, ok := got[name]; !ok || online {
+				t.Fatalf("expected offline %s in %v", name, got)
+			}
+		}
+	}
+	check(client)
+	for _, pair := range [][2]string{{cfg.Name, "desk"}, {"desk", "mini"}, {"desk", cfg.Name}} {
+		if err := admin.SetSSHAccess(ctx, pair[0], pair[1], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(admin, "mini")
+	check(client, "desk")
+	save(model.Machine{Name: cfg.Name})
+	check(admin, "mini", cfg.Name)
+	save(model.Machine{Name: "mini", PausedSince: time.Now()})
+	check(admin, cfg.Name)
+	if err := c.store.DeleteMachine(cfg.Name); err != nil {
+		t.Fatal(err)
+	}
+	check(admin)
+}

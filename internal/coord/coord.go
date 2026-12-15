@@ -1940,6 +1940,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		}
 	}
 	mux.HandleFunc("POST /connect/{target}", withVersion(c.connectSSH))
+	mux.HandleFunc("GET /herdr/targets", withVersion(c.herdrTargets))
 	mux.HandleFunc("GET /connect-access", withVersion(admin(c.listSSHAccess)))
 	mux.HandleFunc("POST /connect-access", withVersion(admin(c.setSSHAccess)))
 	mux.HandleFunc("GET /status", withVersion(func(w http.ResponseWriter, r *http.Request) {

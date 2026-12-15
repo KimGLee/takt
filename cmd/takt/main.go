@@ -101,7 +101,7 @@ func main() {
 	case "connect":
 		runConnect(stateDir, args)
 	case "herdr":
-		runHerdr(args)
+		runHerdr(stateDir, args)
 	case "join":
 		runJoinHost(stateDir, args)
 	case "join-command":
@@ -456,7 +456,7 @@ func runUninstall(args []string) {
 	}
 	if runtime.GOOS == "windows" {
 		home, _ := os.UserHomeDir()
-		gone, agentNotes := install.RemoveAgents(home) // the agents' MCP servers: takt.exe can take those back itself
+		gone, agentNotes := install.RemoveUserIntegrations(home) // the agents' MCP servers: takt.exe can take those back itself
 		for _, g := range gone {
 			fmt.Println("takt: removed " + g)
 		}

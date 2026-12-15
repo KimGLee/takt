@@ -312,14 +312,44 @@ Global options:
 
 ### takt herdr
 
-Set up local Herdr Core launch templates for Claude Code and Codex.
+Start protected agents and sync SSH targets with Herdr Core.
 
 ```text
 Usage:
-  takt herdr setup [--templates DIR]
+  takt herdr setup [--templates DIR] [--sync]
+  takt herdr sync
+  takt herdr unsync
 
 Commands:
-  takt herdr setup  Install Herdr Core templates and agent session hooks
+  takt herdr sync    Refresh Herdr Core machines once
+  takt herdr unsync  Stop fleet sync
+  takt herdr setup   Install Herdr Core templates and agent session hooks
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt herdr sync
+
+Add permitted SSH targets and forget revoked or paused ones. Leave personal entries alone.
+
+```text
+Usage:
+  takt herdr sync
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt herdr unsync
+
+Stop automatic sync and remove Takt's Herdr Core machine entries. Keep terminals, templates and SSH permissions.
+
+```text
+Usage:
+  takt herdr unsync
 
 Global options:
   -h, --help          Print this help
@@ -330,14 +360,15 @@ Global options:
 
 Install Herdr Core templates and Takt's hooks for the installed coding agents.
 
-Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.
+Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place. With --sync, Takt checks the coordinator every two minutes and uses SSH aliases named MACHINE-via-takt. Set up SSH keys and grants separately.
 
 ```text
 Usage:
-  takt herdr setup [--templates DIR]
+  takt herdr setup [--templates DIR] [--sync]
 
 Setup:
   --templates DIR     Write to this Herdr Core templates directory
+  --sync              Keep permitted fleet machines in Herdr Core using SSH
 
 Global options:
   -h, --help          Print this help
@@ -849,12 +880,13 @@ Global options:
 
 Start a coding agent in a protected session.
 
-On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is.
+On Linux, the session gets memory that jobs can't take, and a cap of its own, so one runaway session can't take the machine with it. When memory runs short, jobs stop first. Elsewhere takt agent runs the command as it is. With --herdr, it starts a kept terminal in Herdr Core. An interactive shell attaches to it. A script gets its address and can use hc wait.
 
 ```text
 Examples:
   takt agent -- claude
   takt agent --mem-max 16G -- codex
+  takt agent --herdr -- codex --no-daemon
 
 Usage:
   takt agent [options] -- COMMAND...
@@ -867,6 +899,8 @@ The session:
   --mem-max SIZE      Never let the session use more than this much memory,
                       such as 16G (default: a quarter of it, at least 2G
                       more)
+  --herdr             Start a kept Herdr Core terminal and attach when
+                      interactive
 
 Global options:
   -h, --help          Print this help
