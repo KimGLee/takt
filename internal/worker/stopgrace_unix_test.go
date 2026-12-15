@@ -16,9 +16,7 @@ import (
 // outright. A stopped job gets TERM, so its trap runs, and KILL only for
 // what is still there StopGrace later.
 func TestTermThenKillLetsTrapsRun(t *testing.T) {
-	old := StopGrace
-	StopGrace = 500 * time.Millisecond
-	t.Cleanup(func() { StopGrace = old })
+	const grace = 500 * time.Millisecond
 	dir := t.TempDir()
 	left := filepath.Join(dir, "token")
 	ignored := filepath.Join(dir, "ignored")
@@ -36,7 +34,7 @@ func TestTermThenKillLetsTrapsRun(t *testing.T) {
 	}
 
 	cmd, done := run(`touch ` + left + `; trap 'rm -f ` + left + `; exit 143' TERM; while :; do sleep 0.05; done`)
-	if err := termThenKill(-cmd.Process.Pid); err != nil {
+	if err := termThenKillAfter(-cmd.Process.Pid, grace); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -51,13 +49,13 @@ func TestTermThenKillLetsTrapsRun(t *testing.T) {
 	// One that ignores TERM is killed once its grace is up.
 	start := time.Now()
 	cmd, done = run(`trap '' TERM; touch ` + ignored + `; while :; do sleep 0.05; done`)
-	_ = termThenKill(-cmd.Process.Pid)
+	_ = termThenKillAfter(-cmd.Process.Pid, grace)
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("not killed after its grace")
 	}
-	if d := time.Since(start); d < StopGrace {
+	if d := time.Since(start); d < grace {
 		t.Fatalf("killed after %s, before its grace", d)
 	}
 	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || ws.Signal() != syscall.SIGKILL {
