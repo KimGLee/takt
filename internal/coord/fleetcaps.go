@@ -54,9 +54,10 @@ type CapabilityMachine struct {
 
 // CapabilityRoute is a machine that could run a capability, and what it takes.
 type CapabilityRoute struct {
-	Machine string `json:"machine"`
-	Reason  string `json:"reason"`            // what keeps it from running it now
-	Command string `json:"command,omitempty"` // what a person runs to change that
+	MissingTool string `json:"missing_tool,omitempty"`
+	Machine     string `json:"machine"`
+	Reason      string `json:"reason"`            // what keeps it from running it now
+	Command     string `json:"command,omitempty"` // what a person runs to change that
 	// Setting is the per-machine setting to turn on (windows, macos or
 	// linux_vm): an agent may turn it on with the MCP machine_setting tool.
 	Setting string `json:"setting,omitempty"`
@@ -172,6 +173,7 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 	var r CapabilityRoute
 	switch {
 	case sched.RunsKind(m, j, n):
+	case nativeMacSetup(m, j, &r):
 	case gpuSetupRoute(m, n.Features, &r):
 	case dockerSetupRoute(m, j, &r):
 	default:
@@ -274,6 +276,32 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 		r.Soon = false
 	}
 	return nil, &r
+}
+
+// A native Mac missing developer tools needs its owner's help. Don't
+// suggest changing its execution mode and downloading VM images.
+func nativeMacSetup(m model.Machine, j model.Job, r *CapabilityRoute) bool {
+	if m.OS != "darwin" || !m.HasFeature("macos-native") || j.Container != nil {
+		return false
+	}
+	features := j.Needs.Features
+	simulator := slices.Contains(features, "ios-simulator")
+	if !simulator && !slices.Contains(features, "xcode") {
+		return false
+	}
+	ready := m
+	ready.Features = append(slices.Clone(m.Features), "xcode", "ios-simulator")
+	if !sched.RunsKind(ready, j, j.Needs) {
+		return false
+	}
+	tool, fix := "Xcode", "install or select full Xcode and finish first launch"
+	if simulator && m.HasFeature("xcode") {
+		tool, fix = "an iOS simulator", "install an iOS runtime in Xcode and create a simulator"
+	} else if simulator {
+		fix += " with an iOS runtime and simulator"
+	}
+	*r = CapabilityRoute{Reason: "needs setup: " + tool, MissingTool: tool, Command: fix, AskUser: true}
+	return true
 }
 
 // gpuSetupRoute is a machine with an NVIDIA card its Docker can't pass to
@@ -478,6 +506,10 @@ func RefuseImpossible(machines []model.Machine, j model.Job) string {
 		return ""
 	}
 	fc := fleetCapability(machines, j)
+	if len(fc.Available) == 0 && len(fc.Possible) > 0 && !slices.ContainsFunc(fc.Possible, func(r CapabilityRoute) bool { return r.MissingTool == "" }) {
+		r := fc.Possible[0]
+		return fmt.Sprintf("%s needs %s. Ask the user to %s on that Mac, then retry", r.Machine, r.MissingTool, r.Command)
+	}
 	if len(fc.Available)+len(fc.Possible) > 0 {
 		return ""
 	}

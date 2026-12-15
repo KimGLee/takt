@@ -33,6 +33,8 @@ New per-user installs run macOS jobs directly. Takt checks out the submitted sna
 
 Native jobs use the Mac's selected Xcode and available simulator devices. Takt skips the macOS and Xcode VM images. It keeps existing VM settings on upgrade. Use `--macos native` to switch an existing Mac. Switching modes leaves downloaded images on disk.
 
+Run `takt capabilities` to see which Macs have Xcode or an iOS simulator. When every eligible Mac needs developer tools, Takt tells the agent which Mac needs setup before queuing the job. The user installs or selects Xcode, reviews any license and finishes first launch. For other missing commands, check that the worker can find the tool on its `PATH`. Takt leaves installation to the user.
+
 For isolation, enable macOS VMs on each eligible Mac with Apple silicon. Takt downloads about 98 GB of images and runs at most two VMs per Mac. Each job gets a fresh VM, deleted afterwards. A failed VM job never falls back to native execution.
 
 A VM that doesn't boot within 5 minutes is replaced once by a fresh one, and the job's log says so. Only a second failure loses the job.

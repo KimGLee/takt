@@ -3,6 +3,7 @@ package coord
 import (
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -35,9 +36,12 @@ func logTail(path string, n int64) string {
 // failHints are what a failed job's log says the submitter should change
 // to run it again, as lines for takt run, takt wait and MCP wait.
 func failHints(j model.Job, tail string) []string {
+	if strings.Contains(tail, "You have not agreed to the Xcode license agreements") {
+		return []string{"Xcode needs a license review on " + j.Machine + ". Ask the user to open Xcode there and review the agreement before retrying."}
+	}
 	var out []string
 	if what := needsXcode(tail); what != "" && !slices.Contains(j.Needs.Features, "xcode") && !slices.Contains(j.Needs.Features, "ios-simulator") {
-		out = append(out, what+" comes with Xcode, which a darwin job doesn't have (only the command line tools): run it again with --feature xcode")
+		out = append(out, what+" comes with Xcode. Retry with --feature xcode. If no Mac offers it, ask the user to install or select full Xcode on a Mac")
 	}
 	return out
 }
@@ -56,6 +60,17 @@ func needsXcode(log string) string {
 		strings.Contains(log, "unable to find utility \"xcodebuild\""),
 		strings.Contains(log, "xcodebuild: not found"):
 		return "xcodebuild"
+	}
+	return ""
+}
+
+// Only name a simple executable from a shell diagnostic. Never suggest
+// a command copied from a job log.
+var missingExecutable = regexp.MustCompile(`(?m)(?:^|: )([A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}): (?:command )?not found\r?$`)
+
+func missingCommand(tail string) string {
+	if match := missingExecutable.FindStringSubmatch(tail); match != nil {
+		return match[1]
 	}
 	return ""
 }

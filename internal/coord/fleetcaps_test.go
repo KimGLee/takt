@@ -403,3 +403,25 @@ func TestCapabilityFixWords(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeMacMissingToolsAskTheUser(t *testing.T) {
+	mac := model.Machine{Name: "mini", Online: true, OS: "darwin", Arch: "arm64", Features: []string{"darwin", "arm64", "macos-native"}}
+	for _, tc := range []struct{ feature, tool string }{{"xcode", "Xcode"}, {"ios-simulator", "an iOS simulator"}} {
+		j := probeJob([]string{tc.feature})
+		_, r := machineRoute(mac, j)
+		if r == nil || !r.AskUser || r.Setting != "" || r.MissingTool != tc.tool {
+			t.Fatalf("route %+v", r)
+		}
+		if why := RefuseImpossible([]model.Machine{mac}, j); !strings.Contains(why, "mini needs "+tc.tool) || !strings.Contains(why, "Ask the user") {
+			t.Fatalf("refusal %q", why)
+		}
+		ready := mac
+		ready.Name = "other"
+		ready.Features = append(ready.Features, tc.feature)
+		if why := RefuseImpossible([]model.Machine{mac, ready}, j); why != "" {
+			t.Fatalf("ignored a ready Mac: %s", why)
+		}
+		mac = ready
+		mac.Name = "mini"
+	}
+}

@@ -64,3 +64,19 @@ func TestAFailedJobCarriesItsHint(t *testing.T) {
 		t.Fatalf("hints %q", done.FailHints)
 	}
 }
+
+func TestMissingCommand(t *testing.T) {
+	for log, want := range map[string]string{"sh: cargo: command not found\n": "cargo", "sh: line 1: go: not found\n": "go", "sh: run this: command not found": "", "module not found": ""} {
+		if got := missingCommand(log); got != want {
+			t.Errorf("%q: got %q want %q", log, got, want)
+		}
+	}
+}
+
+func TestXcodeLicenseRequiresUser(t *testing.T) {
+	j := model.Job{Machine: "mini", Needs: model.Needs{Features: []string{"xcode"}}}
+	h := failHints(j, "You have not agreed to the Xcode license agreements.")
+	if len(h) != 1 || !strings.Contains(h[0], "mini") || !strings.Contains(h[0], "Ask the user") {
+		t.Fatalf("license guidance %q", h)
+	}
+}
