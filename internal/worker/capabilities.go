@@ -122,14 +122,10 @@ func macOSVMsWanted() bool {
 	return c.MacOSVMs != nil && *c.MacOSVMs
 }
 
-// linuxVMOn says whether this machine runs container jobs in its Linux VM:
-// a Mac unless turned off, a Windows machine (in WSL 2) once turned on.
+// A fresh worker never starts downloading a Linux guest before joining.
 func linuxVMOn() bool {
 	c := readCapabilities()
-	if c.LinuxVM == nil {
-		return runtime.GOOS != "windows"
-	}
-	return *c.LinuxVM
+	return c.LinuxVM != nil && *c.LinuxVM
 }
 
 // ApplyCapabilities keeps caps and acts on them, saying what it did. With

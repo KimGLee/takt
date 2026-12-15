@@ -24,7 +24,7 @@ takt machine set build-box --windows on    # Windows VMs (off by default)
 takt machine set mac-mini --macos native   # run as the login user
 takt machine set mac-mini --macos on       # fresh macOS VMs
 takt machine set mac-mini --macos off      # disable shipped macOS jobs
-takt machine set laptop --linux-vm on      # the Linux VM for containers (on for a Mac, off for Windows)
+takt machine set laptop --linux-vm on      # the Linux VM for containers (off by default)
 ```
 
 ## macOS
@@ -35,13 +35,13 @@ With `--macos native`, Takt uses the Mac's selected Xcode and available simulato
 
 Run `takt capabilities` to see which Macs have Xcode or an iOS simulator. When every eligible Mac needs developer tools, Takt tells the agent which Mac needs setup before queuing the job. The user installs or selects Xcode, reviews any license and finishes first launch. For other missing commands, check that the worker can find the tool on its `PATH`. Takt leaves installation to the user.
 
-For a fresh guest, enable macOS VMs on each eligible Mac with Apple silicon. Takt downloads about 98 GB of images and runs at most two VMs per Mac. Each job gets a fresh VM, deleted afterwards. A failed VM job never falls back to native execution.
+For a fresh guest, enable macOS VMs on each eligible Mac with Apple silicon. All macOS guests share one Xcode image (about 71 GB). Takt can run two fresh guests per Mac. With MXC configured, automatic jobs prefer the sandbox when the host has the requested tools. Otherwise they can use an existing guest image. A missing image stops automatic submission and Takt explains the options. Each job gets a fresh VM, deleted afterwards. A failed VM job never falls back to native execution.
 
 A VM that doesn't boot within 5 minutes is replaced once by a fresh one, and the job's log says so. Only a second failure loses the job.
 
 macOS VMs run only from a logged-in session, so on a Mac Takt installs for you and starts at your login. With FileVault, the Mac needs a login after a restart. A Mac installed with `--whole-machine` starts at boot instead, and runs Linux container jobs only.
 
-Linux container jobs run in one Linux VM that starts on demand and stops after 15 idle minutes. It gets all of the Mac but what macOS keeps (at least 4 GB or a quarter of its memory, and 2 cores): macOS gives a VM memory only as it uses it, so the Mac lends what its jobs use, not the VM's size. When its disk runs short, Takt grows it by half if the Mac has room, and the dashboard says when it hasn't.
+After you enable it, Linux container jobs run in one Linux VM that starts on demand and stops after 15 idle minutes. It gets all of the Mac but what macOS keeps (at least 4 GB or a quarter of its memory, and 2 cores): macOS gives a VM memory only as it uses it, so the Mac lends what its jobs use, not the VM's size. When its disk runs short, Takt grows it by half if the Mac has room, and the dashboard says when it hasn't.
 
 ## Windows
 
@@ -69,7 +69,7 @@ On a Windows machine Takt runs as its own account, which can't act as you in you
 | On a Windows machine | Runs in |
 | :--- | :--- |
 | Windows host jobs | MXC by default, or explicit trusted native execution, with Job Object limits |
-| Windows VMs | QEMU with the Windows Hypervisor Platform, Windows 11 Home included. These VMs have no AVX: QEMU can't read a guest's extended state back from WHPX. Setup turns them on once the PC can run them and has 60 GB free for the Windows image; with less, they stay off until you turn them on. |
+| Windows VMs | QEMU with the Windows Hypervisor Platform, Windows 11 Home included. These VMs have no AVX: QEMU can't read a guest's extended state back from WHPX. Enable Windows guests explicitly after checking available disk space. |
 | Linux containers | WSL 2, in a distro of Takt's own, once its Linux VM is on. Takt never touches your own distros or your `.wslconfig`. The distro gets takt from Windows through its view of the C: drive, never over the network, so it works in WSL's NAT and mirrored networking alike, whether the coordinator runs on this PC or another machine. The PC sets the distro up by itself once WSL 2 runs, which takes a few minutes the first time, and takes container jobs once that has worked. If it fails, its card, `takt status` and `takt doctor` say why, and Takt tries again every 10 minutes, or at once when `takt doctor` runs. On a whole-machine install the distro, `takt-linux`, belongs to Takt's account, so `wsl -l -v` in your own window says it has no installed distributions: WSL is fine, and the distro is listed only for that account. |
 
 For a project whose `takt.yml` declares `windows`, jobs run only in VMs from its image, so a pass means the same thing everywhere. `--feature windows-native` sends one to a Windows machine instead, and `--feature windows-vm` asks for a fresh VM from any project. A job that waits for a Windows VM while no machine runs them names each machine that could and what it lacks first, as `takt capabilities` does.

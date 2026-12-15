@@ -91,7 +91,7 @@ func (u Usage) place(m model.Machine, j model.Job, n model.Needs, cores int) Usa
 	}
 	u.GPUMemMB += n.GPUMemMB
 	u.Jobs++
-	if m.OS == "darwin" && !nativeMac(m) && isMacVMJob(j) {
+	if m.OS == "darwin" && !MacHostJob(m, n) && isMacVMJob(j) {
 		u.MacJobs++
 	}
 	if InWindowsVM(m, j) {
@@ -216,7 +216,7 @@ func nativeMeasuredJob(m model.Machine, j model.Job) bool {
 	if !m.NativeMemMeasured || j.Container != nil {
 		return false
 	}
-	return m.OS == "darwin" && (j.Here || nativeMac(m) && j.VM == "") || NativeWindows(m) && !InWindowsVM(m, j)
+	return m.OS == "darwin" && (j.Here || MacHostJob(m, j.Needs) && j.VM == "") || NativeWindows(m) && !InWindowsVM(m, j)
 }
 
 func nativeMemoryReady(m model.Machine, u Usage, j model.Job) bool {
@@ -319,7 +319,7 @@ func refuseStatic(m model.Machine, j model.Job, n model.Needs, now time.Time) Re
 	switch {
 	case vmJob && !n.Mac():
 		return Refusal{State: "a Mac runs only macOS jobs and container jobs (in its Linux VM)"}
-	case vmJob && !nativeMac(m) && !m.HasFeature("macos-vm"):
+	case vmJob && !MacHostJob(m, n) && !m.HasFeature("macos-vm"):
 		return Refusal{State: "its macOS image is still downloading", Busy: true}
 	case j.WindowsJob() && !m.HasFeature("windows-vm") && !NativeWindows(m) && WindowsImageWhy(m) != "":
 		return Refusal{State: WindowsImageWhy(m), Busy: true}
@@ -404,7 +404,10 @@ func refuseFeatures(m model.Machine, j model.Job, n model.Needs) Refusal {
 		if req == model.WindowsNative {
 			continue // a placement rule, not a feature (windowsPlacementRefusal)
 		}
-		if takesOnlyMacJobs(m) && !nativeMac(m) && model.MacFeature(req) {
+		if req == "macos-native" && n.Sandbox() && MacHostJob(m, n) {
+			continue // the host checkout is confined by MXC
+		}
+		if takesOnlyMacJobs(m) && !nativeMac(m) && !n.Sandbox() && model.MacFeature(req) {
 			if (req == "xcode" || req == "ios-simulator") && !m.HasFeature("macos-vm-xcode") {
 				return Refusal{State: "its Xcode image is still downloading", Busy: true}
 			}
@@ -446,7 +449,7 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 	if !j.Here && m.DiskFull(paths.MinFreePercent) {
 		return Refusal{State: DiskFullState, Busy: true}
 	}
-	if takesOnlyMacJobs(m) && !nativeMac(m) && isMacVMJob(j) && u.MacJobs >= MaxMacVMs {
+	if takesOnlyMacJobs(m) && !MacHostJob(m, n) && isMacVMJob(j) && u.MacJobs >= MaxMacVMs {
 		return Refusal{State: "runs two macOS VMs already, the most Apple allows", Busy: true}
 	}
 	if InWindowsVM(m, j) && u.WinJobs >= MaxWindowsVMs {
@@ -626,7 +629,7 @@ func RunsKind(m model.Machine, j model.Job, n model.Needs) bool {
 		return false // a Windows job's VM runs its own job only
 	case WaitsForVMs(m) && !j.Here:
 		return false
-	case takesOnlyMacJobs(m) && !j.Here && j.Container == nil && (!n.Mac() || (!nativeMac(m) && !m.HasFeature("macos-vm"))):
+	case takesOnlyMacJobs(m) && !j.Here && j.Container == nil && (!n.Mac() || (!MacHostJob(m, n) && !m.HasFeature("macos-vm"))):
 		return false // host work stays off a Mac; macOS jobs need its macOS image
 	case !FeaturesFit(m, j, n):
 		return false
@@ -650,7 +653,7 @@ func RunsKind(m model.Machine, j model.Job, n model.Needs) bool {
 // stays stock (no Homebrew, Docker or Xcode), so it takes no jobs until its
 // macOS image or its Linux VM is there.
 func WaitsForVMs(m model.Machine) bool {
-	return m.OS == "darwin" && !nativeMac(m) && !m.HasFeature("macos-vm") && m.Docker == nil
+	return m.OS == "darwin" && !takesOnlyMacJobs(m)
 }
 
 // MacVMsNotReady says why a Mac whose VMs aren't ready yet (WaitsForVMs)
@@ -680,7 +683,13 @@ func MacVMsNotReady(m model.Machine, j model.Job) string {
 	if !m.MacOSVMsOn() {
 		return "it runs macOS jobs in VMs, which are off (takt machine set " + m.Name + " --macos on)"
 	}
-	return "its macOS VM is getting ready" + progress("macOS image") + " (the first time, a download of about 27 GB)"
+	return "its macOS VM is getting ready" + progress("macOS image") + " (the first time, a download of about 71 GB)"
+}
+
+// MacHostJob distinguishes MXC from a guest on a Mac offering both.
+// A worker in VM mode never accepts a bare native request.
+func MacHostJob(m model.Machine, n model.Needs) bool {
+	return nativeMac(m) || m.OS == "darwin" && n.Sandbox() && m.HasFeature("mxc")
 }
 
 func nativeMac(m model.Machine) bool {
@@ -689,7 +698,7 @@ func nativeMac(m model.Machine) bool {
 
 // Macs accept shipped macOS jobs and Linux containers.
 func takesOnlyMacJobs(m model.Machine) bool {
-	return m.OS == "darwin" && (nativeMac(m) || m.HasFeature("macos-vm") || m.Docker != nil)
+	return m.OS == "darwin" && (nativeMac(m) || m.HasFeature("mxc") || m.HasFeature("macos-vm") || m.Docker != nil)
 }
 
 // isMacVMJob says whether j would run in a macOS VM on a Mac (not in its

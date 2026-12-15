@@ -20,39 +20,14 @@ import (
 // shared into the VM, so its results and artifacts land where the worker
 // reads them. Apple allows two macOS VMs per Mac at a time.
 
-// MacOSBaseImage is the image most macOS jobs run in: macOS with the
-// command line tools and Homebrew (27 GB). MacOSXcodeImage adds Xcode and
-// its simulators (71 GB) for jobs that ask for xcode or ios-simulator.
-var (
-	MacOSBaseImage  = "ghcr.io/cirruslabs/macos-tahoe-base:latest"
-	MacOSXcodeImage = "ghcr.io/cirruslabs/macos-tahoe-xcode:latest"
-)
+// One image serves every macOS guest, including Xcode and simulators.
+const MacOSXcodeImage = "ghcr.io/cirruslabs/macos-tahoe-xcode:latest"
 
 // MaxMacVMs is how many macOS VMs Apple's licence lets one Mac run at once.
 const MaxMacVMs = 2
 
-// macVMReady says whether this Mac can run macOS jobs in VMs: Tart is
-// installed and an image is downloaded.
 func macVMReady() bool {
-	return macImagePulled(MacOSBaseImage) || macImagePulled(MacOSXcodeImage)
-}
-
-func macImagePulled(image string) bool {
-	return runtime.GOOS == "darwin" && tartHas(tartList("oci"), image)
-}
-
-// macImageFor picks the image a job runs in: Xcode's when it asks for
-// Xcode or a simulator (or only that one is here), the base image otherwise.
-func macImageFor(features []string) string {
-	for _, f := range features {
-		if f == "xcode" || f == "ios-simulator" {
-			return MacOSXcodeImage
-		}
-	}
-	if !macImagePulled(MacOSBaseImage) {
-		return MacOSXcodeImage
-	}
-	return MacOSBaseImage
+	return runtime.GOOS == "darwin" && tartHas(tartList("oci"), MacOSXcodeImage)
 }
 
 // macVMBootLimit is how long a macOS VM may take to boot, and how often
@@ -69,7 +44,7 @@ var (
 func runInMacVM(ctx context.Context, req ExecRequest, checkout string, out io.Writer) ExecResult {
 	vm := "takt-" + AttemptKey(req.JobID, req.Attempt)
 	start := time.Now()
-	image := macImageFor(req.Features)
+	image := MacOSXcodeImage
 	markUsed(tartUseMarker(cacheRoot(), image))
 	cpus, mem := req.Cores, req.MemMB
 	if cpus < 2 {
@@ -81,6 +56,11 @@ func runInMacVM(ctx context.Context, req ExecRequest, checkout string, out io.Wr
 	fmt.Fprintf(out, "takt: starting a macOS VM from %s\n", image)
 	var booted *macVMRun
 	for try := 1; ; try++ {
+		// A stale probe or disk cleanup can remove the image before dispatch.
+		// Never ask Tart to clone a missing remote image, even on retry.
+		if !tartHas(tartList("oci"), image) {
+			return ExecResult{ExitCode: 1, InfraError: "macOS VM image with Xcode is unavailable locally. Check takt capabilities before retrying"}
+		}
 		r, err := bootMacVM(ctx, vm, image, checkout, cpus, mem)
 		if err == nil {
 			booted = r

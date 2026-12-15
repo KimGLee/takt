@@ -50,7 +50,7 @@ Each project needs an image, a `.devcontainer/` or a `Dockerfile`, for its jobs 
 | Native Windows jobs | | | Git for Windows, which Takt installs with winget |
 | Install for the whole machine | systemd | `--whole-machine`: Linux container jobs only | an administrator, once |
 | Agent sessions protected | systemd with cgroup v2; systemd-oomd recommended | | |
-| Disk | | About 3 GB for Linux, plus 98 GB for optional macOS VMs | |
+| Disk | | Optional VM images cost about 3 GB for Linux and 71 GB for macOS with Xcode | |
 
 Building the Windows image needs 60 GB free on the machine that builds it, and a project's own Windows image 40 GB. An Intel Mac isn't tested. Release trials install Takt on Debian and Fedora, in a fresh macOS VM and in a fresh Windows 11 VM.
 
@@ -141,7 +141,7 @@ Elsewhere, take the archive for your machine from the [releases page](https://gi
 | Apple's Command Line Tools | Jobs get their code with git, which a Mac has once the Command Line Tools are in. The installer and the join line install them before the worker starts, with one sudo prompt. Without a terminal to ask on (a join line over plain SSH), the line says to run `xcode-select --install` at the Mac's screen, or `sudo takt system command-line-tools` in a terminal there; the Mac takes jobs once they are in. |
 | Local network | Once Takt's services start, macOS asks whether "takt" may find devices on local networks, with Don't Allow selected. Answer Allow: without it this Mac can't find or reach your fleet. To change it later, use System Settings > Privacy & Security > Local Network; `takt doctor` says when it's off. |
 | Running in the background | macOS notes that "takt" can run in the background. That is Takt's coordinator and worker, which start at your login; System Settings > General > Login Items & Extensions lists them. |
-| Downloads | A new per-user Mac skips macOS VM downloads. Configure MXC for automatic macOS jobs or request native execution explicitly for trusted jobs. The Linux VM for containers downloads about 3 GB. Enabling isolated macOS jobs with `takt machine set <name> --macos on` adds the macOS and Xcode images (about 98 GB). See [Mac execution modes](/windows-and-macos/#macos). |
+| Downloads | A new per-user Mac skips macOS VM downloads. Configure MXC for automatic macOS jobs or request native execution explicitly for trusted jobs. The optional Linux VM for containers downloads about 3 GB when enabled. Enabling isolated macOS jobs with `takt machine set <name> --macos on` adds one macOS image with Xcode (about 71 GB). See [Mac execution modes](/windows-and-macos/#macos). |
 | A Mac that is itself a VM | Without nested virtualization it can still run native macOS jobs and `--here` commands. It cannot run containers or macOS VMs. |
 
 ## Windows notes

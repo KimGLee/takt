@@ -522,10 +522,11 @@ What it runs in VMs:
                       or Windows). Off by default. Off deletes its Windows
                       image
   --macos native|on|off
-                      Use host tools with MXC or explicit native jobs
-                      (native), run in VMs (on), or disable macOS jobs (off)
-  --linux-vm on|off   Run container jobs in its Linux VM (a Mac, on by
-                      default; Windows, off by default)
+                      Use host tools (native), enable the optional Xcode VM
+                      alongside MXC (on, about 71 GB), or disable shipped
+                      macOS jobs (off)
+  --linux-vm on|off   Enable a Linux VM for containers on Mac or Windows
+                      (off by default)
 
 Global options:
   -h, --help          Print this help

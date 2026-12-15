@@ -14,6 +14,13 @@ never lose the result.
 
 ### Automatic placement
 
+Prefer the least expensive compatible environment that is already available.
+New workers do not provision guest images by default. Keep existing VM
+settings on upgrade. A Mac can offer MXC alongside one optional macOS image
+with Xcode. Use the host sandbox when its tools fit. An automatic job can
+queue for capacity on a ready guest, but should report missing tools or
+images before shipping. Ask before enabling downloads.
+
 1. Resolve the project's environment once. A portable build gets the project's
    devcontainer, Dockerfile or configured image. A request for macOS or Windows
    gets a clean snapshot for that OS. Keep VM setup scripts inside their guest.

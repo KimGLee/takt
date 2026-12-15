@@ -28,10 +28,7 @@ import (
 // whose Docker isn't usable, as getting ready or needing setup instead of a
 // green machine that quietly takes nothing.
 
-// macImages are the Tart images a Mac keeps, in the order it downloads
-// them: the Linux VM and the macOS base image first (most jobs need one of
-// them), the 71 GB Xcode image last (only Xcode and simulator jobs wait).
-// What its settings turn off (the Linux VM, macOS VMs) it doesn't get.
+// Only keep images for explicitly enabled runners.
 func macImages() []macImage {
 	var imgs []macImage
 	if vmsUnsupported() != "" {
@@ -41,7 +38,7 @@ func macImages() []macImage {
 		imgs = append(imgs, macImage{LinuxVMImage, "Linux VM image", true})
 	}
 	if macOSVMsOn() {
-		imgs = append(imgs, macImage{MacOSBaseImage, "macOS image", true}, macImage{MacOSXcodeImage, "macOS Xcode image", false})
+		imgs = append(imgs, macImage{MacOSXcodeImage, "macOS image", true})
 	}
 	return imgs
 }
@@ -75,7 +72,7 @@ func readiness(m model.Machine) []model.ReadyItem {
 	}
 	switch runtime.GOOS {
 	case "darwin":
-		return append(items, macReadiness()...)
+		return append(items, macReadiness(m)...)
 	case "linux":
 		// Windows VMs get a note of their own: only Windows jobs wait for them.
 		return append(append(items, linuxReadiness(m)...), windowsReadiness()...)
@@ -133,7 +130,7 @@ func gpuRuntimeReadiness(m model.Machine) (model.ReadyItem, bool) {
 	return model.ReadyItem{}, false
 }
 
-func macReadiness() []model.ReadyItem {
+func macReadiness(m model.Machine) []model.ReadyItem {
 	var note []model.ReadyItem
 	if item, ok := vmsUnsupportedItem(); ok {
 		note = append(note, item)
@@ -145,6 +142,12 @@ func macReadiness() []model.ReadyItem {
 		note = append(note, item)
 	}
 	items := macImageReadiness()
+	// An optional image download must not hide a ready host sandbox.
+	if m.HasFeature("mxc") {
+		for i := range items {
+			items[i].Blocking = false
+		}
+	}
 	return append(items, note...)
 }
 

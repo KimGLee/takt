@@ -173,14 +173,14 @@ type Machine struct {
 	VMDisks      []VMDisk `json:"vm_disks,omitempty"`       // the disks of the VMs Takt runs jobs in here, as last read
 	WorkDisk     *VMDisk  `json:"work_disk,omitempty"`      // the disk jobs write to here (its cache dir's or Docker's, whichever has less free), as last probed
 	WindowsVMs   *bool    `json:"windows_vms,omitempty"`    // it runs Windows jobs in VMs (nil: never set, off)
-	VMsByDefault bool     `json:"vms_by_default,omitempty"` // a Windows machine whose setup installed what its VMs need: they turn on once it can run them
+	VMsByDefault bool     `json:"vms_by_default,omitempty"` // legacy Windows setup with automatic guests
 	// WindowsVMHost is what a Windows machine lacks to run Windows VMs
 	// itself (QEMU on the Windows Hypervisor Platform): nil from a worker
 	// too old to say, or a machine that isn't Windows.
 	WindowsVMHost *HostCheck `json:"windows_vm_host,omitempty"`
 	MacNative     bool       `json:"macos_native,omitempty"` // explicitly selected native mode
 	MacOSVMs      *bool      `json:"macos_vms,omitempty"`    // nil uses the worker default, false disables macOS jobs
-	LinuxVM       *bool      `json:"linux_vm,omitempty"`     // a Mac or Windows machine runs container jobs in its Linux VM (nil: never set, on for a Mac, off for Windows)
+	LinuxVM       *bool      `json:"linux_vm,omitempty"`     // a Mac or Windows machine runs container jobs in its Linux VM (nil: never set)
 	// LinuxVMHost is what a Windows machine lacks to run its Linux VM (a
 	// WSL 2 distro): nil from a worker too old to say, or a machine that
 	// isn't Windows.
@@ -701,11 +701,17 @@ func (m Machine) MacOSVMsOn() bool {
 	return !m.MacNative && !m.HasFeature("macos-native")
 }
 
-// LinuxVMOn says whether m runs container jobs in its Linux VM: a Mac
-// unless turned off, a Windows machine (in WSL 2) only once turned on.
+// LinuxVMOn retains existing guest settings. New Macs and PCs start without a Linux guest.
 func (m Machine) LinuxVMOn() bool {
 	if m.LinuxVM == nil {
-		return m.OS != "windows" || m.VMsByDefault
+		switch m.OS {
+		case "darwin":
+			return m.HasFeature("linux-vm") // preserve an existing guest
+		case "windows":
+			return m.VMsByDefault
+		default:
+			return m.OS == "linux"
+		}
 	}
 	return *m.LinuxVM
 }

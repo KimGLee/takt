@@ -7,8 +7,6 @@ import (
 
 func macVMReady() bool { return false }
 
-func macImagePulled(string) bool { return false }
-
 func keepMacImages(context.Context) {}
 
 // The Linux VM's own runner (`takt worker vm-container`) runs inside it,

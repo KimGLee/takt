@@ -216,6 +216,9 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 					Setting: s.name,
 					AskUser: true,
 				}
+				if s.key == "macos_vms" {
+					r.Reason = "macOS VMs are off (about 71 GB with Xcode). Check host tools and MXC first"
+				}
 				if s.key == "linux_vm" {
 					r.Reason = "its Linux VM for containers is off"
 				}
@@ -295,7 +298,7 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 // A native Mac missing developer tools needs its owner's help. Don't
 // suggest changing its execution mode and downloading VM images.
 func nativeMacSetup(m model.Machine, j model.Job, r *CapabilityRoute) bool {
-	if m.OS != "darwin" || !m.HasFeature("macos-native") || j.Container != nil {
+	if m.OS != "darwin" || (!m.HasFeature("macos-native") && !m.HasFeature("mxc")) || j.Container != nil {
 		return false
 	}
 	features := j.Needs.Features

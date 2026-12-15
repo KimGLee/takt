@@ -1082,7 +1082,7 @@ func (c *Coordinator) runJob(j model.Job, m model.Machine) {
 	}
 	memOrigin, memAsked := memCapOrigin(j, capMem, history)
 	req := worker.ExecRequest{
-		NativeMac:     m.OS == "darwin" && m.HasFeature("macos-native") && j.VM == "" && j.SnapshotRef != "" && j.Container == nil && j.Needs.Mac(),
+		NativeMac:     sched.MacHostJob(m, j.Needs) && j.VM == "" && j.SnapshotRef != "" && j.Container == nil && j.Needs.Mac(),
 		JobID:         j.ID,
 		SentAt:        time.Now(),
 		Attempt:       j.Attempt(),

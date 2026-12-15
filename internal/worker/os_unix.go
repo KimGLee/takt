@@ -139,8 +139,12 @@ func probeFeatures() []string {
 	if nativeMacSupported() {
 		feats = append(feats, "macos-native-supported")
 	}
-	if nativeMacEnabled() {
-		feats = append(feats, "macos-native", "macos")
+	native := nativeMacEnabled()
+	if native {
+		feats = append(feats, "macos-native")
+	}
+	if native || macSandboxEnabled() {
+		feats = append(feats, "macos")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if path, err := developerToolOutput(ctx, "/usr/bin/xcrun", "--find", "xcodebuild"); err == nil && strings.Contains(string(path), "/Contents/Developer/") {
@@ -151,10 +155,7 @@ func probeFeatures() []string {
 		}
 	}
 	if macOSVMsOn() && macVMReady() {
-		feats = append(feats, "macos-vm") // macOS jobs run in fresh Tart VMs here
-	}
-	if macOSVMsOn() && macImagePulled(MacOSXcodeImage) {
-		feats = append(feats, "macos-vm-xcode") // and jobs that need Xcode or a simulator
+		feats = append(feats, "macos-vm", "macos-vm-xcode")
 	}
 	if windowsVMReady() {
 		// Windows jobs run in fresh VMs here, from a project's own image when
@@ -181,6 +182,15 @@ func nativeMacSupported() bool {
 
 func nativeMacEnabled() bool {
 	return nativeMacSupported() && readCapabilities().MacOSVMs == nil
+}
+
+// A VM-enabled Mac may also offer MXC without offering bare host jobs.
+func macSandboxEnabled() bool {
+	if !nativeMacSupported() || os.Getenv("TAKT_MXC") == "" {
+		return false
+	}
+	setting := readCapabilities().MacOSVMs
+	return setting == nil || *setting
 }
 
 func hasSystemdUser() bool {
@@ -709,7 +719,7 @@ func linuxNativeEnabled() bool {
 
 // A VM request never falls back to running as the logged-in user.
 func runNativeMacJob(ctx context.Context, req ExecRequest, out io.Writer) ExecResult {
-	if !nativeMacEnabled() {
+	if !nativeMacEnabled() && !(req.sandboxHelper != "" && macSandboxEnabled()) {
 		return ExecResult{ExitCode: 1, InfraError: "native macOS jobs are disabled on this worker"}
 	}
 	return runNativeCheckout(ctx, req, out)

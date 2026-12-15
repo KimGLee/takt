@@ -16,10 +16,10 @@ import (
 // whole-machine install, whose macOS VMs don't run (Linux VM only).
 func macFirstRunNotes(name string, system bool) []string {
 	when := "at your login"
-	downloads := "Trusted fleet jobs run as you on macOS. Containers use a Linux VM (about 3 GB). For isolated macOS VMs (about 98 GB), run takt machine set " + name + " --macos on."
+	downloads := "Use MXC for host tools. Optional VMs download about 3 GB for Linux or about 71 GB for macOS with Xcode (takt machine set " + name + " --macos on)."
 	if system {
 		when = "at boot"
-		downloads = "It downloads the Linux VM image (about 3 GB) in the background, for container jobs."
+		downloads = "The optional Linux VM for container jobs downloads about 3 GB when enabled."
 	}
 	return []string{
 		"When macOS asks whether \"takt\" may find devices on local networks, answer Allow.",

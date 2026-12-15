@@ -26,10 +26,10 @@ func TestCapabilitiesAreKeptAndRead(t *testing.T) {
 	oldKick := kickWindowsImage
 	kickWindowsImage = func() { kicks++ }
 	defer func() { kickWindowsImage = oldKick }()
-	if macOSVMsOn() || !linuxVMOn() {
-		t.Fatal("defaults: only the Linux VM on")
+	if macOSVMsOn() || linuxVMOn() {
+		t.Fatal("unexpected VM enabled by default")
 	}
-	if got := len(macImages()); got != 1 {
+	if got := len(macImages()); got != 0 {
 		t.Fatalf("a Mac keeps %d images by default", got)
 	}
 	on, off := true, false
@@ -47,11 +47,11 @@ func TestCapabilitiesAreKeptAndRead(t *testing.T) {
 	if len(lines) == 0 || !strings.Contains(lines[0], "windows_vms=on macos_vms=on linux_vm=off") {
 		t.Fatalf("said %q", lines)
 	}
-	if slices.ContainsFunc(macImages(), func(m macImage) bool { return m.ref == LinuxVMImage }) {
-		t.Fatal("the Linux VM's image is still downloaded with the Linux VM off")
+	if images := macImages(); len(images) != 1 || images[0].ref != MacOSXcodeImage {
+		t.Fatalf("expected just the Xcode image: %v", images)
 	}
 	ApplyCapabilities(Capabilities{WindowsVMs: &on, MacOSVMs: &off, LinuxVM: &off})
-	if len(macImages()) != 0 || macReadiness() != nil {
+	if len(macImages()) != 0 || macReadiness(model.Machine{}) != nil {
 		t.Fatal("a Mac with both VMs off still downloads images or needs something")
 	}
 	// The tests' own switch keeps Windows VMs off whatever the file says.

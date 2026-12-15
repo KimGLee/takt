@@ -185,3 +185,22 @@ func TestNativeMacRouting(t *testing.T) {
 		}
 	}
 }
+
+func TestMacSandboxAlongsideGuests(t *testing.T) {
+	m := model.Machine{OS: "darwin", Online: true, MacOSVMs: new(true), Features: []string{"darwin", "mxc", "macos-vm", "macos-vm-xcode"}, Cores: 10, MemTotalMB: 16000, MemAvailMB: 15000}
+	j := model.Job{SnapshotRef: "snap", Isolation: "sandbox", Needs: model.Needs{Features: []string{"darwin"}, Cores: 1, MemMB: 512}}
+	if err := j.ResolveExecution(); err != nil {
+		t.Fatal(err)
+	}
+	if !MachineFitsNow(m, Usage{MacJobs: 2}, j, j.Needs, time.Now()) || (Usage{}).place(m, j, j.Needs, 1).MacJobs != 0 || VMKind(m, j) != "" {
+		t.Fatal("MXC consumed a guest slot")
+	}
+	j.Needs.Features = append(j.Needs.Features, "xcode")
+	if RunsKind(m, j, j.Needs) {
+		t.Fatal("guest Xcode leaked into MXC tools")
+	}
+	m.Features = append(m.Features, "xcode")
+	if !RunsKind(m, j, j.Needs) {
+		t.Fatal("MXC missed host Xcode")
+	}
+}

@@ -212,7 +212,7 @@ func Probe(name string, freshPower bool) model.Machine {
 	// without one), Metal for Mac jobs.
 	if len(gpus) > 0 {
 		if runtime.GOOS == "darwin" {
-			if m.HasFeature("macos-vm") || m.HasFeature("macos-native") {
+			if m.HasFeature("macos-vm") || m.HasFeature("macos-native") || m.HasFeature("mxc") {
 				gpus[0].Caps = []string{"metal"}
 			}
 		} else {

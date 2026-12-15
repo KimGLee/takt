@@ -121,7 +121,10 @@ func maskCapabilities(m *model.Machine) bool {
 		drop = append(drop, "windows-vm") // its Windows jobs still run natively
 	}
 	if m.OS == "darwin" && m.MacOSVMs != nil {
-		drop = append(drop, "macos-native", "macos", "xcode", "ios-simulator")
+		drop = append(drop, "macos-native")
+		if !*m.MacOSVMs || !m.HasFeature("mxc") {
+			drop = append(drop, "mxc", "macos", "xcode", "ios-simulator")
+		}
 	}
 	if m.OS == "darwin" && !m.MacOSVMsOn() {
 		drop = append(drop, "macos-vm", "macos-vm-xcode")
@@ -212,6 +215,11 @@ func (c *Coordinator) migrateCapabilities() {
 	}
 	for _, m := range ms {
 		keepMac := preserveMacVMs(&m)
+		if m.OS == "darwin" && m.LinuxVM == nil && m.HasFeature("linux-vm") {
+			on := true
+			m.LinuxVM = &on
+			keepMac = true
+		}
 		if m.WindowsVMs != nil && maskCapabilities(&m) || keepMac {
 			_ = c.store.UpsertMachine(m)
 		}
@@ -247,7 +255,7 @@ func workerCapabilities(m model.Machine) worker.Capabilities {
 	caps := worker.Capabilities{WindowsVMs: m.WindowsVMs, MacOSVMs: &mac, LinuxVM: &lin}
 	// Avoid sending a legacy VM default before the first probe. A new
 	// worker defaults to native, older workers retain their own setting.
-	if m.MacOSVMs == nil && (m.OS == "darwin" || m.OS == "") {
+	if (m.MacOSVMs == nil && m.OS == "darwin") || m.OS == "" {
 		caps.MacOSVMs = nil
 		caps.NativeMac = m.MacNative
 	}

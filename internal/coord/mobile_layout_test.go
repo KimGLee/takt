@@ -109,7 +109,7 @@ func TestDashboardMobileNoHorizontalOverflow(t *testing.T) {
 	// A second Mac still downloading its images: yellow, with progress, and
 	// the Xcode image as a note that holds only its own jobs.
 	studio := model.Machine{
-		Name: "mac-studio", OS: "darwin", Arch: "arm64", Cores: 12, MemTotalMB: 32768, MemAvailMB: 28000,
+		Name: "mac-studio", OS: "darwin", LinuxVM: new(true), Arch: "arm64", Cores: 12, MemTotalMB: 32768, MemAvailMB: 28000,
 		// Auto-sleep on, yet Takt can't sleep it: a warning, Can't auto-sleep.
 		Online: true, LastProbeAt: now, AutoSleep: true,
 		// Its Linux VM's disk is nearly full: the row says so.

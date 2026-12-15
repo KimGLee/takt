@@ -136,7 +136,7 @@ func TestCapabilitiesTool(t *testing.T) {
 		if tool.Name == "capabilities" && !strings.Contains(tool.Description, "before submitting") {
 			t.Errorf("capabilities says to check it first: %s", tool.Description)
 		}
-		if tool.Name == "machine_setting" && (!strings.Contains(tool.Description, "only when the user asked") || !strings.Contains(tool.Description, "98 GB")) {
+		if tool.Name == "machine_setting" && (!strings.Contains(tool.Description, "only when the user asked") || !strings.Contains(tool.Description, "71 GB")) {
 			t.Errorf("machine_setting says when to turn one off: %s", tool.Description)
 		}
 	}

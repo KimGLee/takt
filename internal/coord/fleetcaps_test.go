@@ -327,7 +327,7 @@ func TestWaitReasonNamesTheSetting(t *testing.T) {
 	}
 	j := model.Job{Command: "xcodebuild", SnapshotRef: "x", Needs: model.Needs{Features: []string{"darwin"}}}
 	why := explainWaitReason(j, ms, nil, "", nil, false, time.Now())
-	if why != "needs darwin: macOS VMs are off on mini (takt machine set mini --macos on)" {
+	if why != "needs darwin: macOS VMs are off (about 71 GB with Xcode). Check host tools and MXC first on mini (takt machine set mini --macos on)" {
 		t.Errorf("darwin waits: %q", why)
 	}
 	j.Needs.Features = []string{"windows"}

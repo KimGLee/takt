@@ -82,8 +82,8 @@ The client needs a route to the coordinator. A phone client that connects direct
 | A build for another platform | When a worker on a platform the coordinator has no build for asks for one | The coordinator downloads that platform's archive from GitHub releases once, and checks its checksum | `TAKT_RELEASE_URL` |
 | Apple's Command Line Tools, on a Mac | When a Mac joins or is set up without them | Apple's software update servers | Install them yourself first |
 | Tart, on a Mac | When the worker starts and Tart isn't installed | `github.com/cirruslabs/tart` releases | Install Tart yourself first |
-| macOS VM images | On a Mac with macOS VMs on | `ghcr.io/cirruslabs`: the macOS base image (27 GB) and the Xcode image (71 GB) | `takt machine set <machine> --macos off` |
-| The Linux VM, on a Mac | With the Linux VM on | `ghcr.io/cirruslabs/ubuntu`, then Ubuntu's package mirrors for Docker inside it | `--linux-vm off` |
+| macOS VM images | On a Mac with macOS VMs on | `ghcr.io/cirruslabs`: one macOS image with Xcode (about 71 GB) | `takt machine set <machine> --macos off` |
+| The Linux VM, on a Mac | With the Linux VM on (off by default) | `ghcr.io/cirruslabs/ubuntu`, then Ubuntu's package mirrors for Docker inside it | `--linux-vm off` |
 | The Linux VM, on Windows | With the Linux VM on (off by default) | Alpine Linux's mirrors (`dl-cdn.alpinelinux.org`), checked against a pinned checksum | `--linux-vm off` |
 | The Windows image | On one Linux machine with KVM, when Windows VMs are on | Microsoft's download servers, `fedorapeople.org` for the virtio drivers, and GitHub for Git for Windows and OpenSSH | `--windows off`, or `TAKT_WINDOWS_VMS=off` |
 | A project's Windows image | The first Windows job after its `setup` changes | `cdn.winget.microsoft.com`, then whatever its `setup` installs | |

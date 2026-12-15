@@ -168,8 +168,8 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 		keepMem:     fs.String("interactive-mem", "", "How much memory Interactive mode keeps free, such as 8G, from 1G to all but 1G (default: 4G)"),
 		submit:      fs.String("submit", "", "Let commands on it send jobs to other machines. On by default. Off: they run jobs only on that machine (takt run --here), still read status and wait on their own jobs, and can't cancel others' jobs or sleep and wake other machines. Changed on the coordinator's machine only"),
 		windows:     fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
-		macos:       fs.String("macos", "", "Use host tools with MXC or explicit native jobs (native), run in VMs (on), or disable macOS jobs (off)"),
-		linuxVM:     fs.String("linux-vm", "", "Run container jobs in its Linux VM (a Mac, on by default; Windows, off by default)"),
+		macos:       fs.String("macos", "", "Use host tools (native), enable the optional Xcode VM alongside MXC (on, about 71 GB), or disable shipped macOS jobs (off)"),
+		linuxVM:     fs.String("linux-vm", "", "Enable a Linux VM for containers on Mac or Windows (off by default)"),
 	}
 }
 

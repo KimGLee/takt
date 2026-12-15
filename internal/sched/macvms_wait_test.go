@@ -13,7 +13,8 @@ import (
 // container job. It says what it waits for: this Mac's Linux VM, with the
 // download under way, or the macOS VM for any other job.
 func TestMacVMsNotReadyWords(t *testing.T) {
-	mac := model.Machine{Name: "mac", OS: "darwin", Online: true, Cores: 8, MemTotalMB: 16384, MemAvailMB: 12000, Readiness: []model.ReadyItem{
+	on := true
+	mac := model.Machine{Name: "mac", OS: "darwin", LinuxVM: &on, Online: true, Cores: 8, MemTotalMB: 16384, MemAvailMB: 12000, Readiness: []model.ReadyItem{
 		{What: "Linux VM image", Detail: "downloading 28% of 3.1 GB", Blocking: true},
 		{What: "macOS image", Detail: "waiting to download", Blocking: true},
 	}}

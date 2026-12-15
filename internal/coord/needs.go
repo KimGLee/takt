@@ -199,6 +199,9 @@ func resolvePlatform(j *model.Job, machines []model.Machine, windowsSetup bool) 
 		return nil
 	}
 	for _, m := range machines {
+		if n.Mac() && (!m.HasFeature("macos-vm") || hasAny(n.Features, "xcode", "ios-simulator") && !m.HasFeature("macos-vm-xcode")) {
+			continue // automatic jobs never wait for a missing macOS image
+		}
 		if len(m.Features) == 0 {
 			return nil // still probing
 		}
@@ -209,9 +212,8 @@ func resolvePlatform(j *model.Job, machines []model.Machine, windowsSetup bool) 
 	if why := RefuseImpossible(machines, request); why != "" {
 		return errors.New(why)
 	}
-	platform := "macOS"
-	if n.Windows() {
-		platform = "Windows"
+	if n.Mac() {
+		return fmt.Errorf("no eligible Mac with MXC or a ready macOS VM for %s. Check takt capabilities for host tools and MXC first. Ask the owner before enabling the macOS VM with Xcode (about 71 GB)", strings.Join(n.Features, ", "))
 	}
-	return fmt.Errorf("no eligible %s MXC sandbox or ready VM for %s. Check takt capabilities and ask the owner before installing tools or enabling VMs", platform, strings.Join(n.Features, ", "))
+	return fmt.Errorf("no eligible Windows MXC sandbox or ready VM for %s. Check takt capabilities and ask the owner before installing tools or enabling VMs", strings.Join(n.Features, ", "))
 }

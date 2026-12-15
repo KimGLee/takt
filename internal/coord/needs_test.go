@@ -3,6 +3,7 @@ package coord
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,5 +113,28 @@ func TestAutomaticPlatformNeverSelectsBareHost(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestMacUsesCheapestReadyBoundary(t *testing.T) {
+	on := true
+	m := model.Machine{Name: "mini", OS: "darwin", Online: true, MacOSVMs: &on, Features: []string{"darwin", "mxc", "macos", "macos-vm", "macos-vm-xcode"}}
+	maskCapabilities(&m)
+	for _, tc := range []struct{ feature, isolation, vm string }{
+		{"darwin", "sandbox", ""}, {"xcode", "isolated", sched.VMMacOS},
+	} {
+		j := model.Job{SnapshotRef: "snap", Needs: model.Needs{Features: []string{tc.feature}}}
+		if err := resolvePlatform(&j, []model.Machine{m}, false); err != nil || j.Isolation != tc.isolation || sched.VMKind(m, j) != tc.vm || !sched.RunsKind(m, j, j.Needs) {
+			t.Fatalf("%s: %+v %v", tc.feature, j, err)
+		}
+	}
+	j := model.Job{Needs: model.Needs{Features: []string{"macos-native"}}}
+	if sched.RunsKind(m, j, j.Needs) {
+		t.Fatal("VM mode exposed bare host")
+	}
+	m.Features = []string{"darwin", "macos-vm"}
+	j.Needs.Features = []string{"xcode"}
+	if err := resolvePlatform(&j, []model.Machine{m}, false); err == nil || !strings.Contains(err.Error(), "71 GB") {
+		t.Fatalf("missing Xcode guest: %v", err)
 	}
 }

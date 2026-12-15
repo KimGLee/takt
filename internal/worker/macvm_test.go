@@ -18,6 +18,7 @@ func fakeTart(t *testing.T, bootsOn int) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("TEST_MAC_IMAGE", MacOSXcodeImage)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("TAKT_CACHE_DIR", filepath.Join(home, "cache"))
 	state := t.TempDir()
@@ -29,6 +30,7 @@ func fakeTart(t *testing.T, bootsOn int) string {
 state='` + state + `'
 echo "$*" >> "$state/log"
 case "$1" in
+list) echo "${TEST_MAC_IMAGE}" ;;
 clone) n=$(cat "$state/clones" 2>/dev/null || echo 0); echo $((n+1)) > "$state/clones" ;;
 run) exec sleep 30 ;;
 exec)
@@ -87,5 +89,16 @@ func TestAMacVMThatNeverBootsLosesTheJobAfterOneRetry(t *testing.T) {
 	}
 	if calls, _ := os.ReadFile(log); strings.Count(string(calls), "clone ") != 2 {
 		t.Fatalf("calls %s", calls)
+	}
+}
+
+func TestMissingMacImageNeverClonesRemote(t *testing.T) {
+	log := fakeTart(t, 1)
+	t.Setenv("TEST_MAC_IMAGE", "ghcr.io/cirruslabs/macos-tahoe-base:latest")
+	var out bytes.Buffer
+	r := runInMacVM(t.Context(), ExecRequest{JobID: "missing"}, t.TempDir(), &out)
+	calls, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(r.InfraError, "unavailable locally") || strings.Contains(string(calls), "clone ") {
+		t.Fatalf("result %+v calls %s err %v", r, calls, err)
 	}
 }
