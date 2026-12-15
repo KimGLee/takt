@@ -60,7 +60,7 @@ A machine that never joined can't submit. To submit from a laptop without runnin
 
 The coordinator can run on a home server or a Mac mini that stays on, with your agents on a laptop that joins as a worker. Things to know:
 
-- **Keep it on.** Takt never sleeps the coordinator's machine. When no coordinator answers, `takt run` runs the command on the submitting machine, in place, under the same memory cap, and says so.
+- **Keep it on.** Takt never sleeps the coordinator's machine. If the coordinator is unreachable, only a blocking job already set to run in place can run offline. Shipped jobs stop with an error.
 - **The dashboard is on the coordinator's machine,** at `http://127.0.0.1:7742`, answering only that machine, and only under that name or `localhost`. From the laptop, `takt status` shows the fleet, or forward the port: `ssh -L 7742:127.0.0.1:7742 home-server`.
 - **Adding machines** happens there too: run `takt join <host>` in a shell on it (over SSH is fine), or approve an installer's code there with `takt approve <code>`.
 - **Wake-on-LAN** packets don't cross routers: a sleeping machine on another network than the coordinator's wakes only if an awake machine of the fleet is on its network. A coordinator on a rented VPS can't wake your machines at home by itself.

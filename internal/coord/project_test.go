@@ -305,3 +305,22 @@ func TestShipProjectOnAWindowsServiceInstall(t *testing.T) {
 		}
 	}
 }
+
+func TestShipProjectPreservesExecutionBoundary(t *testing.T) {
+	client := NewClient(t.TempDir())
+	j := model.Job{WorkDir: t.TempDir(), Needs: model.Needs{Features: []string{"xcode"}}}
+	if _, err := ShipProject(context.Background(), client, nil, &j); err == nil || j.Here || !strings.Contains(err.Error(), "git init") {
+		t.Fatalf("macOS without a checkout: here=%v err=%v", j.Here, err)
+	}
+	dir := gitRepo(t, map[string]string{"Dockerfile": "FROM alpine\n"})
+	// A nested, unborn repository cannot be added to the snapshot.
+	if out, err := exec.Command("git", "-C", dir, "init", "-q", "unborn").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	for _, features := range [][]string{nil, {"darwin"}, {"windows-vm"}} {
+		j := model.Job{WorkDir: dir, Needs: model.Needs{Features: features}}
+		if _, err := ShipProject(context.Background(), client, nil, &j); err == nil || j.Here || !strings.Contains(err.Error(), "snapshot") {
+			t.Errorf("%v snapshot failure: here=%v err=%v", features, j.Here, err)
+		}
+	}
+}

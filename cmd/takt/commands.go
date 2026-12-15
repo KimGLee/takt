@@ -214,7 +214,7 @@ var commands = []*command{
 			"\n\nThe job's ID comes first, on stderr: \"takt: job ID queued\". takt wait ID waits for it from anywhere. With --detach, takt run prints \"ID STATE\" on stdout and returns at once." +
 			"\n\nA single word that names a job in the project's takt.yml runs that job. Anything else runs as a command." +
 			"\n\nIf the session that ran takt run goes away, Takt cancels its job. A --detach job keeps running on its own." +
-			"\n\nIf no coordinator answers, takt run runs the command here, under the same memory cap, and says so. A coordinator that refuses the job never makes it run here: takt run exits with its reason." +
+			"\n\nIf the coordinator is unreachable, only an in-place job can run offline under its memory cap. Shipped jobs stop with an error. A refusal always stops the job." +
 			"\n\nInside a Takt job, takt run runs its command in that job, under its limits, unless it asks for something that job may lack (a --feature, --here, --detach and the like).",
 		examples: []string{
 			`takt run --name "api: tests" -- go test ./...`,

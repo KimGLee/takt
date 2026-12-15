@@ -618,7 +618,11 @@ func runApprove(stateDir, sub string, args []string) {
 // after its submit failed with err: only when no coordinator answered at
 // all, never when one refused it (its reason is the answer), and never
 // when the job names another machine with --machine.
-func runHereWithoutCoordinator(err error, pin string, here []string) bool {
+func runHereWithoutCoordinator(err error, j model.Job, here []string) bool {
+	if !j.Here {
+		return false // never replace a shipped environment with the live checkout
+	}
+	pin := j.PinMachine
 	if !coord.Unreachable(err) || errors.Is(err, coord.ErrNotJoined) {
 		return false
 	}
@@ -856,8 +860,8 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	if !jobReq.Here {
 		machines, _ := client.Machines(context.Background())
 		sealed, shipErr := coord.ShipProject(context.Background(), client, machines, &jobReq)
-		if shipErr != nil && !(block && coord.Unreachable(shipErr)) {
-			fatal(shipErr) // an unreachable coordinator falls back below
+		if shipErr != nil {
+			fatal(shipErr)
 		}
 		jobReq.SealedSecrets = sealed
 	}
@@ -874,7 +878,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 
 	j, err := client.Submit(context.Background(), jobReq)
 	if err != nil {
-		if block && runHereWithoutCoordinator(err, *pinMachine, thisMachineNames()) {
+		if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames()) {
 			// With no coordinator, run it here under a scope with the same
 			// memory cap, and say so: the work still gets done.
 			fmt.Fprintln(os.Stderr, runsHereLine(err, jobReq.Needs.MemMB, verbose))

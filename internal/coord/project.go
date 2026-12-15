@@ -18,12 +18,9 @@ import (
 	"takt.now/takt/internal/worker"
 )
 
-// ShipProject snapshots the git repository around j.WorkDir so any worker
-// can run it: in the project's own container (its Dockerfile, devcontainer
-// or takt.yml image), or in a fresh macOS or Windows VM for jobs that need
-// one. A job with nothing to run in (no git repository, or a project with
-// no image) runs --here instead, and Takt says so on stderr; a Windows job
-// can't, so it fails instead.
+// ShipProject ships a clean checkout for the selected OS or project image.
+// A portable job without a repository or image can run in place. Once an
+// environment is selected, a shipment failure must not change that choice.
 // Secrets are sealed to each machine's key; sealed is nil when there are none.
 // The snapshot goes to the coordinator through cl: a push on its own
 // machine, a bundle over HTTPS from any other.
@@ -31,7 +28,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if j.WorkDir == "" {
 		return nil, nil
 	}
-	windows := j.Needs.Windows() && !j.Here
+	windows := j.Needs.Windows()
 	repoRoot, rerr := gitship.RepoRoot(j.WorkDir)
 	cfg, cfgRoot, cfgErr := config.FindAndLoad(j.WorkDir)
 	if cfgErr != nil {
@@ -50,13 +47,13 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if repoRoot == "" {
 		missing, install = gitship.GitMissing()
 	}
-	if repoRoot == "" && windows {
+	if repoRoot == "" && (windows || j.Needs.Mac()) {
 		if missing {
-			return nil, fmt.Errorf("a Windows job copies its git checkout into the VM, and git isn't installed on this machine: %s, then git init in %s", install, j.WorkDir)
+			return nil, fmt.Errorf("this job needs a git snapshot, and git isn't installed on this machine: %s, then git init in %s", install, j.WorkDir)
 		}
-		return nil, fmt.Errorf("a Windows job copies its git checkout into the VM, and %s is not in a git repository (git init there)", j.WorkDir)
+		return nil, fmt.Errorf("this job needs a git snapshot, and %s is not in a git repository (git init there)", j.WorkDir)
 	}
-	if repoRoot == "" && !windows && notAProject(j.WorkDir) {
+	if repoRoot == "" && notAProject(j.WorkDir) {
 		// A first try (takt run -- echo hello) from the home folder: a
 		// project's advice (git init, an image) would be bad advice here.
 		j.Here = true
@@ -100,14 +97,8 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 		note(ctx, "%s is a shallow clone, so the job gets its working tree without the git history (git fetch --unshallow there ships the history too)", filepath.Base(repoRoot))
 	}
 	snapSHA, err := gitship.SnapshotCommit(repoRoot)
-	if err != nil && windows {
-		return nil, fmt.Errorf("snapshot %s for its Windows VM: %w", filepath.Base(repoRoot), err)
-	}
 	if err != nil {
-		if err := runHere(ctx, j, "Takt couldn't snapshot "+filepath.Base(repoRoot)+" ("+err.Error()+")", ""); err != nil {
-			return nil, err
-		}
-		return sealSecrets(ctx, cfg, repoRoot, machines, j), nil
+		return nil, fmt.Errorf("snapshot %s: %w", filepath.Base(repoRoot), err)
 	}
 	repoID := gitship.RepoID(repoRoot)
 	snapRef := fmt.Sprintf("refs/takt/snap-%d", time.Now().UnixNano())
