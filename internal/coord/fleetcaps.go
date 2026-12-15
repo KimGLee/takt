@@ -81,6 +81,7 @@ var fleetFeatures = []fleetFeature{
 	{"xcode", "macOS with Xcode", "no Mac with Apple silicon"},
 	{"ios-simulator", "macOS with the iOS simulator", "no Mac with Apple silicon"},
 	{"windows", "a Windows job, natively or in a fresh Windows VM", "no Windows machine, and no x86_64 machine to run Windows VMs (Linux with KVM, or Windows)"},
+	{model.WindowsNative, "a Windows job on a Windows machine", "no Windows machine joined the fleet"},
 	{"windows-vm", "a Windows job in a fresh Windows VM, as a project with takt.yml windows runs its own", "no x86_64 machine to run Windows VMs (Linux with KVM, or Windows)"},
 	{"amd64", "x86_64", "no x86_64 machine"},
 	{"arm64", "ARM64", "no ARM64 machine"},
@@ -117,21 +118,13 @@ func SettingKey(name string) string {
 
 // probeJob is the job a capability view asks each machine about: a
 // shipped job asking for features, in its project's container unless it
-// runs in a macOS or Windows VM.
+// requires macOS or Windows.
 func probeJob(features []string) model.Job {
 	j := model.Job{SnapshotRef: "capabilities", Needs: model.Needs{Features: features}}
-	vm := false
-	for _, f := range features {
-		vm = vm || f == "windows" || f == "windows-vm" || macJobFeature(f)
-	}
-	if !vm {
+	if !j.Needs.Windows() && !j.Needs.Mac() {
 		j.Container = &model.Container{}
 	}
 	return j
-}
-
-func macJobFeature(f string) bool {
-	return f == "darwin" || f == "macos" || f == "xcode" || f == "ios-simulator" || f == "metal"
 }
 
 // withSetting is m as it would be with the setting key on: its worker then
@@ -640,10 +633,10 @@ func settingWait(machines []model.Machine, j model.Job, n model.Needs) (string, 
 			setup = append(setup, r.Machine+" "+r.Reason+" ("+r.Command+")")
 		}
 	}
+	parts = append(setup, parts...)
 	if len(parts) == 0 {
 		return "", false
 	}
-	parts = append(setup, parts...)
 	if len(parts) > 2 {
 		parts = append(parts[:2:2], fmt.Sprintf("%d more", len(parts)-2))
 	}

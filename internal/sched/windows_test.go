@@ -25,7 +25,7 @@ func TestWindowsJobsGoWhereTheImageIsReady(t *testing.T) {
 	laptop := model.Machine{Name: "laptop", OS: "windows", Arch: "amd64", Online: true, Cores: 8, MemTotalMB: 16384, MemAvailMB: 12000,
 		Features: []string{"windows", "amd64", "docker"}, Docker: &model.DockerEngine{}}
 
-	if !IsWindowsVMJob(job) {
+	if !job.WindowsJob() {
 		t.Fatal("not a Windows VM job")
 	}
 	if !MachineFitsNow(ready, Usage{}, job, job.Needs, now) {
@@ -70,7 +70,7 @@ func TestWindowsJobsGoWhereTheImageIsReady(t *testing.T) {
 	}
 
 	// A container job and a --here job asking for windows aren't VM jobs.
-	if IsWindowsVMJob(model.Job{Container: &model.Container{}, Needs: job.Needs}) || IsWindowsVMJob(model.Job{Here: true, Needs: job.Needs}) {
+	if (model.Job{Container: &model.Container{}, Needs: job.Needs}).WindowsJob() || (model.Job{Here: true, Needs: job.Needs}).WindowsJob() {
 		t.Fatal("counted as a Windows VM")
 	}
 }

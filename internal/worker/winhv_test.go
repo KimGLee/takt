@@ -198,6 +198,7 @@ func TestWhichJobsAWindowsHostRunsInVMs(t *testing.T) {
 	}{
 		{ExecRequest{Features: []string{"windows"}}, false},
 		{ExecRequest{Features: []string{"windows-native"}}, false},
+		{ExecRequest{Features: []string{"windows-native"}, WindowsSetup: "winget install ruby"}, false},
 		{ExecRequest{Features: []string{"windows-vm"}}, true},
 		{ExecRequest{Features: []string{"windows"}, WindowsSetup: "winget install ruby"}, true},
 		{ExecRequest{Features: []string{"windows"}, WindowsEnv: []string{"A=b"}}, true},

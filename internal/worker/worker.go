@@ -303,7 +303,7 @@ func runExec(ctx context.Context, req ExecRequest, wrappedOut io.Writer) ExecRes
 			}
 			return runNativeWindowsJob(ctx, req, wrappedOut) // natively, or a Windows job's own worker in its VM
 		}
-		if asksForWindows(req.Features) {
+		if n := (model.Needs{Features: req.Features}); n.Windows() && !n.NativeWindows() {
 			return runWindowsJob(ctx, req, wrappedOut) // the host's SSH fallback
 		}
 		// Takt runs a shipped job only in its project's image or a VM.

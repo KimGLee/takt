@@ -317,13 +317,13 @@ func refuseStatic(m model.Machine, j model.Job, n model.Needs, now time.Time) Re
 	}
 	vmJob := takesOnlyMacJobs(m) && !j.Here && j.Container == nil
 	switch {
-	case vmJob && !asksForMac(n):
+	case vmJob && !n.Mac():
 		return Refusal{State: "a Mac runs only macOS jobs and container jobs (in its Linux VM)"}
 	case vmJob && !nativeMac(m) && !m.HasFeature("macos-vm"):
 		return Refusal{State: "its macOS image is still downloading", Busy: true}
-	case IsWindowsVMJob(j) && !m.HasFeature("windows-vm") && !NativeWindows(m) && WindowsImageWhy(m) != "":
+	case j.WindowsJob() && !m.HasFeature("windows-vm") && !NativeWindows(m) && WindowsImageWhy(m) != "":
 		return Refusal{State: WindowsImageWhy(m), Busy: true}
-	case IsWindowsVMJob(j) && !m.HasFeature("windows-vm") && !NativeWindows(m):
+	case j.WindowsJob() && !m.HasFeature("windows-vm") && !NativeWindows(m):
 		return Refusal{State: "runs no Windows VMs"}
 	}
 	if why := nativeWindowsRefusal(m, j); why != "" {
@@ -401,10 +401,10 @@ func refuseFeatures(m model.Machine, j model.Job, n model.Needs) Refusal {
 		if j.Container != nil && !j.Here && imageFeatures[req] {
 			continue
 		}
-		if req == WindowsNative {
+		if req == model.WindowsNative {
 			continue // a placement rule, not a feature (windowsPlacementRefusal)
 		}
-		if takesOnlyMacJobs(m) && !nativeMac(m) && macVMFeatures[req] {
+		if takesOnlyMacJobs(m) && !nativeMac(m) && model.MacFeature(req) {
 			if (req == "xcode" || req == "ios-simulator") && !m.HasFeature("macos-vm-xcode") {
 				return Refusal{State: "its Xcode image is still downloading", Busy: true}
 			}
@@ -626,13 +626,13 @@ func RunsKind(m model.Machine, j model.Job, n model.Needs) bool {
 		return false // a Windows job's VM runs its own job only
 	case WaitsForVMs(m) && !j.Here:
 		return false
-	case takesOnlyMacJobs(m) && !j.Here && j.Container == nil && (!asksForMac(n) || (!nativeMac(m) && !m.HasFeature("macos-vm"))):
+	case takesOnlyMacJobs(m) && !j.Here && j.Container == nil && (!n.Mac() || (!nativeMac(m) && !m.HasFeature("macos-vm"))):
 		return false // host work stays off a Mac; macOS jobs need its macOS image
 	case !FeaturesFit(m, j, n):
 		return false
-	case IsWindowsVMJob(j) && !m.HasFeature("windows-vm") && !NativeWindows(m):
+	case j.WindowsJob() && !m.HasFeature("windows-vm") && !NativeWindows(m):
 		return false // a Windows job's own VM takes no other job
-	case NativeWindows(m) && !j.Here && !IsWindowsVMJob(j) && j.Container == nil:
+	case NativeWindows(m) && !j.Here && !j.WindowsJob() && j.Container == nil:
 		return false // a Windows machine runs Windows jobs, and container jobs in its Linux VM
 	case NativeWindows(m) && j.Container == nil && slices.Contains(n.Features, "linux"):
 		return false // its Linux is the VM containers run in, never the machine itself
@@ -683,10 +683,6 @@ func MacVMsNotReady(m model.Machine, j model.Job) string {
 	return "its macOS VM is getting ready" + progress("macOS image") + " (the first time, a download of about 27 GB)"
 }
 
-// macVMFeatures are needs a Mac running jobs in Tart VMs meets inside the
-// VM (the image has Xcode and its simulators), not on its stock host.
-var macVMFeatures = map[string]bool{"darwin": true, "macos": true, "xcode": true, "ios-simulator": true, "metal": true}
-
 func nativeMac(m model.Machine) bool {
 	return m.OS == "darwin" && m.MacOSVMs == nil && m.HasFeature("macos-native")
 }
@@ -702,15 +698,6 @@ func isMacVMJob(j model.Job) bool {
 	return j.Container == nil && !j.Here // a --here job runs on the Mac itself
 }
 
-func asksForMac(n model.Needs) bool {
-	for _, f := range n.Features {
-		if macVMFeatures[f] {
-			return true
-		}
-	}
-	return false
-}
-
 // MaxMacVMs is how many macOS VMs one Mac may run at once.
 const MaxMacVMs = 2
 
@@ -721,22 +708,6 @@ const (
 	MinWindowsVMMemMB = 4096
 	MinWindowsVMCores = 2
 )
-
-// IsWindowsVMJob says whether j is a Windows job: it asks for windows and
-// ships its checkout (a --here job runs on its machine). It runs natively
-// on a Windows machine that joined the fleet, else in a fresh VM on a KVM
-// host (InWindowsVM).
-func IsWindowsVMJob(j model.Job) bool {
-	if j.Here || j.Container != nil {
-		return false
-	}
-	for _, f := range j.Needs.Features {
-		if f == "windows" || f == "windows-vm" || f == WindowsNative {
-			return true
-		}
-	}
-	return false
-}
 
 // TriedAvoidFor is how long a job keeps off a machine an attempt of it
 // failed on for the machine's sake: long enough for another machine to

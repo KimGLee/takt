@@ -18,25 +18,6 @@ import (
 	"takt.now/takt/internal/worker"
 )
 
-// macFeatures select a native Mac or a macOS VM outside the project container.
-var macFeatures = map[string]bool{"darwin": true, "macos": true, "xcode": true, "ios-simulator": true, "metal": true}
-
-// RunsOnMac reports whether a job's needs send it to a Mac.
-func RunsOnMac(features []string) bool {
-	for _, f := range features {
-		if macFeatures[f] {
-			return true
-		}
-	}
-	return false
-}
-
-// RunsInWindowsVM reports whether a job's needs send it to Windows: a fresh
-// VM, or a Windows machine for windows-native.
-func RunsInWindowsVM(features []string) bool {
-	return hasAny(features, "windows", "windows-vm", "windows-native")
-}
-
 // ShipProject snapshots the git repository around j.WorkDir so any worker
 // can run it: in the project's own container (its Dockerfile, devcontainer
 // or takt.yml image), or in a fresh macOS or Windows VM for jobs that need
@@ -50,7 +31,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if j.WorkDir == "" {
 		return nil, nil
 	}
-	windows := RunsInWindowsVM(j.Needs.Features) && !j.Here
+	windows := j.Needs.Windows() && !j.Here
 	repoRoot, rerr := gitship.RepoRoot(j.WorkDir)
 	cfg, cfgRoot, cfgErr := config.FindAndLoad(j.WorkDir)
 	if cfgErr != nil {
@@ -97,7 +78,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	}
 
 	var spec *model.Container
-	if !RunsOnMac(j.Needs.Features) && !windows {
+	if !j.Needs.Mac() && !windows {
 		image, dockerfile := "", ""
 		if cfg != nil {
 			image, dockerfile = cfg.Image, cfg.Dockerfile

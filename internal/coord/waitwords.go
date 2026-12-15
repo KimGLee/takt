@@ -96,7 +96,7 @@ func refusalWords(j model.Job, n model.Needs, machines []model.MachineStatus, us
 		if (!m.Online && !isStopped) || !sched.FeaturesFit(m.Machine, j, n) {
 			continue
 		}
-		if slices.Contains(n.Features, sched.WindowsNative) && !sched.NativeWindows(m.Machine) {
+		if n.NativeWindows() && !sched.NativeWindows(m.Machine) {
 			continue // windows-native is a placement rule, not a feature
 		}
 		if isStopped {

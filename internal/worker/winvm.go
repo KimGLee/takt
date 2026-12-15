@@ -281,17 +281,8 @@ func windowsHostProblem() (model.ReadyItem, bool) {
 // natively: its project declares what its Windows jobs need (takt.yml
 // windows), or it asks for windows-vm.
 func inWindowsVM(req ExecRequest) bool {
-	return req.WindowsSetup != "" || len(req.WindowsEnv) > 0 || slices.Contains(req.Features, "windows-vm")
-}
-
-// asksForWindows says whether a job's needs send it to a Windows VM.
-func asksForWindows(features []string) bool {
-	for _, f := range features {
-		if f == "windows" || f == "windows-vm" {
-			return true
-		}
-	}
-	return false
+	n := model.Needs{Features: req.Features}
+	return n.RequiresWindowsVM(req.WindowsSetup != "" || len(req.WindowsEnv) > 0)
 }
 
 // winDomain is a Windows VM as libvirt runs it.

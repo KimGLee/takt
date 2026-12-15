@@ -57,7 +57,7 @@ func TestDeclaredWindowsJobsRunOnlyInVMs(t *testing.T) {
 	// windows-native: only a Windows machine, whatever the project declares.
 	native := job
 	native.Needs.Features = []string{"windows-native"}
-	if !IsWindowsVMJob(native) || !MachineFitsStatic(win, native, native.Needs, now) {
+	if !native.WindowsJob() || !MachineFitsStatic(win, native, native.Needs, now) {
 		t.Fatalf("windows-native refused by the Windows machine: %s", Refuse(win, Usage{}, native, native.Needs, now).String())
 	}
 	if MachineFitsStatic(host, native, native.Needs, now) {

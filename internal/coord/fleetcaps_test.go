@@ -425,3 +425,20 @@ func TestNativeMacMissingToolsAskTheUser(t *testing.T) {
 		mac.Name = "mini"
 	}
 }
+
+func TestNativeWindowsCapabilityUsesTheWindowsHost(t *testing.T) {
+	fc := capNamed(t, Capabilities(mixedFleet()), "windows-native")
+	if len(fc.Available) != 1 || fc.Available[0].Machine != "win" || len(fc.Possible) != 0 {
+		t.Fatalf("native Windows routes: %+v", fc)
+	}
+}
+
+func TestSetupWaitWithoutAnAlternativeSetting(t *testing.T) {
+	pc := model.Machine{Name: "pc", OS: "windows", Online: true, Features: []string{"windows"},
+		Readiness: []model.ReadyItem{{What: "Git for Windows", Detail: "missing", Fix: "winget install Git.Git", Blocking: true}}}
+	j := probeJob([]string{"windows-native"})
+	why, ok := settingWait([]model.Machine{pc}, j, j.Needs)
+	if !ok || !strings.Contains(why, "pc needs setup: Git for Windows") {
+		t.Fatalf("missing setup guidance: %q", why)
+	}
+}
