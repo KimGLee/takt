@@ -16,7 +16,7 @@ description: Install Takt on each machine; the first starts your fleet, the next
 
    {% capture box %}{% include takt/install_box.html class="tk-install-platforms" %}{% endcapture %}{{ box | strip_newlines }}
 
-   On Debian, Ubuntu, Fedora, RHEL, openSUSE, Arch and the distributions built on them, it adds Takt's signed package repository and installs the `takt` package, which brings Docker and git. On a Mac it uses Homebrew, or the release archive without it. It prints each command as it runs it, and `--dry-run` prints them and changes nothing.
+   On Debian, Ubuntu, Fedora, RHEL, openSUSE, Arch and the distributions built on them, it adds Takt's signed package repository and installs the `takt` package, which brings Docker, Git and bubblewrap. On a Mac it uses Homebrew, or the release archive without it. It prints each command as it runs it, and `--dry-run` prints them and changes nothing.
 
 2. Join or start. It looks for a fleet on your network and tailnet, and asks one question: join the fleet it found, or start a new one here. Joining shows a code to approve on the coordinator.
 
@@ -89,7 +89,7 @@ curl -fsSL https://takt.now/install | sh -s -- --join <code>           # join wi
 
 ## Linux notes
 
-The `takt` package depends on Docker and git, and recommends buildx and Compose, so the installer brings them (Debian 12 has no buildx package: install Docker's own there), and starts Docker where it isn't running (Fedora, openSUSE and Arch don't start it). Docker's own packages (`docker-ce` with its buildx and compose plugins) satisfy it too. On Arch the installer upgrades the system with Takt (`pacman -Syu`), as Arch expects; on Omarchy, which wants its own update command for that, it installs Takt alone.
+The `takt` package depends on Docker, Git and bubblewrap, and recommends buildx and Compose, so the installer brings them (Debian 12 has no buildx package: install Docker's own there), and starts Docker where it isn't running (Fedora, openSUSE and Arch don't start it). Docker's own packages (`docker-ce` with its buildx and compose plugins) satisfy it too. On Arch the installer upgrades the system with Takt (`pacman -Syu`), as Arch expects; on Omarchy, which wants its own update command for that, it installs Takt alone.
 
 | Situation | What to know |
 | :--- | :--- |
@@ -141,7 +141,7 @@ Elsewhere, take the archive for your machine from the [releases page](https://gi
 | Apple's Command Line Tools | Jobs get their code with git, which a Mac has once the Command Line Tools are in. The installer and the join line install them before the worker starts, with one sudo prompt. Without a terminal to ask on (a join line over plain SSH), the line says to run `xcode-select --install` at the Mac's screen, or `sudo takt system command-line-tools` in a terminal there; the Mac takes jobs once they are in. |
 | Local network | Once Takt's services start, macOS asks whether "takt" may find devices on local networks, with Don't Allow selected. Answer Allow: without it this Mac can't find or reach your fleet. To change it later, use System Settings > Privacy & Security > Local Network; `takt doctor` says when it's off. |
 | Running in the background | macOS notes that "takt" can run in the background. That is Takt's coordinator and worker, which start at your login; System Settings > General > Login Items & Extensions lists them. |
-| Downloads | A new per-user Mac skips macOS VM downloads. Configure MXC for automatic macOS jobs or request native execution explicitly for trusted jobs. The optional Linux VM for containers downloads about 3 GB when enabled. Enabling isolated macOS jobs with `takt machine set <name> --macos on` adds one macOS image with Xcode (about 71 GB). See [Mac execution modes](/windows-and-macos/#macos). |
+| Downloads | A new per-user Mac skips macOS VM downloads. Use the bundled MXC sandbox for automatic macOS jobs or request native execution explicitly for trusted jobs. The optional Linux VM for containers downloads about 3 GB when enabled. Enabling isolated macOS jobs with `takt machine set <name> --macos on` adds one macOS image with Xcode (about 71 GB). See [Mac execution modes](/windows-and-macos/#macos). |
 | A Mac that is itself a VM | Without nested virtualization it can still run native macOS jobs and `--here` commands. It cannot run containers or macOS VMs. |
 
 ## Windows notes

@@ -45,6 +45,10 @@ func defineRunFlags(fs *flag.FlagSet) *runOptions {
 	return o
 }
 
+func defineMXCFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("mxc", false, "Only test MXC isolation under the current account, without contacting the coordinator")
+}
+
 func defineJSONFlag(fs *flag.FlagSet) *bool {
 	return fs.Bool("json", false, "Print JSON instead, which is stable to parse")
 }
@@ -453,10 +457,10 @@ var commands = []*command{
 		summary: "Check this machine, its agents and this project",
 		about:   "Check this machine, its coding agents and this project.",
 		details: "takt doctor checks that this takt matches the coordinator, that this machine's worker is connected and ready, that each coding agent has Takt's skill, MCP server and hooks (as takt skill status reports them), and that this project has an image. Each problem comes with the command that fixes it." +
-			"\n\nIt only reads. It exits 1 when it finds a problem. What comes by itself, such as a VM image still downloading, shows as getting ready (…) and isn't one.",
-		usage:   []string{"takt doctor [--json]"},
-		flags:   func(fs *flag.FlagSet) { defineJSONFlag(fs) },
-		options: []optionGroup{{"Output", []string{"json"}}},
+			"\n\nWith --mxc it unpacks the bundled helper into the local cache and runs the isolation probe in a temporary workspace. Default checks only read. It exits 1 when it finds a problem. What comes by itself, such as a VM image still downloading, shows as getting ready (…) and isn't one.",
+		usage:   []string{"takt doctor [--mxc] [--json]"},
+		flags:   func(fs *flag.FlagSet) { defineMXCFlag(fs); defineJSONFlag(fs) },
+		options: []optionGroup{{"Checks", []string{"mxc"}}, {"Output", []string{"json"}}},
 	},
 	{
 		name: "setup", group: "Setup",

@@ -54,21 +54,26 @@ type doctorReport struct {
 func runDoctor(stateDir string, args []string) {
 	fs := newFlags("doctor")
 	asJSON := defineJSONFlag(fs)
+	mxc := defineMXCFlag(fs)
 	parseFlags("doctor", fs, args)
 	noArgs("doctor", fs.Args())
 	// The version check says it once: no "the coordinator runs ..." line
 	// from the client too.
 	coord.SaySkew = func(string) {}
 
-	home, _ := os.UserHomeDir()
-	cwd, _ := os.Getwd()
 	r := doctorReport{Machine: thisMachineName()}
-	r.Checks = append(r.Checks, machineChecks(stateDir)...)
-	r.Checks = append(r.Checks, shadowChecks()...)
-	r.Checks = append(r.Checks, agentChecks(home, repoRootHere())...)
-	project, checks := projectChecks(cwd)
-	r.Project = project
-	r.Checks = append(r.Checks, checks...)
+	if *mxc {
+		r.Checks = []check{mxcCheck()}
+	} else {
+		home, _ := os.UserHomeDir()
+		cwd, _ := os.Getwd()
+		r.Checks = append(r.Checks, machineChecks(stateDir)...)
+		r.Checks = append(r.Checks, shadowChecks()...)
+		r.Checks = append(r.Checks, agentChecks(home, repoRootHere())...)
+		project, checks := projectChecks(cwd)
+		r.Project = project
+		r.Checks = append(r.Checks, checks...)
+	}
 	for _, c := range r.Checks {
 		switch c.Status {
 		case checkProblem:
@@ -87,6 +92,18 @@ func runDoctor(stateDir string, args []string) {
 	if r.Problems > 0 {
 		os.Exit(exitFailed)
 	}
+}
+
+func mxcCheck() check {
+	c := check{Section: "machine", Name: "mxc", Status: checkOK, Message: "MXC isolation probe passed for this account"}
+	if err := worker.ProbeMXC(context.Background()); err != nil {
+		c.Status = checkProblem
+		c.Message = "MXC unavailable for this account: " + err.Error()
+		if runtime.GOOS == "linux" && os.Getenv("TAKT_MXC") != "off" {
+			c.Fix = "Check that bubblewrap (bwrap) is installed and user namespaces are available."
+		}
+	}
+	return c
 }
 
 // thisMachineName is this machine's name in its fleet.

@@ -42,7 +42,8 @@ the target for a native or sandbox job is Linux.
 - `native` uses tools installed on the worker. It skips Windows guest setup.
   Only enable `TAKT_LINUX_NATIVE=1` in a non-root Linux worker's environment if
   you trust everyone who can submit jobs with that account's privileges.
-- `sandbox` requires the optional [MXC adapter](https://github.com/crmne/takt/tree/main/integrations/mxc).
+- `sandbox` requires a successful probe of the bundled [MXC adapter](https://github.com/crmne/takt/tree/main/integrations/mxc).
+  Check it locally with `takt doctor --mxc`. Set `TAKT_MXC=off` in the worker service to disable it.
   It requests a network-deny policy, so prepare dependencies in advance.
   A project declaring Windows guest setup needs a VM. Check `takt capabilities`
   before requesting a sandbox.

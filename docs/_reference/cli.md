@@ -641,11 +641,15 @@ Check this machine, its coding agents and this project.
 
 takt doctor checks that this takt matches the coordinator, that this machine's worker is connected and ready, that each coding agent has Takt's skill, MCP server and hooks (as takt skill status reports them), and that this project has an image. Each problem comes with the command that fixes it.
 
-It only reads. It exits 1 when it finds a problem. What comes by itself, such as a VM image still downloading, shows as getting ready (…) and isn't one.
+With --mxc it unpacks the bundled helper into the local cache and runs the isolation probe in a temporary workspace. Default checks only read. It exits 1 when it finds a problem. What comes by itself, such as a VM image still downloading, shows as getting ready (…) and isn't one.
 
 ```text
 Usage:
-  takt doctor [--json]
+  takt doctor [--mxc] [--json]
+
+Checks:
+  --mxc               Only test MXC isolation under the current account,
+                      without contacting the coordinator
 
 Output:
   --json              Print JSON instead, which is stable to parse

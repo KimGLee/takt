@@ -170,3 +170,10 @@ func TestCoordinatorWithoutGit(t *testing.T) {
 		t.Errorf("status:\n%s", b.String())
 	}
 }
+
+func TestMXCDoctorReportsExplicitOptOut(t *testing.T) {
+	t.Setenv("TAKT_MXC", "off")
+	if c := mxcCheck(); c.Status != checkProblem || !strings.Contains(c.Message, "TAKT_MXC=off") {
+		t.Fatal(c)
+	}
+}

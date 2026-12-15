@@ -1,26 +1,37 @@
-# Optional MXC sandbox
+# Bundled MXC sandbox
 
-Takt stays in Go. Build the adapter separately in a trusted checkout of MXC
-with the v1 SDK. From the Cargo workspace containing mxc-sdk, with TAKT_SOURCE set to the Takt repository,
-run the following commands.
+Release binaries include an adapter built against the locked crates.io
+version of `mxc-sdk`. Installing Takt requires no Rust toolchain.
+On Linux the package also installs bubblewrap. If you unpack an archive
+yourself, install bubblewrap 0.5 or later and check that the worker can
+create user namespaces.
+
+Run `takt doctor --mxc` as the worker account to check local isolation.
+Run `takt capabilities` to see which workers advertise it. Takt unpacks
+the adapter into a versioned directory in the worker's local Takt cache
+and verifies the contents before each probe. A failed probe leaves MXC
+unavailable. Automatic jobs never fall back to a bare host.
+
+Set `TAKT_MXC=off` in the worker service to disable MXC. An absolute path
+selects a trusted replacement. Keep it outside project directories under
+the worker owner's control. On Windows place `takt_mxc_check.exe` next
+to the adapter. Restart the worker after changing the setting.
+
+## Development
+
+Ordinary Go builds omit the adapter. To build and test a bundled Linux
+amd64 worker from the repository root, use the following commands.
 
 ```sh
-cp "$TAKT_SOURCE"/integrations/mxc/takt_mxc*.rs mxc-sdk/examples/
-cargo build --locked --release -p mxc-sdk --example takt_mxc
-target/release/examples/takt_mxc --probe
+script/release-mxc dist/helpers/linux_amd64 linux/amd64
+script/with-mxc dist/helpers/linux_amd64 go test ./internal/worker -run '^TestMXC' -count=1
+script/release-build 0.0.0 dist dist/helpers linux/amd64
 ```
 
-On Windows add `--example takt_mxc_check` to the build command. Install
-`takt_mxc_check.exe` beside `takt_mxc.exe`. The probe runs a separate
-executable without the host SDK's desktop dependencies in the headless
-container. Run the probe again after installation.
+The build runs on the target operating system. See [packaging](../../PACKAGING.md)
+for release signing. The SDK's MIT notice is in [LICENSE-MXC](LICENSE-MXC).
 
-Install the executable outside any job checkout. Set the worker service's
-`TAKT_MXC` to its absolute path and restart the worker. Keep the executable
-and its parent directories under administrator control. Leave
-`TAKT_LINUX_NATIVE` unset for sandbox-only Linux execution. Check
-`takt capabilities`, then try `takt run --isolation sandbox -- git status`
-in a Git repository.
+## Isolation checks
 
 The worker expects `takt-mxc-v1` from the probe. It checks access to a
 writable workspace, a sentinel outside it and a host loopback listener.

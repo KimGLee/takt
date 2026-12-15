@@ -76,7 +76,7 @@ type fleetFeature struct {
 
 var fleetFeatures = []fleetFeature{
 	{"linux", "Linux host", "no Linux machine"},
-	{"mxc", "MXC process sandbox", "no worker passed the MXC isolation probe (configure TAKT_MXC on a worker)"},
+	{"mxc", "MXC process sandbox", "no worker passed the MXC isolation probe (run takt doctor --mxc on the worker)"},
 	{"linux-sandbox", "Linux with MXC", "no Linux worker passed the MXC isolation probe"},
 	{"linux-native", "trusted Linux checkout", "no Linux worker has TAKT_LINUX_NATIVE=1"},
 	{"macos-native", "trusted macOS checkout", "no Mac is configured for native execution"},
@@ -240,7 +240,7 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 	// A bare native host remains available for an explicit trusted job.
 	// Automatic OS jobs require a sandbox or VM on this particular machine.
 	if r.Reason == "" && automaticPlatform(j) && !m.HasFeature("mxc") && !m.HasFeature("windows-vm") && !m.HasFeature("macos-vm") {
-		r = CapabilityRoute{Reason: "automatic jobs need MXC or an enabled VM", Command: "configure TAKT_MXC on the worker or enable VMs", AskUser: true}
+		r = CapabilityRoute{Reason: "automatic jobs need MXC or an enabled VM", Command: "run takt doctor --mxc on the worker or ask before enabling VMs", AskUser: true}
 	}
 	// What it is doing comes before a setting: a stopped machine runs
 	// nothing whatever its settings.
