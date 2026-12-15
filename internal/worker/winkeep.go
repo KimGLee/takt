@@ -216,7 +216,8 @@ func keepWindowsImage(ctx context.Context) {
 var kickWindowsImage = maintainWindowsImage
 
 func maintainWindowsImage() {
-	if !windowsVMsWanted() {
+	// Before the first coordinator decision, probe existing images only.
+	if !windowsVMsAsked() || !windowsVMsWanted() {
 		return
 	}
 	if _, bad := windowsHostProblem(); bad {

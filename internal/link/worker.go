@@ -37,9 +37,7 @@ type WorkerConfig struct {
 	// Coordinator is the coordinator's machine name, as it said when the
 	// link last came up: the CLI names it when it doesn't answer.
 	Coordinator string `json:"coordinator,omitempty"`
-	// VMsByDefault marks a Windows machine whose setup installed what its
-	// VMs need: its Windows VMs and Linux VM turn on once it can run them,
-	// as a Mac's do.
+	// Only older Windows installations set this. New joins require opt-in.
 	VMsByDefault bool `json:"vms_by_default,omitempty"`
 
 	// OnLink is told the address a link came up on and the coordinator's

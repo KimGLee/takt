@@ -727,7 +727,6 @@ func (w *wizard) joinWithCode(code string) {
 
 // join makes this machine a worker of cfg's coordinator.
 func (w *wizard) join(cfg link.WorkerConfig, coordinator string) {
-	cfg.VMsByDefault = runtime.GOOS == "windows"
 	w.sayMacNotes(cfg.Name)
 	if w.system && runtime.GOOS == "windows" {
 		// The installer's PowerShell, as an administrator, installs the

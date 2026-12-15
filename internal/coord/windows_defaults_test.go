@@ -6,11 +6,19 @@ import (
 	"takt.now/takt/internal/model"
 )
 
-// A Windows machine whose setup installed what its VMs need gets its
-// Windows VMs and Linux VM on by default, as a Mac does, once it can run
-// them: not while a restart or the firmware stands in the way. One joined
-// before (or without) that setup keeps them off until someone turns them on.
-func TestWindowsVMsDefaultOnAfterTheirSetup(t *testing.T) {
+func TestNewWorkersDoNotProvisionVMs(t *testing.T) {
+	for _, os := range []string{"darwin", "windows"} {
+		m := model.Machine{OS: os, Arch: "amd64", Features: []string{os}, WindowsVMHost: &model.HostCheck{}}
+		settleCapabilities(&m)
+		caps := workerCapabilities(m)
+		if caps.LinuxVM == nil || *caps.LinuxVM || caps.WindowsVMs != nil && *caps.WindowsVMs || os == "darwin" && caps.MacOSVMs != nil {
+			t.Fatalf("%s unexpectedly provisioned a VM: %+v", os, caps)
+		}
+	}
+}
+
+// Existing Windows installations retain their previous provisioning choice.
+func TestLegacyWindowsSetupRetainsVMDefaults(t *testing.T) {
 	lacking := model.Machine{Name: "pc", OS: "windows", Arch: "amd64", VMsByDefault: true,
 		WindowsVMHost: &model.HostCheck{Missing: "the Windows Hypervisor Platform is on but its hypervisor isn't running"}}
 	if migrateWindowsVMs(&lacking) || lacking.WindowsVMs != nil {

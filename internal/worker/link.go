@@ -146,9 +146,7 @@ func runJoin(args []string) int {
 		fmt.Fprintln(os.Stderr, "takt worker join: --url, --token and --pin are required; use the line from takt join-command")
 		return 2
 	}
-	// A Windows machine joining with the installer has its setup run next
-	// (worker prepare-windows): its VMs turn on once it can run them.
-	cfg := link.WorkerConfig{URL: *url, Token: *token, Pin: *pin, Name: *name, VMsByDefault: runtime.GOOS == "windows"}
+	cfg := link.WorkerConfig{URL: *url, Token: *token, Pin: *pin, Name: *name}
 	for _, u := range strings.Split(*urls, ",") {
 		if u = strings.TrimSpace(u); u != "" && !slices.Contains(cfg.URLs, u) {
 			cfg.URLs = append(cfg.URLs, u)

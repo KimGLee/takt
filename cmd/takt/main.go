@@ -683,7 +683,6 @@ func joinOwnWorkerAs(stateDir, name string) error {
 	for {
 		cfg, err := client.JoinSelf(ctx, name)
 		if err == nil {
-			cfg.VMsByDefault = runtime.GOOS == "windows" // its setup installs what its VMs need (setupWindows)
 			return worker.Join(cfg)
 		}
 		select {
