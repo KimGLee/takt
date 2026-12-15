@@ -101,3 +101,11 @@ The client needs a route to the coordinator. A phone client that connects direct
 ## The dashboard and the website
 
 The dashboard page loads its fonts from Google Fonts in the browser that opens it. This site, takt.now, serves its own fonts and counts page views with [Plausible](https://plausible.io/data-policy), hosted at stats.paolino.me, which sets no cookies and stores no personal data.
+
+## Checking Herdr Core reconnects
+
+On Linux with `socat` installed, run
+`TAKT_TEST_HC=/absolute/path/to/hc go test ./internal/coord -run '^TestHerdrCoreReconnect$' -count=1`.
+This uses two temporary Herdr Core instances and a private coordinator.
+The worker runs `hc connect` directly. The test leaves SSH grants and
+existing terminal sessions alone.
