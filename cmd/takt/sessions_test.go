@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"takt.now/takt/internal/sessions"
 )
 
 func TestAgentScratchAtLaunch(t *testing.T) {
@@ -20,7 +22,7 @@ func TestAgentScratchAtLaunch(t *testing.T) {
 			t.Fatal(key)
 		}
 	}
-	rows, err := sessions(root)
+	rows, err := sessions.List(root)
 	if err != nil || len(rows) != 1 || !rows[0].Active || rows[0].Agent != "amp" || rows[0].Account != "work" {
 		t.Fatalf("%+v %v", rows, err)
 	}

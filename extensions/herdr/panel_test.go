@@ -76,14 +76,14 @@ func TestConfirmation(t *testing.T) {
 		t.Fatal("cancel failed")
 	}
 	s.key('a')
-	if ok, args := s.key('y'); !ok || !slices.Equal(args, []string{"accounts", "auto", "claude", "on"}) {
+	if ok, args := s.key('y'); !ok || !slices.Equal(args, []string{"auto", "claude", "on"}) {
 		t.Fatal(args)
 	}
 	s.key('j')
 	if ok, args := s.key('\r'); ok || args != nil || s.pending == nil {
 		t.Fatal("switch changed without confirmation")
 	}
-	if ok, args := s.key('y'); !ok || !slices.Equal(args, []string{"accounts", "use", "claude", "Work"}) {
+	if ok, args := s.key('y'); !ok || !slices.Equal(args, []string{"use", "claude", "Work"}) {
 		t.Fatal(args)
 	}
 	if ok, args := s.key('2'); !ok || args != nil || s.View != "agents" || len(s.Rows) != 0 {
@@ -136,7 +136,7 @@ func TestProjection(t *testing.T) {
 	if fleet(model.StatusSummary{}, time.Now()).Empty == "" {
 		t.Fatal("missing fleet empty state")
 	}
-	var agents sessions
+	var agents sessionList
 	err = json.Unmarshal([]byte(`{"sessions":[{"agent":"Past","scratch":"old"},{"agent":"Codex","active":true,"protected":true,"account":"Team","memory_bytes":1048576,"cwd":"/private-field/editor","scratch":"current"}]}`), &agents)
 	if err != nil {
 		t.Fatal(err)

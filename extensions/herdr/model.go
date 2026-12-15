@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
+
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,6 +17,8 @@ import (
 	"takt.now/takt/internal/accounts"
 	"takt.now/takt/internal/coord"
 	"takt.now/takt/internal/model"
+	"takt.now/takt/internal/scratch"
+	"takt.now/takt/internal/sessions"
 )
 
 type snapshot struct {
@@ -49,22 +51,8 @@ type meter struct {
 	Tooltip string  `json:"tooltip,omitempty"`
 }
 
-// Only the session facts needed here are projected from takt sessions --json.
-type sessions struct {
-	Sessions []struct {
-		Agent, Account, Cwd, Scratch, Since string
-		PID                                 int
-		Active, Protected                   bool
-		Memory                              uint64 `json:"memory_bytes"`
-	}
-}
-
-func command(ctx context.Context, args ...string) ([]byte, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	return exec.CommandContext(ctx, exe, args...).Output()
+type sessionList struct {
+	Sessions []sessions.Session `json:"sessions"`
 }
 
 func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, error) {
@@ -92,15 +80,14 @@ func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, erro
 		}
 		return accountRows(a, now, demo), nil
 	}
-	var data []byte
+	var s sessionList
 	var err error
 	if demo {
-		data = sampleData(view, now)
+		err = json.Unmarshal(sampleData(view, now), &s)
 	} else {
-		data, err = command(ctx, "sessions", "--json")
+		s.Sessions, err = sessions.List(scratch.Root(os.Getenv))
 	}
-	var s sessions
-	if err != nil || json.Unmarshal(data, &s) != nil {
+	if err != nil {
 		return snapshot{}, fmt.Errorf("could not load sessions, check takt sessions")
 	}
 	return agentRows(s, now), nil
@@ -162,7 +149,7 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 	return s
 }
 
-func agentRows(data sessions, now time.Time) snapshot {
+func agentRows(data sessionList, now time.Time) snapshot {
 	s := snapshot{View: "agents", Rows: []row{}}
 	active, protected := 0, 0
 	// Keep retained scratch below live work even if a previous agent started first.
@@ -186,11 +173,11 @@ func agentRows(data sessions, now time.Time) snapshot {
 				if a.PID > 0 {
 					r.Subtitle = join(r.Subtitle, fmt.Sprintf("PID %d", a.PID))
 				}
-				if a.Memory > 0 {
-					r.Subtitle = join(r.Subtitle, fmt.Sprintf("%.0f MiB", float64(a.Memory)/(1<<20)))
+				if a.MemoryBytes > 0 {
+					r.Subtitle = join(r.Subtitle, fmt.Sprintf("%.0f MiB", float64(a.MemoryBytes)/(1<<20)))
 				}
-				if start, err := time.Parse(time.RFC3339, a.Since); err == nil {
-					r.Subtitle = join(r.Subtitle, duration(now.Sub(start)))
+				if !a.Since.IsZero() {
+					r.Subtitle = join(r.Subtitle, duration(now.Sub(a.Since)))
 				}
 			}
 			s.Rows = append(s.Rows, r)

@@ -9,6 +9,7 @@ on:
       - internal/darwinproc/**
       - internal/winjob/**
       - internal/scratch/**
+      - internal/sessions/**
       - internal/install/launchers*
       - extensions/herdr/**
       - cmd/takt/**/*.go

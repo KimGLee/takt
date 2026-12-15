@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
+	"takt.now/takt/internal/accounts"
 )
 
 var views = []string{"accounts", "agents", "fleet"}
@@ -81,7 +82,7 @@ func Run(stateDir, view string, demo, asJSON bool) error {
 		results = done
 		go func(view string) {
 			if len(args) > 0 {
-				if _, err := command(work, args...); err != nil {
+				if err := accounts.Change(args[0], args[1], args[2:]); err != nil {
 					done <- update{err: fmt.Errorf("Check takt accounts before retrying")}
 					return
 				}
@@ -242,9 +243,9 @@ func (s *screen) key(k byte) (refresh bool, args []string) {
 			if *r.Auto {
 				mode = "off"
 			}
-			s.pending = &confirm{join("Turn "+r.Title+" auto switch "+mode+"?", r.Impact), []string{"accounts", "auto", r.Provider, mode}}
+			s.pending = &confirm{join("Turn "+r.Title+" auto switch "+mode+"?", r.Impact), []string{"auto", r.Provider, mode}}
 		} else if k != 'a' && r.Switch {
-			s.pending = &confirm{join("Use "+r.Title+" "+r.Subtitle+"?", r.Impact), []string{"accounts", "use", r.Provider, r.Account}}
+			s.pending = &confirm{join("Use "+r.Title+" "+r.Subtitle+"?", r.Impact), []string{"use", r.Provider, r.Account}}
 		}
 	}
 	return
