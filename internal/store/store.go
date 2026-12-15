@@ -121,15 +121,26 @@ END;
 	return nil
 }
 
+// UpsertMachine preserves the current submission policy on conflict.
+// Probes and link changes can be holding a snapshot from before the
+// administrator changed it. Only a rename transfers an existing policy.
 func (s *Store) UpsertMachine(m model.Machine) error {
+	return s.writeMachine(m, false)
+}
+
+func (s *Store) writeMachine(m model.Machine, rename bool) error {
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.Exec(
 		`INSERT INTO machines(name, data) VALUES(?, ?)
-		 ON CONFLICT(name) DO UPDATE SET data=excluded.data`,
-		m.Name, string(raw),
+		 ON CONFLICT(name) DO UPDATE SET data=CASE
+		   WHEN ?3 THEN excluded.data
+		   WHEN json_extract(machines.data,'$.submit_off') THEN json_set(excluded.data,'$.submit_off',json('true'))
+		   ELSE json_remove(excluded.data,'$.submit_off')
+		 END`,
+		m.Name, string(raw), rename,
 	)
 	return err
 }
@@ -182,7 +193,25 @@ func (s *Store) RenameMachine(from, to string) error {
 	cur.WindowsVMs, cur.MacOSVMs, cur.LinuxVM = old.WindowsVMs, old.MacOSVMs, old.LinuxVM
 	cur.MacNative = old.MacNative
 	cur.SubmitOff = old.SubmitOff
-	return s.UpsertMachine(cur)
+	return s.writeMachine(cur, true)
+}
+
+// SetSubmitOff changes just the permission, without writing back stale
+// telemetry or recreating a machine that has since left.
+func (s *Store) SetSubmitOff(name string, off bool) error {
+	query := `UPDATE machines SET data=json_remove(data,'$.submit_off') WHERE name=?`
+	if off {
+		query = `UPDATE machines SET data=json_set(data,'$.submit_off',json('true')) WHERE name=?`
+	}
+	result, err := s.db.Exec(query, name)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return fmt.Errorf("no machine named %q", name)
+	}
+	return err
 }
 
 // DeleteMachine forgets a machine.

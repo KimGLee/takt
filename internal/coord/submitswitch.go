@@ -43,8 +43,7 @@ func (c *Coordinator) SetSubmit(name string, on bool, from string) error {
 	if from == "" {
 		from = "an API call"
 	}
-	m.SubmitOff = !on
-	if err := c.store.UpsertMachine(m); err != nil {
+	if err := c.store.SetSubmitOff(name, !on); err != nil {
 		return err
 	}
 	if on {
@@ -62,8 +61,8 @@ func (c *Coordinator) submitOff(from string) bool {
 	if from == "" {
 		return false
 	}
-	m, ok, _ := c.store.GetMachine(from)
-	return ok && m.SubmitOff
+	m, ok, err := c.store.GetMachine(from)
+	return err != nil || ok && m.SubmitOff
 }
 
 // submitFix says how to turn Submit jobs on for name.

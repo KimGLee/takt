@@ -184,3 +184,29 @@ func TestHistoryKeepsTheMedianGPUPeak(t *testing.T) {
 		t.Fatalf("median GPU peak %d, want 3000: %+v", h.P50GPUMemMB, h)
 	}
 }
+
+func TestMachineUpdatesPreserveSubmissionPolicy(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "takt.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	snapshot := model.Machine{Name: "client"}
+	if err := s.UpsertMachine(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	for _, off := range []bool{true, false} {
+		if err := s.SetSubmitOff(snapshot.Name, off); err != nil {
+			t.Fatal(err)
+		}
+		snapshot.Cores++
+		if err := s.UpsertMachine(snapshot); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := s.GetMachine(snapshot.Name)
+		if err != nil || !ok || got.SubmitOff != off || got.Cores != snapshot.Cores {
+			t.Fatalf("after stale update: submit off=%v cores=%d err=%v", got.SubmitOff, got.Cores, err)
+		}
+		snapshot = got
+	}
+}
