@@ -20,13 +20,8 @@ import (
 var errArgs = errors.New("wrong arguments")
 
 // Handler serves the coordinator's calls to the worker named name.
-// It also answers a coordinator from before the calls (legacyexec.go).
 func Handler(name string) http.Handler {
-	calls := Calls(name)
-	mux := http.NewServeMux()
-	mux.Handle("/call", link.Handler(calls))
-	mux.Handle("/exec", legacyExec(calls))
-	return mux
+	return link.Handler(Calls(name))
 }
 
 // Calls are what the coordinator asks of the worker named name over its
