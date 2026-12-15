@@ -59,10 +59,9 @@ type CapabilityRoute struct {
 	Reason      string `json:"reason"`            // what keeps it from running it now
 	Command     string `json:"command,omitempty"` // what a person runs to change that
 	// Setting is the per-machine setting to turn on (windows, macos or
-	// linux_vm): an agent may turn it on with the MCP machine_setting tool.
+	// linux_vm). Enabling one may download a VM image.
 	Setting string `json:"setting,omitempty"`
-	// AskUser says only the person can change it (use the machine again,
-	// turn it on, log in, run a fix): an agent asks them.
+	// AskUser means the owner needs to act or approve the change.
 	AskUser bool `json:"ask_user,omitempty"`
 	// Soon says nothing needs doing: it is getting ready by itself (an
 	// image downloading or building) and jobs wait for it.
@@ -199,6 +198,7 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 					Reason:  capabilityLabel(s.key) + " are off",
 					Command: "takt machine set " + label + " " + s.flag + " on",
 					Setting: s.name,
+					AskUser: true,
 				}
 				if s.key == "linux_vm" {
 					r.Reason = "its Linux VM for containers is off"
@@ -265,7 +265,7 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 	}
 	r.Machine = label
 	r.Reason = joinReason(state, r.Reason)
-	if r.AskUser || r.Setting != "" {
+	if r.AskUser {
 		r.Soon = false
 	}
 	return nil, &r
@@ -607,14 +607,12 @@ func neverWhy(f string) string {
 	return "no machine has " + f
 }
 
-// settingWait words why a job waits when no machine runs it but one would
-// after one of its settings is turned on: "needs darwin: macOS VMs are off
-// on mini (takt machine set mini --macos on)". ok is false when no setting
-// would help.
+// settingWait names the setup or settings that would let a job run.
+// This also covers a portable project whose only worker needs Docker.
 func settingWait(machines []model.Machine, j model.Job, n model.Needs) (string, bool) {
 	asked := askedFeatures(n.Features)
-	if len(asked) == 0 || len(asked) != len(n.Features) {
-		return "", false // nothing special, or it runs where it was put
+	if (len(asked) == 0 && j.Container == nil) || len(asked) != len(n.Features) {
+		return "", false
 	}
 	j.Needs = n
 	fc := fleetCapability(machines, j)
@@ -639,6 +637,9 @@ func settingWait(machines []model.Machine, j model.Job, n model.Needs) (string, 
 	}
 	if len(parts) > 2 {
 		parts = append(parts[:2:2], fmt.Sprintf("%d more", len(parts)-2))
+	}
+	if len(asked) == 0 {
+		return strings.Join(parts, " · "), true
 	}
 	return "needs " + strings.Join(asked, ", ") + ": " + strings.Join(parts, " · "), true
 }

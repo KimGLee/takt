@@ -154,7 +154,7 @@ func newServer(client *coord.Client, started *build) *mcp.Server {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "wait",
-		Description: "Wait for a job to finish and return its state, exit code, machine, what it used, and the last lines of its log. Give the job_id run returned; without one it waits for this session's newest job. It waits up to timeout_seconds (default 540) and sends progress notifications meanwhile; a job still running then is answered with state running and its progress: call wait again. " + queueNeverVetoes,
+		Description: "Wait for a job to finish and return its state, exit code, machine, execution environment, usage and the last lines of its log. Give the job_id run returned; without one it waits for this session's newest job. It waits up to timeout_seconds (default 540) and sends progress notifications meanwhile; a job still running then is answered with state running and its progress: call wait again. " + queueNeverVetoes,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in WaitInput) (*mcp.CallToolResult, any, error) {
 		if in.JobID != "" {
 			return waitForJob(ctx, client, req, in)
@@ -277,8 +277,8 @@ func newServer(client *coord.Client, started *build) *mcp.Server {
 		Name: "capabilities",
 		Description: "What the fleet can run. Check it before submitting a job with special needs (darwin, xcode, windows, a GPU capability such as cuda, more cores or memory than usual). For each capability: available (machines that run it now; asleep ones Takt wakes), possible (machines that could after a change, with the reason and the command), unavailable (why no machine ever can), and the most cores, memory and GPU memory one job gets. " +
 			"If a capability is unavailable, tell the user plainly that the fleet can't run that job and why; don't submit it. " +
-			"If it is possible through a setting (the route has setting), you may turn it on with machine_setting. " +
-			"If the route has ask_user (a machine with jobs off, offline, waiting for login, or needing setup), only the person can change it: ask them, e.g. \"laptop could run this but has jobs off; can you turn them on?\" (takt machine set laptop --jobs on, or the dashboard's ⋯ menu → Run jobs here). Never use a machine again yourself.",
+			"For a route with setting, explain the download and get user approval before using machine_setting. " +
+			"For other routes with ask_user (a machine with jobs off, offline, waiting for login, or needing setup), only the person can change it: ask them, e.g. \"laptop could run this but has jobs off; can you turn them on?\" (takt machine set laptop --jobs on, or the dashboard's ⋯ menu → Run jobs here). Never use a machine again yourself.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, any, error) {
 		caps, err := client.Capabilities(ctx)
 		if err != nil {
@@ -289,8 +289,8 @@ func newServer(client *coord.Client, started *build) *mcp.Server {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "machine_setting",
-		Description: "Turn one of a machine's capability settings on or off: windows (run Windows jobs in VMs: an x86_64 machine, Linux with KVM or Windows with QEMU and the Hypervisor Platform; its first image takes about an hour and 25 GB), macos (run macOS jobs in VMs on a Mac) or linux_vm (run container jobs in a Linux VM: a Mac's Tart VM, or a WSL 2 distro of Takt's own on Windows, which needs WSL installed once by an administrator). " +
-			"Turn one on when a job needs it and the capabilities tool lists it as possible through that setting. Turn one off only when the user asked you to: off stops that kind of job there, and Windows off deletes the machine's Windows image. " +
+		Description: "Turn one of a machine's capability settings on or off: windows (run Windows jobs in VMs: an x86_64 machine, Linux with KVM or Windows with QEMU and the Hypervisor Platform; its first image takes about an hour and 25 GB), macos (run macOS jobs in VMs on a Mac, about 98 GB of images) or linux_vm (run container jobs in a Linux VM: a Mac's Tart VM, or a WSL 2 distro of Takt's own on Windows, which needs WSL installed once by an administrator). " +
+			"Change a setting only when the user asked you to. Explain the download first. Turning Windows VMs off deletes the image. " +
 			"Whether a machine runs jobs at all, Interactive and auto-sleep are the person's settings and aren't changed here. The coordinator logs the change as from MCP and this session.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in MachineSettingInput) (*mcp.CallToolResult, any, error) {
 		key := coord.SettingKey(in.Setting)

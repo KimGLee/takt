@@ -87,7 +87,7 @@ func refusalWords(j model.Job, n model.Needs, machines []model.MachineStatus, us
 		return waitWords{why: why, short: short}
 	}
 	if why, ok := settingWait(all, j, n); ok {
-		return waitWords{why: why, short: "Needs " + joinAnd(asked) + ", which a machine setting turns on"}
+		return waitWords{why: why, short: "Waits for machine setup"}
 	}
 
 	var could, stopped []model.MachineStatus

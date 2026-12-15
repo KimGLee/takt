@@ -118,7 +118,7 @@ func TestCapabilitiesTool(t *testing.T) {
 	if c := by["cuda"]; !availableOn(c, "gpubox") || availableOn(c, "kvmbox") {
 		t.Errorf("cuda: %+v", c)
 	}
-	if r := routeOn(by["windows"], "kvmbox"); r == nil || r.Setting != "windows" || r.Command != "takt machine set kvmbox --windows on" {
+	if r := routeOn(by["windows"], "kvmbox"); r == nil || !r.AskUser || r.Setting != "windows" || r.Command != "takt machine set kvmbox --windows on" {
 		t.Errorf("windows: %+v", by["windows"])
 	}
 	if r := routeOn(by["browser"], "laptop"); r == nil || !r.AskUser || r.Reason != "jobs off" {
@@ -136,7 +136,7 @@ func TestCapabilitiesTool(t *testing.T) {
 		if tool.Name == "capabilities" && !strings.Contains(tool.Description, "before submitting") {
 			t.Errorf("capabilities says to check it first: %s", tool.Description)
 		}
-		if tool.Name == "machine_setting" && !strings.Contains(tool.Description, "only when the user asked") {
+		if tool.Name == "machine_setting" && (!strings.Contains(tool.Description, "only when the user asked") || !strings.Contains(tool.Description, "98 GB")) {
 			t.Errorf("machine_setting says when to turn one off: %s", tool.Description)
 		}
 	}

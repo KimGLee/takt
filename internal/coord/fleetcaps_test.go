@@ -110,7 +110,7 @@ func TestFleetCapabilitiesAcrossAMixedFleet(t *testing.T) {
 	if availableNames(win) != "win" {
 		t.Errorf("windows runs now on %q", availableNames(win))
 	}
-	if r := routeOn(win, "tower"); r == nil || r.Setting != "windows" || r.Command != "takt machine set tower --windows on" || r.Reason != "Windows VMs are off" || r.AskUser {
+	if r := routeOn(win, "tower"); r == nil || r.Setting != "windows" || r.Command != "takt machine set tower --windows on" || r.Reason != "Windows VMs are off" || !r.AskUser {
 		t.Errorf("tower could run Windows VMs: %+v", r)
 	}
 	if routeOn(win, "flow") != nil {
@@ -440,5 +440,14 @@ func TestSetupWaitWithoutAnAlternativeSetting(t *testing.T) {
 	why, ok := settingWait([]model.Machine{pc}, j, j.Needs)
 	if !ok || !strings.Contains(why, "pc needs setup: Git for Windows") {
 		t.Fatalf("missing setup guidance: %q", why)
+	}
+}
+
+func TestPortableJobWaitExplainsMissingDocker(t *testing.T) {
+	m := model.Machine{Name: "box", OS: "linux", Online: true, Features: []string{"linux"},
+		Readiness: []model.ReadyItem{{What: "Docker", Blocking: true, Detail: "missing", Fix: "install Docker"}}}
+	j := probeJob(nil)
+	if why, ok := settingWait([]model.Machine{m}, j, j.Needs); !ok || !strings.Contains(why, "box needs setup") || !strings.Contains(why, "install Docker") {
+		t.Fatalf("no Docker setup guidance: %q", why)
 	}
 }

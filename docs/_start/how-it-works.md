@@ -20,7 +20,7 @@ You can then connect other computers, a Mac mini, a home server, a Windows lapto
 With that single computer and nothing else, you get:
 
 - **A queue with priorities.** Jobs wait their turn instead of all starting at once, `P0` (landing) before `P1` (checks) before `P2` and `P3`. See [How scheduling works](/scheduling/).
-- **Starts by measured room.** On Linux a job starts when the machine really has the memory and CPU for it, whatever the jobs there asked for. Jobs run on every core, and the kernel shares them. On macOS and Windows, where Takt can't measure a job as it runs, it goes by the sizes jobs reserved.
+- **Starts by measured room.** On Linux a job starts when the machine really has the memory and CPU for it, whatever the jobs there asked for. Jobs run on every core, and the kernel shares them. Native macOS and Windows workers use measurements when every running job is native and has a reading. Otherwise Takt uses reserved sizes.
 - **Limits the kernel enforces.** On Linux all jobs share one memory budget that moves with what you use; when memory still runs short, the newest job goes back to the queue. On macOS and Windows each job has a hard limit of its size. Either way, jobs can't take the memory your session needs.
 - **Your agent sessions survive.** On Linux, each agent session gets memory that jobs can't take. When memory runs short, jobs stop first. Start a session with `takt agent -- claude`, or run `takt protect --self` in one that's already open.
 - **Where jobs run.** Linux jobs use the project's container. Macs and Windows machines can run jobs directly or in VMs. See [Run Takt safely](/safety/).
