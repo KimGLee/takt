@@ -1902,8 +1902,9 @@ func (c *Coordinator) ServeUnix(ctx context.Context) error {
 		c.mu.Lock()
 		c.stopping = true
 		c.mu.Unlock()
+		// net.UnixListener unlinks on close. Serve may return before
+		// Close does, and a successor can already own this path.
 		_ = srv.Close()
-		_ = os.Remove(sock)
 	}()
 	err = srv.Serve(ln)
 	if err == http.ErrServerClosed {
