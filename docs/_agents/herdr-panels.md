@@ -76,17 +76,27 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
 
 ## What you see
 
-- **Accounts** shows each provider, profile, plan, usage percentage and
-  time to reset when available. Hover a meter in the desktop app for the
-  exact reset time. A stale record is labeled. If usage is unavailable,
-  hover the message for details or run `takt accounts` on that host.
-- **Agents** shows active sessions tracked by Takt, their account when
-  known, process ID, protection status, available memory measurements,
-  and scratch location. Retained folders appear after active sessions.
-- **Fleet** shows machines, their CPU and memory use, running jobs and
-  queue reasons. If the coordinator is unavailable, check `takt status`
-  on the agent host. Other views remain usable. Use Takt's web dashboard
-  for full controls.
+- **Accounts** shows usage and reset times. A tick on Weekly marks a
+  separate model allowance such as Fable Weekly. Hover the bar for the
+  model percentage and both reset times. The terminal prints the model
+  below the bar. After five minutes Takt shows the age of the reading.
+  An additional warning means the source marked it stale, a refresh
+  failed or a reset passed. Refresh rereads Omarchy’s local records.
+  It does not force a new Claude request.
+- **Agents** in Herdr desktop lists conversations on the selected machine.
+  Agents waiting for input come first. Use **Open** to focus their terminals.
+  Herdr supplies these states independently of Takt’s protection records.
+  The protection section shows session memory, account and process ID
+  where available. Unprotected sessions come first. Use **Copy path** to
+  copy the scratch location on that host. Expand retained scratch to
+  find a previous session. The terminal version lists Takt sessions only.
+- **Fleet** groups running jobs under their machines in Herdr desktop.
+  The queue sits alongside them in a wide pane and above them in a
+  narrow split. Colors match the dashboard priorities. The thin bars show
+  total host usage. The segmented bars show job usage where measured
+  and reservations otherwise. Choose **Compact** to hide resource details.
+  The web dashboard remains the place for machine controls. If the
+  coordinator is unavailable, check `takt status` on the agent host.
 
 ### Switch accounts
 
