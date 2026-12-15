@@ -1,0 +1,254 @@
+package panel
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/BurntSushi/toml"
+
+	"takt.now/takt/internal/accounts"
+	"takt.now/takt/internal/model"
+)
+
+func sampleAccounts() accounts.Snapshot {
+	return accounts.Snapshot{Providers: []accounts.Provider{{
+		ID: "claude", Name: "Claude Code", Active: "Primary", Switchable: true, AutoSupported: true,
+		Impact: "Future sessions only.",
+		Accounts: []accounts.Account{
+			{ID: "Primary", Name: "Home", Usage: accounts.Usage{Plan: "Pro", Windows: []accounts.Window{{Name: "Session", Used: 27.5, Reset: "2026-03-01T04:30:00Z"}}}},
+			{ID: "Work", Name: "Office", Stale: true, Warning: "No usage record."},
+		},
+	}}}
+}
+
+func TestAccounts(t *testing.T) {
+	now := time.Date(2026, 3, 1, 1, 30, 0, 0, time.UTC)
+	a := sampleAccounts()
+	s := accountRows(a, now, false)
+	if len(s.Rows) != 2 || s.Summary != "2 accounts · 1 provider" {
+		t.Fatal(s)
+	}
+	active, other := s.Rows[0], s.Rows[1]
+	if active.Auto == nil || *active.Auto || active.Switch || !active.Highlight || !other.Switch || other.Auto != nil {
+		t.Fatal(s)
+	}
+	if m := active.Meters[0]; m.Used != 27.5 || m.Hint != "3h 00m" {
+		t.Fatal(m)
+	}
+	if other.Warning != "" || other.Detail != "Usage unavailable" || !strings.Contains(other.Hint, "No usage") {
+		t.Fatal(other)
+	}
+	a.Providers[0].AutoSupported = false
+	a.Providers[0].Accounts[0].Stale = true
+	a.Providers[0].Accounts[0].Warning = "Last known limits"
+	r := accountRows(a, now, false).Rows[0]
+	if r.Auto != nil || r.Warning != "Last known limits" {
+		t.Fatal(r)
+	}
+	a.Providers[0].Switchable = false
+	if accountRows(a, now, false).Rows[1].Switch {
+		t.Fatal("read-only account offered a switch")
+	}
+	if accountRows(accounts.Snapshot{}, now, false).Empty == "" {
+		t.Fatal("missing empty state")
+	}
+}
+
+func TestConfirmation(t *testing.T) {
+	s := screen{snapshot: accountRows(sampleAccounts(), time.Now(), false)}
+	if ok, args := s.key('a'); ok || args != nil || s.pending == nil {
+		t.Fatal("auto changed before confirmation")
+	}
+	if !strings.Contains(s.pending.text, "Future sessions only.") {
+		t.Fatal("missing impact")
+	}
+	if s.canConfirm(26, 7) || !s.canConfirm(80, 24) {
+		t.Fatal("unsafe confirmation size")
+	}
+	if ok, args := s.key('n'); ok || args != nil || s.pending != nil {
+		t.Fatal("cancel failed")
+	}
+	s.key('a')
+	if ok, args := s.key('y'); !ok || !slices.Equal(args, []string{"accounts", "auto", "claude", "on"}) {
+		t.Fatal(args)
+	}
+	s.key('j')
+	if ok, args := s.key('\r'); ok || args != nil || s.pending == nil {
+		t.Fatal("switch changed without confirmation")
+	}
+	if ok, args := s.key('y'); !ok || !slices.Equal(args, []string{"accounts", "use", "claude", "Work"}) {
+		t.Fatal(args)
+	}
+	if ok, args := s.key('2'); !ok || args != nil || s.View != "agents" || len(s.Rows) != 0 {
+		t.Fatal(s)
+	}
+}
+
+func TestDemoAndNarrowTerminal(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, view := range views {
+		data, err := read(t.Context(), t.TempDir(), view, true)
+		if err != nil || !data.Demo || len(data.Rows) == 0 || data.View != view {
+			t.Fatalf("%s: %v %+v", view, err, data)
+		}
+		for _, r := range data.Rows {
+			if r.Switch || r.Auto != nil {
+				t.Fatalf("demo profile offers a change: %+v", r)
+			}
+		}
+		s := screen{snapshot: data}
+		for _, w := range []int{28, 30, 34, 49, 80, 120} {
+			for i := range s.Rows {
+				s.index = i
+				text := s.render(w, 18, true)
+				lines := strings.Split(text, "\n")
+				if len(lines) != 18 {
+					t.Fatal(text)
+				}
+				for _, line := range lines {
+					if width(line) > w {
+						t.Errorf("%s width %d: %q", view, w, line)
+					}
+				}
+			}
+		}
+		if strings.Contains(s.render(80, 0, false), "\x1b") {
+			t.Fatal("piped output included escapes")
+		}
+	}
+}
+
+func TestProjection(t *testing.T) {
+	private := "private-field"
+	j := model.Job{ID: "job", State: model.StateRunning, Machine: "worker", Kind: "Build\x1b[2J\nname", Command: private, Env: []string{private}, SecretNames: []string{private}}
+	s := fleet(model.StatusSummary{Running: []model.Job{j}}, time.Now())
+	b, err := json.Marshal(s)
+	if err != nil || strings.Contains(string(b), private) || strings.ContainsAny(s.Rows[0].Title, "\x1b\n") {
+		t.Fatal(string(b), err)
+	}
+	if fleet(model.StatusSummary{}, time.Now()).Empty == "" {
+		t.Fatal("missing fleet empty state")
+	}
+	var agents sessions
+	err = json.Unmarshal([]byte(`{"sessions":[{"agent":"Past","scratch":"old"},{"agent":"Codex","active":true,"protected":true,"account":"Team","memory_bytes":1048576,"cwd":"/private-field/editor","scratch":"current"}]}`), &agents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := agentRows(agents, time.Now())
+	if !a.Rows[0].Highlight || a.Rows[0].Title != "Codex · Team" || a.Rows[1].Badge != "Retained" || !strings.Contains(a.Rows[0].Subtitle, "1 MiB") || strings.Contains(a.Rows[0].Subtitle, private) {
+		t.Fatal(a)
+	}
+}
+
+func TestHerdrEntryPoints(t *testing.T) {
+	var plugin struct {
+		ID    string
+		Panes []struct {
+			ID      string
+			Command []string
+		}
+	}
+	var mod struct {
+		Palette []struct {
+			Command string
+			Args    struct {
+				Mod   string
+				Props struct{ View string }
+			}
+		}
+	}
+	manifest, err := files.ReadFile("tui/herdr-plugin.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := toml.Unmarshal(manifest, &plugin); err != nil {
+		t.Fatal(err)
+	}
+	data, err := files.ReadFile("desktop/mods/takt/mod.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &mod); err != nil {
+		t.Fatal(err)
+	}
+	if plugin.ID != "takt" || len(plugin.Panes) != len(views) || len(mod.Palette) != len(views) {
+		t.Fatal(plugin, mod)
+	}
+	for i, view := range views {
+		p, c := plugin.Panes[i], mod.Palette[i]
+		if p.ID != view || !slices.Equal(p.Command, []string{"takt", "panel", view}) || c.Command != "pane.split" || c.Args.Mod != "takt" || c.Args.Props.View != view {
+			t.Fatal(p, c)
+		}
+	}
+}
+
+func TestInstallPreservesPersonalFiles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HERDR_APP_HOME", dir)
+	path := filepath.Join(dir, "mods", "takt")
+	if err := Configure("desktop", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := Configure("desktop", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(path, "gpui-kit.d.ts")); !os.IsNotExist(err) {
+		t.Fatal("editor files installed")
+	}
+	file := filepath.Join(path, "main.js")
+	if err := os.WriteFile(file, []byte("personal"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, install := range []bool{false, true} {
+		if err := Configure("desktop", install); err == nil {
+			t.Fatal("touched edits")
+		}
+		if b, err := os.ReadFile(file); err != nil || string(b) != "personal" {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HERDR_APP_HOME", t.TempDir())
+	if err := Configure("desktop", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := Configure("desktop", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := Configure("desktop", false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBundleUpgrade(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "plugin")
+	old := fstest.MapFS{"main.js": &fstest.MapFile{Data: []byte("old")}}
+	updated := fstest.MapFS{"main.js": &fstest.MapFile{Data: []byte("updated")}}
+	for _, src := range []fs.FS{old, updated} {
+		if err := syncBundle(dir, src, true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "main.js"))
+	if err != nil || string(b) != "updated" {
+		t.Fatal(err, string(b))
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes"), []byte("mine"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncBundle(dir, updated, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncBundle(dir, updated, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "notes")); err != nil || string(b) != "mine" {
+		t.Fatal(err)
+	}
+}

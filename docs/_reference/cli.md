@@ -50,6 +50,7 @@ Setup:
 
 Agents:
   accounts      Check usage and select an agent account
+  panel         Show accounts, agents or fleet activity
   sessions      List agent sessions and scratch folders on this machine
   agent         Start an agent session that jobs can't starve
   protect       Protect a running agent session from jobs
@@ -835,6 +836,27 @@ Output:
 Adding an account:
   --home PATH         Use an agent profile directory
   --bin PATH          Use an account-specific launcher
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt panel
+
+Open a terminal panel or manage Herdr extensions for this user.
+
+The panel opens on Accounts by default. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.
+
+```text
+Usage:
+  takt panel [--demo] [--json] [accounts|agents|fleet]
+  takt panel install [desktop|tui]
+  takt panel uninstall [desktop|tui]
+
+Output:
+  --json              Print JSON instead, which is stable to parse
+  --demo              Show synthetic data and disable account changes
 
 Global options:
   -h, --help          Print this help

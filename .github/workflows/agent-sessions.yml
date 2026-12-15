@@ -3,9 +3,20 @@ name: Agent sessions
 on:
   push:
     branches: [main]
-    paths: [internal/accounts/**, internal/protect/**, internal/darwinproc/**, internal/winjob/**, internal/scratch/**, cmd/takt/protect.go, cmd/takt/hook.go, go.mod, go.sum, .github/workflows/agent-sessions.yml]
+    paths: &paths
+      - internal/accounts/**
+      - internal/protect/**
+      - internal/darwinproc/**
+      - internal/winjob/**
+      - internal/scratch/**
+      - internal/install/launchers*
+      - extensions/herdr/**
+      - cmd/takt/**/*.go
+      - go.mod
+      - go.sum
+      - .github/workflows/agent-sessions.yml
   pull_request:
-    paths: [internal/accounts/**, internal/protect/**, internal/darwinproc/**, internal/winjob/**, internal/scratch/**, cmd/takt/protect.go, cmd/takt/hook.go, go.mod, go.sum, .github/workflows/agent-sessions.yml]
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -18,11 +29,41 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Exercise process limits and scratch cleanup
-        run: go test -v ./internal/protect ./internal/scratch ./internal/accounts
+      - name: Exercise process limits, scratch, account profiles and panels
+        run: go test ./internal/protect ./internal/scratch ./internal/accounts ./extensions/herdr
+      - name: Check launcher installation, upgrades and removal
+        run: go test -v ./internal/install -run TestLauncher
+      - name: Start an agent through PowerShell with a synthetic profile
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'test agent home'
+          New-Item -Type Directory -Path $root | Out-Null
+          $takt = Join-Path $root takt.exe
+          go build -o $takt ./cmd/takt
+          if ($LASTEXITCODE) { throw 'build failed' }
+          $env:USERPROFILE = $root
+          $env:APPDATA = $root
+          $env:LOCALAPPDATA = $root
+          $env:TAKT_SYSTEM_MARKER = 'none'
+          $env:TAKT_STATE_DIR = Join-Path $root state
+          $env:PATH = "$root;$env:PATH"
+          & $takt herdr setup
+          if ($LASTEXITCODE) { throw 'launcher setup failed' }
+          & $takt accounts add pi test
+          & $takt accounts use pi test
+          Copy-Item $env:ComSpec (Join-Path $root pi.exe)
+          . "$root/.local/share/takt/launchers/activate.ps1"
+          if ((Get-Command pi).CommandType -ne 'Function') { throw 'missing launcher' }
+          $result = pi /d /c takt sessions --json | ConvertFrom-Json
+          $session = $result.sessions[0]
+          if (!$session.active -or !$session.protected -or $session.account -ne 'test') { throw 'unprotected or incorrect account' }
+          if (!(Test-Path -LiteralPath "$($session.scratch)/.takt-session")) { throw 'missing scratch' }
+          $view = & $takt panel --demo --json accounts | ConvertFrom-Json
+          if (!$view.demo -or !$view.rows.Count) { throw 'missing panel' }

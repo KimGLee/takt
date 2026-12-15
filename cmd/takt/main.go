@@ -100,6 +100,8 @@ func main() {
 		runCapabilities(stateDir, args)
 	case "accounts":
 		runAccounts(args)
+	case "panel":
+		runPanel(stateDir, args)
 	case "sessions":
 		runSessions(args)
 	case "herdr":

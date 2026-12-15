@@ -536,6 +536,18 @@ var commands = []*command{
 		options: []optionGroup{{"Output", []string{"json"}}, {"Adding an account", []string{"home PATH", "bin PATH"}}},
 	},
 	{
+		name: "panel", group: "Agents",
+		summary: "Show accounts, agents or fleet activity",
+		about:   "Open a terminal panel or manage Herdr extensions for this user.",
+		usage:   []string{"takt panel [--demo] [--json] [accounts|agents|fleet]", "takt panel install [desktop|tui]", "takt panel uninstall [desktop|tui]"},
+		details: "The panel opens on Accounts by default. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.",
+		flags: func(fs *flag.FlagSet) {
+			defineJSONFlag(fs)
+			fs.Bool("demo", false, "Show synthetic data and disable account changes")
+		},
+		options: []optionGroup{{"Output", []string{"json", "demo"}}},
+	},
+	{
 		name: "sessions", group: "Agents",
 		summary: "List agent sessions and scratch folders on this machine",
 		about:   "List live agent sessions and retained scratch folders on this machine.",
