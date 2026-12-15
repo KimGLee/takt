@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -100,5 +101,28 @@ func TestMissingMacImageNeverClonesRemote(t *testing.T) {
 	calls, err := os.ReadFile(log)
 	if err != nil || !strings.Contains(r.InfraError, "unavailable locally") || strings.Contains(string(calls), "clone ") {
 		t.Fatalf("result %+v calls %s err %v", r, calls, err)
+	}
+}
+
+func TestCommandLineToolsAreNotXcode(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for _, name := range []string{"xcode-select", "xcrun"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fullXcodeAt(dir) || slices.Contains(appendHostFeatures([]string{"darwin"}), "xcode") {
+		t.Fatal("command line tools advertised full Xcode")
+	}
+	bin := filepath.Join(dir, "usr", "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "xcodebuild"), []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if !fullXcodeAt(dir) {
+		t.Fatal("missed installed Xcode")
 	}
 }

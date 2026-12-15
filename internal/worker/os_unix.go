@@ -147,7 +147,8 @@ func probeFeatures() []string {
 		feats = append(feats, "macos")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if path, err := developerToolOutput(ctx, "/usr/bin/xcrun", "--find", "xcodebuild"); err == nil && strings.Contains(string(path), "/Contents/Developer/") {
+		// Do not launch xcrun on a stock Mac, where it may open an installer.
+		if path, err := developerToolOutput(ctx, "/usr/bin/xcode-select", "-p"); err == nil && fullXcodeAt(strings.TrimSpace(string(path))) {
 			feats = append(feats, "xcode")
 			if devices, err := developerToolOutput(ctx, "/usr/bin/xcrun", "simctl", "list", "devices", "available"); err == nil && strings.Contains(string(devices), "-- iOS ") {
 				feats = append(feats, "ios-simulator")
@@ -163,6 +164,14 @@ func probeFeatures() []string {
 		feats = append(feats, "windows", "windows-vm", model.WindowsSetupFeature)
 	}
 	return feats
+}
+
+func fullXcodeAt(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	st, err := os.Stat(filepath.Join(dir, "usr", "bin", "xcodebuild"))
+	return err == nil && st.Mode().IsRegular() && st.Mode().Perm()&0111 != 0
 }
 
 // xcrun can leave an Xcode license check holding its output pipes open.

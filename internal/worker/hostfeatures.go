@@ -1,17 +1,15 @@
 package worker
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"time"
 )
 
 // appendHostFeatures adds the tools a machine has for jobs that run on it
 // directly (--here, a Windows machine's native jobs) and that projects ask
-// for by name: --feature browser, postgres, ruby, go, node, xcode. Container
+// for by name: --feature browser, postgres, ruby, go, node. Container
 // jobs bring their own tools, but a job that asks for one of these must
 // still find a machine that offers it.
 func appendHostFeatures(features []string) []string {
@@ -47,18 +45,8 @@ func appendHostFeatures(features []string) []string {
 	if runtime.GOOS == "windows" {
 		add("powershell")
 	}
-	if runtime.GOOS == "darwin" {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		if exec.CommandContext(ctx, "xcode-select", "-p").Run() == nil {
-			add("xcode")
-			// xcrun without developer tools opens Apple's installer, so
-			// ask only once xcode-select knows a developer directory.
-			if exec.CommandContext(ctx, "xcrun", "simctl", "list", "devices").Run() == nil {
-				add("ios-simulator")
-			}
-		}
-		cancel()
-	}
+	// Only probeFeatures checks Xcode. A selected developer directory
+	// can contain just the Command Line Tools.
 	postgres := onPath("pg_ctl", "postgres") || has["docker"]
 	if !postgres {
 		matches, _ := filepath.Glob("/opt/homebrew/opt/postgresql*/bin/pg_ctl")
