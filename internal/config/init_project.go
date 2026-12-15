@@ -9,7 +9,7 @@ import (
 // InitProject says how Takt will run the project at repoRoot. Linux jobs run
 // in the project's own container, so there is nothing to generate: a project
 // with a devcontainer or root Dockerfile needs no config, and one without
-// is told, in three short lines, that its jobs stay on this machine and
+// is told, in three short lines, that portable jobs require MXC and
 // how to give it an image.
 // detected names what Takt found ("" for nothing).
 func InitProject(repoRoot, detected string) string {
@@ -17,7 +17,7 @@ func InitProject(repoRoot, detected string) string {
 	if detected != "" {
 		return fmt.Sprintf("%s: Linux jobs run in the image from %s; name jobs and their secrets in takt.yml if you like", name, detected)
 	}
-	return fmt.Sprintf("%s has no image, so its jobs run only on this machine.\n%s", name, AddImageShort)
+	return fmt.Sprintf("%s has no image, so portable jobs require an offline MXC sandbox.\n%s", name, AddImageShort)
 }
 
 // AddImageShort is how a person gives a project an image, in the words

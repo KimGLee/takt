@@ -15,7 +15,7 @@ Start with `takt doctor`. It checks this machine, its coding agents and the proj
 
 ## My other machines sit idle
 
-The project has no image, so its jobs run only on the machine that sent them. Ask your agent to add a devcontainer. See [Project images](/images/).
+If the project has no image, only Linux workers with MXC can run its portable jobs. Ask your agent to add a devcontainer. See [Project images](/images/).
 
 ## Agents don't use Takt
 

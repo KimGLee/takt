@@ -44,7 +44,6 @@ func TestShipProjectPicksContainerMacVMOrHere(t *testing.T) {
 		here      bool
 	}{
 		{"root Dockerfile", map[string]string{"Dockerfile": "FROM alpine\n"}, nil, true, false},
-		{"no image runs here", map[string]string{"README": "x"}, nil, false, true},
 		{"darwin runs in a macOS VM", map[string]string{"Dockerfile": "FROM alpine\n"}, []string{"darwin"}, false, false},
 		{"darwin without an image still ships", map[string]string{"README": "x"}, []string{"xcode"}, false, false},
 		{"prepare runs in the image", map[string]string{"Dockerfile": "FROM alpine\n", "takt.yml": "prepare: bundle install\n"}, nil, true, false},
@@ -154,22 +153,22 @@ func TestShipProjectSaysGitIsMissing(t *testing.T) {
 	}
 }
 
-// A job Takt makes --here because its project has no image tells the agent
-// what that costs and to create a .devcontainer, and the dashboard learns why.
-func TestShipProjectNoImageTellsAgentToCreateOne(t *testing.T) {
+func TestNoImageRequiresSandbox(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"README": "x"})
-	ctx, notes := WithNotes(context.Background())
-	j := model.Job{Command: "go test ./...", WorkDir: dir}
-	if _, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j); err != nil {
-		t.Fatal(err)
-	}
-	if !j.Here || !j.NoImage {
-		t.Fatalf("here=%v no_image=%v", j.Here, j.NoImage)
-	}
-	text := strings.Join(notes.Lines(), "\n")
-	for _, want := range []string{filepath.Base(dir) + " has no image", "only on " + thisMachine(), "your other machines can't help", container.AddImage} {
-		if !strings.Contains(text, want) {
-			t.Errorf("note lacks %q: %q", want, text)
+	for _, available := range []bool{false, true} {
+		var fleet []model.Machine
+		if available {
+			fleet = []model.Machine{{OS: "linux", Features: []string{"linux-sandbox", "mxc"}}}
+		}
+		ctx, notes := WithNotes(t.Context())
+		j := model.Job{Command: "go test ./...", WorkDir: dir}
+		_, err := ShipProject(ctx, NewClient(t.TempDir()), fleet, &j)
+		if (err == nil) != available || j.Here || !j.Needs.Sandbox() || (j.SnapshotRef != "") != available {
+			t.Fatalf("available=%v job=%+v err=%v", available, j, err)
+		}
+		text := strings.Join(notes.Lines(), " ")
+		if !strings.Contains(text, "MXC") || !strings.Contains(text, container.AddImage) {
+			t.Errorf("notes %q", text)
 		}
 	}
 }
@@ -296,7 +295,7 @@ func TestShipProjectOnAWindowsServiceInstall(t *testing.T) {
 		t.Fatalf("here=%v dir=%q notes %q", j.Here, j.WorkDir, text)
 	}
 
-	for _, dir := range []string{t.TempDir(), gitRepo(t, map[string]string{"README": "x"})} {
+	for _, dir := range []string{t.TempDir()} {
 		ctx, notes = WithNotes(context.Background())
 		j = model.Job{Command: "true", WorkDir: dir}
 		_, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j)

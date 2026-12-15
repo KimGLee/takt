@@ -87,7 +87,7 @@ The skill tells agents what to send to Takt. The hooks make sure, even when an a
 
 ## Projects need an image
 
-A project's jobs run on any machine only when it has an image: a `.devcontainer/` or a `Dockerfile`. Without one, they run only on the machine that sent them. Your agent adds one when it needs it. See [Project images](/images/).
+A project's jobs run on any machine only when it has an image: a `.devcontainer/` or a `Dockerfile`. Without one, portable jobs need a Linux worker with MXC. Your agent adds one when it needs it. See [Project images](/images/).
 
 ## What an agent gets
 

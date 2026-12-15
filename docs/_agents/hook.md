@@ -20,7 +20,7 @@ Takt: this session is protected: when memory runs short, Takt's jobs stop before
 Takt: webapp has an image (.devcontainer/devcontainer.json), so its jobs run on any machine that fits.
 ```
 
-When the project has no image, the second line says to create `.devcontainer/` before running jobs, since Takt would run them only on this machine. See [Project images](/images/).
+When the project has no image, the second line says to create `.devcontainer/` before running jobs, since portable jobs otherwise require an offline Linux MXC sandbox. See [Project images](/images/).
 
 ## A scratch folder for each session
 

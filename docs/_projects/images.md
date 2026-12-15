@@ -13,7 +13,7 @@ You don't have to write it. Each agent session starts knowing whether the projec
 
 ## Without one
 
-A project with no image runs its jobs `--here`: on the machine that sent them, in the checkout as it is. Takt says so in the job's output, and the machines you added sit idle for that project.
+Portable Git jobs without an image require a Linux worker offering an offline [MXC sandbox](/safety/#execution-choices). If none is available, Takt stops and explains what is missing.
 
 To fix it, ask your agent: "Give this project a devcontainer for Takt." Or write `.devcontainer/devcontainer.json` and `.devcontainer/Dockerfile` yourself, with the tools the project's build and tests use, for amd64 and arm64. Tools only tests need, such as a browser, belong there rather than in a production image.
 

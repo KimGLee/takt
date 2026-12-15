@@ -19,7 +19,7 @@ import (
 )
 
 // ShipProject ships a clean checkout for the selected OS or project image.
-// A portable job without a repository or image can run in place. Once an
+// A portable job without a repository can run in place. Once an
 // environment is selected, a shipment failure must not change that choice.
 // Secrets are sealed to each machine's key; sealed is nil when there are none.
 // The snapshot goes to the coordinator through cl: a push on its own
@@ -93,11 +93,14 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 			if j.Isolation == "isolated" {
 				return nil, fmt.Errorf("isolated job needs a project image. %s", container.AddImage)
 			}
-			j.NoImage = true
-			if err := runHere(ctx, j, filepath.Base(repoRoot)+" has no image (no .devcontainer, Dockerfile or takt.yml image)", container.AddImage); err != nil {
+			j.Isolation = "sandbox"
+			if err := j.ResolveExecution(); err != nil {
 				return nil, err
 			}
-			return sealSecrets(ctx, cfg, repoRoot, machines, j), nil
+			note(ctx, "%s has no image, so this job requires an offline Linux MXC sandbox. %s", filepath.Base(repoRoot), container.AddImage)
+			if !slices.ContainsFunc(machines, func(m model.Machine) bool { return m.HasFeature("linux-sandbox") && m.HasFeature("mxc") }) {
+				return nil, fmt.Errorf("no Linux MXC sandbox advertised. Check the coordinator and takt capabilities, or add a project image")
+			}
 		}
 	}
 

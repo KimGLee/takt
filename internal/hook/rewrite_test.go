@@ -11,7 +11,7 @@ import (
 )
 
 // A command moved into a job of a project with no image tells the agent its
-// jobs run only on this machine, and to create a .devcontainer.
+// portable jobs require MXC, and to create a .devcontainer.
 func TestRewriteInAProjectWithNoImageSaysToCreateOne(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "webapp")
 	_ = os.MkdirAll(filepath.Join(dir, ".git"), 0o755)

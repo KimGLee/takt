@@ -34,7 +34,8 @@ Use `takt run --isolation MODE`, the named job’s `isolation` key, or the MCP
 the target for a native or sandbox job is Linux.
 
 - `auto` uses the project's image for portable builds and respects OS settings.
-  Without an image, a portable job can run in the current checkout.
+  Portable Git jobs without images require a Linux MXC sandbox. Outside Git,
+  a command can still run locally as the submitting user.
 - `isolated` requires the project container or a VM for macOS or Windows.
   Missing infrastructure stops submission or leaves the job waiting for a suitable worker.
 - `native` uses tools installed on the worker. It skips Windows guest setup.

@@ -9,7 +9,7 @@ import (
 // what it means, and the two ways to fix it.
 func TestInitProjectWithoutImage(t *testing.T) {
 	got := InitProject("/src/webapp", "")
-	want := "webapp has no image, so its jobs run only on this machine.\n" +
+	want := "webapp has no image, so portable jobs require an offline MXC sandbox.\n" +
 		"Ask your agent: \"Give this project a devcontainer for Takt.\"\n" +
 		"Or write a Dockerfile at the project's root with its build and test tools."
 	if got != want {

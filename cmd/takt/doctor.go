@@ -450,7 +450,7 @@ func projectChecks(dir string) (project string, out []check) {
 	case err != nil:
 		out = append(out, mk("image", checkProblem, "Image: "+err.Error(), ""))
 	case spec == nil:
-		out = append(out, mk("image", checkWarning, "No image, so this project's jobs run only on this machine.",
+		out = append(out, mk("image", checkWarning, "No image, so portable jobs require an offline MXC sandbox.",
 			"Ask your agent to give the project a devcontainer, or write .devcontainer/Dockerfile. takt init says more."))
 	default:
 		out = append(out, mk("image", checkOK, "Image: "+spec.Source, ""))

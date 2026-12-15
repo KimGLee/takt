@@ -197,7 +197,7 @@ func commandText(raw json.RawMessage) string {
 
 // projectAt names the project at dir (its repository's folder), reads
 // its takt.yml local: patterns and hook: mode, and says whether it is a
-// repository with no image, whose jobs Takt runs only on this machine. A
+// repository with no image, whose portable jobs require MXC. A
 // takt.yml Takt can't read allows nothing extra; the check itself goes on.
 func projectAt(dir string) (name string, local []string, mode string, noImage bool) {
 	if dir == "" {
@@ -232,7 +232,7 @@ func projectAt(dir string) (name string, local []string, mode string, noImage bo
 // noImageContext tells the agent that project has no image, what that
 // costs, and to create one.
 func noImageContext(project string) string {
-	return "Takt: " + project + " has no image, so Takt runs its jobs only on this machine, in this checkout as it is, and your other machines can't help. " + container.AddImage
+	return "Takt: " + project + " has no image, so portable jobs require an offline Linux MXC sandbox. " + container.AddImage
 }
 
 // inRepository says whether dir is in a git repository.

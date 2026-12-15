@@ -47,7 +47,7 @@ Agents working in parallel start more than one computer can take. Takt queues it
 | Worker | The part of Takt on every machine that runs jobs. |
 | Job | One command, run once, in a clean box, inside a memory limit. |
 | Job ID | Like `20261201-142210-8c1f3a2e`: when the job was queued, in the coordinator's local time, then 8 random characters. Commands take the whole ID. |
-| Image | A project's container, from its `.devcontainer/` or `Dockerfile`. Without one, the project's jobs run only on the machine that sent them. See [Project images](/images/). |
+| Image | A project's container, from its `.devcontainer/` or `Dockerfile`. Without one, portable jobs require an offline Linux MXC sandbox. See [Project images](/images/). |
 | Feature | Something a job needs: `darwin`, `windows`, `xcode`, `cuda` and so on. Jobs name features, never machines. |
 | Priority | `P0` (landing a change) to `P3` (idle). `P1`, for checks, is the default. |
 | `--here` | Run a job on this machine, in your checkout. Only for local services and attached devices. |

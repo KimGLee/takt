@@ -14,7 +14,7 @@ Takt runs heavy work on whichever of your machines fits, and tells you when it i
 
 Leave placement to Takt. Portable jobs use a `.devcontainer/`, a root `Dockerfile`, or `image:` in `takt.yml`. macOS and Windows jobs ship their git checkout without a container. Native jobs can change the host, so only use them for trusted projects.
 
-For portable work without an image, Takt warns that jobs run in place. To make the project portable, add a development image when the task allows project changes.
+Portable Git projects without an image require an offline Linux MXC sandbox. If none is available, report the missing runner. To make the project portable, add a development image when the task allows project changes.
 
 - `.devcontainer/devcontainer.json` with `{ "build": { "dockerfile": "Dockerfile" } }`, and `.devcontainer/Dockerfile` with the project's build and test tools: its toolchain, system libraries, and the browsers and linters its tests use. Tools only: the checkout is mounted at run time.
 - Make it build on both amd64 and arm64: multi-arch base images, and downloads picked by architecture (`ARG TARGETARCH`, or `uname -m`), never a hardcoded `x86_64` or `amd64` URL.

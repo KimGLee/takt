@@ -131,8 +131,8 @@ func TestSubmitNotesInToolResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	text, isErr := callText(t, cs, "run", map[string]any{"job": "test", "work_dir": dir, "features": []string{"sparc"}})
-	// No image, so it runs --here, and this test's machine runs no worker.
-	if !isErr || !strings.Contains(text, "run takt setup") {
+	// No project image or MXC worker is available.
+	if !isErr || !strings.Contains(text, "no Linux MXC sandbox") {
 		t.Errorf("refused: %q", text)
 	}
 	if n := strings.Count(text, "takt.yml: ignoring colour (not a key Takt reads)"); n != 1 {

@@ -149,7 +149,7 @@ func imageLine(cwd string) string {
 	case err != nil:
 		return "Takt: " + project + "'s image can't be used (" + err.Error() + "); fix it before running jobs."
 	case spec == nil:
-		return "Takt: " + project + " has no image: create .devcontainer/ before running jobs, or Takt runs them only on this machine. The takt skill says how."
+		return "Takt: " + project + " has no image: create .devcontainer/ before running jobs, or portable jobs require an offline Linux MXC sandbox. The takt skill says how."
 	}
 	return "Takt: " + project + " has an image (" + spec.Source + "), so its jobs run on any machine that fits."
 }

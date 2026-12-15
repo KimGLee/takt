@@ -35,13 +35,14 @@ never lose the result.
 | Portable project with an image | Linux container, including inside a configured Linux VM | Image or snapshot failure must surface to the caller |
 | macOS, Metal, Xcode or simulator | Native on a new trusted per-user Mac, VM on a Mac configured for VMs | Respect disabled machines and existing VM settings |
 | Windows | Eligible Windows host or configured Windows VM | Explicit VM or project Windows setup requires a VM, explicit native bypasses project VM setup |
+| Portable Git project without an image | Offline Linux MXC sandbox | Refuse if unavailable |
 | Live local dependency | Local worker with resource limits | Runs in the user's environment |
 
 ### Boundaries and rollout
 
 Native execution uses the worker account and is suitable only for trusted
 projects. A separate checkout and a memory cap provide no filesystem sandbox.
-Existing no-image and offline CLI fallbacks need a migration path before
+Existing non-Git and offline CLI fallbacks need a migration path before
 retiring `--here`. Keep them explicit in diagnostics. An isolation requirement
 must survive retries and coordinator outages.
 

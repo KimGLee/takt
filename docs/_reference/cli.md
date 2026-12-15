@@ -616,7 +616,7 @@ Global options:
 
 Say how Takt runs this project, and write a takt.yml if it has none.
 
-takt init looks for the project's image: a .devcontainer or a Dockerfile. Without one, the project's jobs run only on the machine that sends them. The takt.yml it writes is all comments, to fill in.
+takt init looks for the project's image: a .devcontainer or a Dockerfile. Without one, portable jobs require an offline Linux MXC sandbox. The takt.yml it writes is all comments, to fill in.
 
 It also offers the repository's own Takt files for agents: a pointer to Takt's skill in .claude/skills/takt and a short Takt section in AGENTS.md, so teammates and cloud agents learn Takt from the repository. In a terminal it asks first; --agents adds them without asking, and --no-agents leaves them out. It is safe to run again.
 
