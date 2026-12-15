@@ -24,7 +24,6 @@ Everything else it sends goes between your own machines, or fetches something a 
 | Wake-on-LAN | When work needs a sleeping machine, or you wake one | UDP port 9, broadcast on the sleeping machine's network | Auto-sleep off |
 | `takt join <host>` | When you run it | Your own `ssh`, with your config and keys. When the host refuses SSH, one TCP connection each to its ports 445 and 135, opened and closed, to tell whether it's a Windows PC | |
 | `takt join --tunnel` | While the machine is in the fleet | `ssh -R` from the coordinator to the host, with a key that may only listen on the host's `127.0.0.1:7743` | `takt remove <machine>` |
-| `takt connect <machine>` | When OpenSSH opens a connection, the target enabled it, and the coordinator allowed the pair | Through the coordinator and the worker's existing link to the target's `127.0.0.1:22` | `takt connect --disable` on the target, or `takt connect --revoke SOURCE TARGET` on the coordinator |
 | Worker updates | Each minute, the worker asks the coordinator's version | The coordinator, over the pinned connection. A worker never installs a build its coordinator didn't serve. | |
 | Project images | When a machine needs an image another one built | The coordinator's registry, over the pinned connection | |
 
