@@ -21,6 +21,9 @@ func sessionKey() string {
 	if s := os.Getenv("TAKT_SESSION"); s != "" {
 		return "session " + s
 	}
+	if s := os.Getenv("TAKT_AGENT_SESSION"); s != "" {
+		return "wrapped " + s
+	}
 	if _, pid := agentAncestor(); pid > 0 {
 		return fmt.Sprintf("agent %d %s", pid, processStart(pid))
 	}

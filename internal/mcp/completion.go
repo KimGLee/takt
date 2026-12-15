@@ -17,10 +17,11 @@ const completionURI = "takt://jobs/completions"
 // history so coalesced notifications and fast jobs cannot race a read.
 // Only wait delivers artifacts. The coordinator owns the durable result.
 type completionFeed struct {
-	mu     sync.Mutex
-	recent []completion
-	once   sync.Once
-	ctx    context.Context
+	mu       sync.Mutex
+	recent   []completion
+	once     sync.Once
+	listener context.CancelFunc
+	ctx      context.Context
 }
 
 type completion struct {
@@ -29,7 +30,7 @@ type completion struct {
 	ExitCode int            `json:"exit_code"`
 }
 
-func completionOptions() *mcp.ServerOptions {
+func (f *completionFeed) options(key string, watch func(*mcp.ServerSession, string)) *mcp.ServerOptions {
 	check := func(uri string) error {
 		if uri != completionURI {
 			return fmt.Errorf("unknown resource %q", uri)
@@ -37,8 +38,36 @@ func completionOptions() *mcp.ServerOptions {
 		return nil
 	}
 	return &mcp.ServerOptions{
-		SubscribeHandler:   func(_ context.Context, r *mcp.SubscribeRequest) error { return check(r.Params.URI) },
-		UnsubscribeHandler: func(_ context.Context, r *mcp.UnsubscribeRequest) error { return check(r.Params.URI) },
+		SubscribeHandler: func(_ context.Context, r *mcp.SubscribeRequest) error {
+			if err := check(r.Params.URI); err != nil {
+				return err
+			}
+			f.start(r.Session)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.listener != nil {
+				return nil
+			}
+			ctx, cancel := context.WithCancel(f.ctx)
+			if err := listenDetached(ctx, key, func(id string) { watch(r.Session, id) }); err != nil {
+				cancel()
+				return err
+			}
+			f.listener = cancel
+			return nil
+		},
+		UnsubscribeHandler: func(_ context.Context, r *mcp.UnsubscribeRequest) error {
+			if err := check(r.Params.URI); err != nil {
+				return err
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.listener != nil {
+				f.listener()
+				f.listener = nil
+			}
+			return nil
+		},
 	}
 }
 
@@ -52,12 +81,16 @@ func (f *completionFeed) read(context.Context, *mcp.ReadResourceRequest) (*mcp.R
 	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: completionURI, MIMEType: "application/json", Text: string(data)}}}, nil
 }
 
-func (f *completionFeed) watch(srv *mcp.Server, session *mcp.ServerSession, client *coord.Client, id string) {
+func (f *completionFeed) start(session *mcp.ServerSession) {
 	f.once.Do(func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		f.ctx = ctx
 		go func() { _ = session.Wait(); cancel() }()
 	})
+}
+
+func (f *completionFeed) watch(srv *mcp.Server, session *mcp.ServerSession, client *coord.Client, id string) {
+	f.start(session)
 	go func() {
 		j, err := client.Wait(f.ctx, id)
 		if err != nil {

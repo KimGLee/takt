@@ -185,7 +185,7 @@ func main() {
 		noArgs("mcp", args)
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		if err := mcpserver.ServeStdio(ctx, stateDir); err != nil {
+		if err := mcpserver.ServeStdio(ctx, stateDir, sessionKey()); err != nil {
 			fatal(err)
 		}
 	case mcpserver.SubmitCommand:
@@ -923,6 +923,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 		fmt.Fprintf(os.Stderr, "takt: %s (--no-cache runs it afresh)\n", j.Reason)
 	}
 	if !block {
+		mcpserver.NotifyDetached(sessionKey(), j.ID)
 		switch {
 		case *o.asJSON:
 			printJSON(j)

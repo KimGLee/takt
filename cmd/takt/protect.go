@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os"
 
@@ -32,6 +33,8 @@ func runAgent(args []string) {
 	if len(cmdArgs) == 0 {
 		fatal(usageErr("agent", "give the agent's command after --"))
 	}
+	// Link sibling MCP and CLI processes, including on systems without /proc.
+	os.Setenv("TAKT_AGENT_SESSION", rand.Text())
 	if err := protect.RunAgent(*name, *memHigh, *memMax, cmdArgs); err != nil {
 		fatal(err)
 	}

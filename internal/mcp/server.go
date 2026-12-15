@@ -73,8 +73,8 @@ type MachineSettingInput struct {
 // while updates install new takt builds: a submit goes through the takt
 // installed then (see build.replaced), and every tool result says when the
 // coordinator runs another version.
-func ServeStdio(ctx context.Context, stateDir string) error {
-	return newServer(coord.NewClient(stateDir), startedBuild()).Run(ctx, &mcp.StdioTransport{})
+func ServeStdio(ctx context.Context, stateDir, key string) error {
+	return serverForSession(coord.NewClient(stateDir), startedBuild(), key).Run(ctx, &mcp.StdioTransport{})
 }
 
 // sessionLabel names the agent session calling, for the coordinator's log
@@ -99,11 +99,15 @@ func sessionLabel(req *mcp.CallToolRequest) string {
 // newServer serves the tools through client; started is the takt executable
 // the server runs from (nil when there is none to watch, as in tests).
 func newServer(client *coord.Client, started *build) *mcp.Server {
-	srv := mcp.NewServer(&mcp.Implementation{
+	return serverForSession(client, started, os.Getenv("TAKT_SESSION"))
+}
+func serverForSession(client *coord.Client, started *build, key string) *mcp.Server {
+	feed := &completionFeed{recent: []completion{}}
+	var srv *mcp.Server
+	srv = mcp.NewServer(&mcp.Implementation{
 		Name:    "takt",
 		Version: model.BuildVersion,
-	}, completionOptions())
-	feed := &completionFeed{recent: []completion{}}
+	}, feed.options(key, func(s *mcp.ServerSession, id string) { feed.watch(srv, s, client, id) }))
 	srv.AddResource(&mcp.Resource{URI: completionURI, Name: "Completed Takt jobs", MIMEType: "application/json", Description: "Recent job IDs, states and exit codes for this session. Call wait for logs and artifacts."}, feed.read)
 	srv.AddReceivingMiddleware(versionMiddleware(client))
 	sess := &session{}
