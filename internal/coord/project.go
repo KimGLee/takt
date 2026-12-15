@@ -32,8 +32,8 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	repoRoot, rerr := gitship.RepoRoot(j.WorkDir)
 	cfg, cfgRoot, cfgErr := config.FindAndLoad(j.WorkDir)
 	if cfgErr != nil {
-		note(ctx, "warning: ignoring the project's config: %v", cfgErr)
-		cfg = nil
+		// Ignoring an invalid Windows setup can turn a VM job into a native job.
+		return nil, cfgErr
 	}
 	if cfg != nil {
 		for _, w := range cfg.Warnings {

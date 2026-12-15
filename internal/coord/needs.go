@@ -22,6 +22,9 @@ var ErrNoWorkerHere = errors.New("this machine runs no Takt worker to run --here
 // --machine (testing one machine, Takt's own canary) into the internal
 // machine pin.
 func placeByNeeds(j *model.Job, self string) error {
+	if err := j.CheckExecution(); err != nil {
+		return err
+	}
 	var feats []string
 	// The old plain gpu means cuda (the client said so on stderr).
 	canon, _ := model.CanonicalFeatures(j.Needs.Features)

@@ -1,6 +1,9 @@
 package model
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 // OS requirements select the kind of checkout to ship. Placement decides
 // which eligible machine runs it and whether that machine uses a VM.
@@ -26,6 +29,20 @@ func (n Needs) NativeWindows() bool { return slices.Contains(n.Features, Windows
 // skips the project's guest setup, even on a host that also offers VMs.
 func (n Needs) RequiresWindowsVM(declared bool) bool {
 	return !n.NativeWindows() && (declared || slices.Contains(n.Features, "windows-vm"))
+}
+
+// CheckExecution rejects contradictory boundaries before shipment and
+// before any client can consider offline execution.
+func (j Job) CheckExecution() error {
+	if slices.Contains(j.Needs.Features, "windows-vm") {
+		if j.Needs.NativeWindows() {
+			return errors.New("windows-native and windows-vm conflict, choose one Windows environment")
+		}
+		if j.Here {
+			return errors.New("--here runs in place, remove it to request a Windows VM")
+		}
+	}
+	return nil
 }
 
 // WindowsJob includes both native and virtualized Windows checkouts.

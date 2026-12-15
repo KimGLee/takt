@@ -324,3 +324,22 @@ func TestShipProjectPreservesExecutionBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidProjectCannotBypassWindowsSetup(t *testing.T) {
+	dir := gitRepo(t, map[string]string{"takt.yml": "windows: [\n"})
+	j := model.Job{WorkDir: dir, Needs: model.Needs{Features: []string{"windows"}}}
+	if _, err := ShipProject(context.Background(), NewClient(t.TempDir()), nil, &j); err == nil || !strings.Contains(err.Error(), "takt.yml") || j.Here || j.SnapshotRef != "" {
+		t.Fatalf("invalid config: here=%v ref=%q err=%v", j.Here, j.SnapshotRef, err)
+	}
+}
+
+func TestExplicitWindowsVMNeverRunsInPlace(t *testing.T) {
+	for _, j := range []model.Job{
+		{Here: true, Needs: model.Needs{Features: []string{"windows-vm"}}},
+		{Needs: model.Needs{Features: []string{"windows-native", "windows-vm"}}},
+	} {
+		if err := placeByNeeds(&j, "pc"); err == nil {
+			t.Errorf("accepted conflicting placement: %+v", j.Needs)
+		}
+	}
+}

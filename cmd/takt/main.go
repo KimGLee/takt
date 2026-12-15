@@ -841,6 +841,9 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 		fmt.Fprintln(os.Stderr, model.GPUAliasNote)
 	}
 
+	if err := jobReq.CheckExecution(); err != nil {
+		fatal(err)
+	}
 	// Inside a Takt job already (a script that sends its steps to Takt,
 	// run as a job itself): run it in that job, when it asks for nothing
 	// that job may lack (runsInOuterJob); else it is a job of its own.

@@ -45,9 +45,11 @@ Linux container jobs run in one Linux VM that starts on demand and stops after 1
 
 ## Windows
 
-Windows jobs (`--feature windows`) run like GitHub's hosted runners: each in a fresh Windows 11 VM with its own short-lived worker, destroyed when the job ends. A short command takes 16 to 19 seconds end to end. One host builds the Windows image from Microsoft's download servers and shares it through the registry.
+Use `--feature windows` for automatic placement on a joined Windows PC or a fresh Windows 11 VM. Use `--feature windows-vm` to require a guest. Combining it with `windows-native` or `--here` stops the job before execution.
 
-Declare a project's Windows tools once, and Takt bakes them into the project's own Windows image; every Windows job starts from a fresh copy:
+A Windows VM has its own short-lived worker. Takt destroys the guest when the job ends. A short command takes 16 to 19 seconds end to end. One host builds the Windows image from Microsoft's download servers and shares it through the registry.
+
+Set `windows.setup` or `windows.env` to build a project image. Each Windows job then starts from a fresh copy. An explicit `--feature windows-native` skips the guest setup and uses the host's tools. A project configuration error stops shipment.
 
 ```yaml
 windows:
