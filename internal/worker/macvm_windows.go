@@ -23,6 +23,10 @@ func runInMacVM(context.Context, ExecRequest, string, io.Writer) ExecResult {
 	return ExecResult{ExitCode: 1, InfraError: "macOS VMs run only on a Mac"}
 }
 
+func linuxNativeEnabled() bool { return false }
+func runNativeCheckout(context.Context, ExecRequest, io.Writer) ExecResult {
+	return ExecResult{ExitCode: 1, InfraError: "Linux requires a Linux host"}
+}
 func runNativeMacJob(context.Context, ExecRequest, io.Writer) ExecResult {
 	return ExecResult{ExitCode: 1, InfraError: "macOS requires a Mac"}
 }

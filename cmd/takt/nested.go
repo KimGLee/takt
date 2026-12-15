@@ -32,7 +32,7 @@ func insideJob() string {
 // --here, no --machine, no --detach. Anything else submits a job of its
 // own, as outside a job.
 func runsInOuterJob(j model.Job, block bool) bool {
-	return block && !j.Here && j.PinMachine == "" && len(j.Needs.Features) == 0 && j.Needs.GPUMemMB == 0 &&
+	return block && j.Isolation == "" && !j.Here && j.PinMachine == "" && len(j.Needs.Features) == 0 && j.Needs.GPUMemMB == 0 &&
 		len(j.WithDirs) == 0 && len(j.Artifacts) == 0
 }
 

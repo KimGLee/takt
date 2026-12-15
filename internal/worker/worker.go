@@ -20,11 +20,13 @@ import (
 
 // ExecRequest is passed to `takt worker exec` as JSON on stdin or in-process.
 type ExecRequest struct {
-	NativeMac     bool     `json:"native_mac,omitempty"`
-	JobID         string   `json:"job_id"`
-	Attempt       int      `json:"attempt,omitempty"`
-	Features      []string `json:"features,omitempty"`       // what the job asked for (picks a macOS VM image)
-	CanaryVersion string   `json:"canary_version,omitempty"` // run with this staged build (deploy canary)
+	sandboxHelper, sandboxRoot string
+	sandboxObjects             []string
+	NativeMac                  bool     `json:"native_mac,omitempty"`
+	JobID                      string   `json:"job_id"`
+	Attempt                    int      `json:"attempt,omitempty"`
+	Features                   []string `json:"features,omitempty"`       // what the job asked for (picks a macOS VM image)
+	CanaryVersion              string   `json:"canary_version,omitempty"` // run with this staged build (deploy canary)
 	// Owner names the coordinator that started the attempt (its
 	// CoordinatorID). It is kept in req.json, so a coordinator's reaper
 	// leaves alone the jobs another coordinator on the machine started.
@@ -287,9 +289,26 @@ func runExec(ctx context.Context, req ExecRequest, wrappedOut io.Writer) ExecRes
 	// whatever kind: native, in a VM, a container in WSL, or --here. A
 	// closed lid still wins (keepSystemAwake). Elsewhere it does nothing.
 	defer holdAwakeWhile()()
+	needs := model.Needs{Features: req.Features}
+	if needs.Sandbox() {
+		if req.Container != nil || req.SnapshotRef == "" || req.RepoID == "" || !(runtime.GOOS == "linux" && needs.LinuxHost() || runtime.GOOS == "darwin" && req.NativeMac || runtime.GOOS == "windows" && needs.NativeWindows()) {
+			return ExecResult{ExitCode: 1, InfraError: "MXC needs a matching native checkout"}
+		}
+		helper, err := mxcHelper(ctx)
+		if err != nil {
+			return ExecResult{ExitCode: 1, InfraError: err.Error()}
+		}
+		req.sandboxHelper = helper
+	}
 	if req.SnapshotRef != "" && req.RepoID != "" {
 		if req.Container != nil {
 			return runContainerJob(ctx, req, wrappedOut)
+		}
+		if needs.LinuxHost() {
+			if !needs.Sandbox() && !linuxNativeEnabled() {
+				return ExecResult{ExitCode: 1, InfraError: "native Linux jobs are disabled on this worker"}
+			}
+			return runNativeCheckout(ctx, req, wrappedOut)
 		}
 		if runtime.GOOS == "darwin" {
 			if req.NativeMac {
@@ -298,12 +317,15 @@ func runExec(ctx context.Context, req ExecRequest, wrappedOut io.Writer) ExecRes
 			return runMacJob(ctx, req, wrappedOut)
 		}
 		if runtime.GOOS == "windows" {
-			if windowsVMsWanted() && inWindowsVM(req) {
+			if inWindowsVM(req) && os.Getenv(ephemeralEnv) == "" {
+				if !windowsVMsWanted() {
+					return ExecResult{ExitCode: 1, InfraError: "Windows VMs are disabled on this worker"}
+				}
 				return runWindowsJob(ctx, req, wrappedOut) // the host's SSH fallback, as on Linux
 			}
 			return runNativeWindowsJob(ctx, req, wrappedOut) // natively, or a Windows job's own worker in its VM
 		}
-		if n := (model.Needs{Features: req.Features}); n.Windows() && !n.NativeWindows() {
+		if needs.Windows() && !needs.NativeWindows() {
 			return runWindowsJob(ctx, req, wrappedOut) // the host's SSH fallback
 		}
 		// Takt runs a shipped job only in its project's image or a VM.

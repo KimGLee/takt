@@ -45,18 +45,19 @@ Existing no-image and offline CLI fallbacks need a migration path before
 retiring `--here`. Keep them explicit in diagnostics. An isolation requirement
 must survive retries and coordinator outages.
 
-Future work is to offer a per-job isolation requirement and a smaller sandbox
-for OS-specific jobs. Evaluate MXC behind a versioned helper with a capability
-probe on each platform. Require a real test of filesystem access, networking,
-process-tree cancellation, resource limits and cleanup before advertising a
-sandbox. If the requested boundary is unavailable, explain what is missing.
-Keep VMs for clean guest state and reproducible setup. Never run guest setup
-on a host as a fallback.
+The CLI, named jobs and MCP share one isolation policy. `auto` follows the
+table above. `isolated` requires the project image or a guest for the target
+OS. `native` requires a trusted worker and skips guest setup. `sandbox`
+requires a native checkout and a working [MXC helper](integrations/mxc/README.md).
+The client resolves these constraints before shipment and the coordinator
+validates them again. A job that requires isolation never falls back to the
+submitter's checkout.
 
-Herdr and other clients own the session. Takt owns job lifetime and scratch
-cleanup. A detached job that still uses session files needs a lease through
-completion before cleanup can reclaim them. Completion subscriptions, leases
-and sandbox selection are design targets.
+Herdr Core owns the terminal session. Takt protects the agent process and
+manages job lifetime and scratch cleanup. Local jobs lease managed scratch
+directories through completion. MCP clients can subscribe to
+`takt://jobs/completions` before submitting work and use `wait` by ID for
+durable results and artifacts, including after a reconnect.
 
 ## Reading the code
 

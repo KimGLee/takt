@@ -19,6 +19,7 @@ import (
 // it needs. Zero values mean "not set": Takt sizes the job from history and
 // places it wherever there is room, as it does for `takt run -- <cmd>`.
 type Job struct {
+	Isolation  string
 	Name       string
 	Run        string
 	RunsOn     []string // needs, never machines: darwin, xcode, cuda, vaapi, arm64...
@@ -363,6 +364,11 @@ func (p *ymlParser) job(name string, n *yaml.Node) (Job, error) {
 		switch k.Value {
 		case "run":
 			j.Run, err = p.str(v, key)
+		case "isolation":
+			j.Isolation, err = p.str(v, key)
+			if err == nil && j.Isolation != "auto" && j.Isolation != "native" && j.Isolation != "isolated" && j.Isolation != "sandbox" {
+				return j, p.errf(v, key, "expected auto, native, isolated or sandbox")
+			}
 		case "runs-on":
 			j.RunsOn, err = p.list(v, key)
 			for _, l := range j.RunsOn {
@@ -495,6 +501,9 @@ func (p *ymlParser) env(n *yaml.Node, key string) (map[string]string, error) {
 // MCP arguments) wins; needs, env and artifacts add up. The caller handles
 // priority, since its zero value is a real class.
 func (nj Job) Apply(j *model.Job) {
+	if j.Isolation == "" {
+		j.Isolation = nj.Isolation
+	}
 	j.NamedJob = nj.Name
 	if j.Command == "" {
 		j.Command = nj.Run

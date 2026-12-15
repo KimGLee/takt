@@ -15,7 +15,9 @@ func MacFeature(f string) bool {
 	return false
 }
 
-func (n Needs) Mac() bool { return slices.ContainsFunc(n.Features, MacFeature) }
+func (n Needs) Mac() bool {
+	return slices.ContainsFunc(n.Features, MacFeature) || slices.Contains(n.Features, "macos-native") || slices.Contains(n.Features, "macos-vm")
+}
 
 const WindowsNative = "windows-native"
 
@@ -31,9 +33,64 @@ func (n Needs) RequiresWindowsVM(declared bool) bool {
 	return !n.NativeWindows() && (declared || slices.Contains(n.Features, "windows-vm"))
 }
 
-// CheckExecution rejects contradictory boundaries before shipment and
-// before any client can consider offline execution.
-func (j Job) CheckExecution() error {
+func (n Needs) LinuxHost() bool {
+	return slices.Contains(n.Features, "linux-native") || slices.Contains(n.Features, "linux-sandbox")
+}
+
+func (n Needs) Sandbox() bool { return slices.Contains(n.Features, "mxc") }
+
+// ResolveExecution turns the policy into ordinary placement constraints.
+// These travel with the job through retries, dedupe and worker dispatch.
+func (j *Job) ResolveExecution() error {
+	n := &j.Needs
+	add := func(f string) {
+		if !slices.Contains(n.Features, f) {
+			n.Features = append(n.Features, f)
+		}
+	}
+	switch j.Isolation {
+	case "", "auto":
+		j.Isolation = ""
+	case "isolated":
+		if n.Mac() {
+			add("macos-vm")
+		} else if n.Windows() {
+			add("windows-vm")
+		} else if n.LinuxHost() || n.Sandbox() {
+			return errors.New("isolated portable jobs require a project image")
+		}
+	case "native", "sandbox":
+		if j.Isolation == "sandbox" {
+			add("mxc")
+		}
+		switch {
+		case n.Mac():
+			add("macos-native")
+		case n.Windows():
+			add(WindowsNative)
+		case n.Sandbox():
+			add("linux-sandbox")
+		default:
+			add("linux-native")
+		}
+	default:
+		return errors.New("isolation must be auto, native, isolated or sandbox")
+	}
+	if n.Sandbox() && j.Isolation != "sandbox" {
+		return errors.New("use --isolation sandbox to request MXC")
+	}
+	if j.Here && (j.Isolation != "" || n.LinuxHost() || slices.Contains(n.Features, "macos-vm")) {
+		return errors.New("--here cannot provide a shipped execution environment")
+	}
+	if n.Mac() && n.Windows() || n.LinuxHost() && (n.Mac() || n.Windows()) {
+		return errors.New("choose one target operating system")
+	}
+	if slices.Contains(n.Features, "macos-native") && slices.Contains(n.Features, "macos-vm") {
+		return errors.New("choose either native macOS or a macOS VM")
+	}
+	if slices.Contains(n.Features, "linux-sandbox") != n.Sandbox() && n.LinuxHost() {
+		return errors.New("Linux sandbox jobs require --isolation sandbox")
+	}
 	if slices.Contains(j.Needs.Features, "windows-vm") {
 		if j.Needs.NativeWindows() {
 			return errors.New("windows-native and windows-vm conflict, choose one Windows environment")
@@ -58,6 +115,10 @@ func (j Job) Execution() string {
 		return "" // never placed
 	case j.Here:
 		return "local checkout"
+	case j.Needs.Sandbox():
+		return "MXC sandbox"
+	case j.Needs.LinuxHost():
+		return "native Linux"
 	case j.Container != nil:
 		label := "container"
 		if j.Container.Source != "" {

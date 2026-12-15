@@ -343,3 +343,22 @@ func TestExplicitWindowsVMNeverRunsInPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestExecutionPolicyShipment(t *testing.T) {
+	for _, tc := range []struct {
+		mode                   string
+		image, container, fail bool
+	}{
+		{"native", true, false, false}, {"sandbox", false, false, false}, {"isolated", false, false, true}, {"isolated", true, true, false}, {"auto", true, true, false},
+	} {
+		files := map[string]string{"takt.yml": "prepare: echo ready\n"}
+		if tc.image {
+			files["Dockerfile"] = "FROM alpine\n"
+		}
+		j := model.Job{WorkDir: gitRepo(t, files), Isolation: tc.mode}
+		_, err := ShipProject(t.Context(), NewClient(t.TempDir()), nil, &j)
+		if (err != nil) != tc.fail || j.Here || (j.Container != nil) != tc.container || (!tc.fail && (j.SnapshotRef == "" || j.PrepareCmd == "")) {
+			t.Errorf("%+v: %v %+v", tc, err, j)
+		}
+	}
+}

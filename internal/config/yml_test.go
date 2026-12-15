@@ -322,3 +322,19 @@ func TestLoadYAMLHook(t *testing.T) {
 		t.Error("hook: block should fail")
 	}
 }
+
+func TestNamedJobIsolation(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"takt.yml": "jobs:\n  check:\n    run: echo ok\n    isolation: sandbox\n"})
+	cfg, _, err := FindAndLoad(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := cfg.Jobs["check"]
+	for given, want := range map[string]string{"": "sandbox", "auto": "auto", "isolated": "isolated"} {
+		j := model.Job{Isolation: given}
+		named.Apply(&j)
+		if j.Isolation != want {
+			t.Errorf("given %q: got %q", given, j.Isolation)
+		}
+	}
+}

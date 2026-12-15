@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"runtime"
 	"slices"
 	"sync"
@@ -33,6 +34,14 @@ var static struct {
 
 func computeStaticProbe() staticProbe {
 	features := probeFeatures()
+	if runtime.GOOS != "darwin" || slices.Contains(features, "macos-native") {
+		if _, err := mxcHelper(context.Background()); err == nil {
+			features = append(features, "mxc")
+			if runtime.GOOS == "linux" {
+				features = append(features, "linux-sandbox")
+			}
+		}
+	}
 	docker := ProbeDocker()
 	if docker == nil && linuxVMOn() && linuxVMAvailable() {
 		// A Mac runs container jobs in its Linux VM, a Windows machine in its

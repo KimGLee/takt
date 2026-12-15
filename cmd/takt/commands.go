@@ -12,10 +12,10 @@ import (
 // its help and the CLI reference list them.
 
 type runOptions struct {
-	priority, mem, features, name, cwd, group, supersede, canary, fromHook, machine *string
-	cores, gpuMem, timeout                                                          *int
-	here, noCache, detach, asJSON, quiet                                            *bool
-	artifacts, env, with                                                            stringListFlag
+	isolation, priority, mem, features, name, cwd, group, supersede, canary, fromHook, machine *string
+	cores, gpuMem, timeout                                                                     *int
+	here, noCache, detach, asJSON, quiet                                                       *bool
+	artifacts, env, with                                                                       stringListFlag
 }
 
 func defineRunFlags(fs *flag.FlagSet) *runOptions {
@@ -24,6 +24,7 @@ func defineRunFlags(fs *flag.FlagSet) *runOptions {
 	o.mem = fs.String("mem", "", "Memory to reserve and cap the job at, such as 512M or 4G. Learned from its past runs; 2G for a new name")
 	o.cores = fs.Int("cores", 0, "Cores to reserve: a share, not a cap. Learned from its past runs; 1 for a new name")
 	o.gpuMem = fs.Int("gpu-mem", 0, "GPU memory it needs, in MB (without it: what its past runs used)")
+	o.isolation = fs.String("isolation", "", "Execution policy: auto (default), isolated (project container or VM), native (trusted host), sandbox (MXC)")
 	o.features = fs.String("feature", "", "What it needs, comma-separated: darwin, windows (windows-vm for a fresh Windows VM, windows-native for a Windows machine of the fleet), xcode, ios-simulator, browser, arm64, amd64, or a GPU capability (cuda, nvenc, vaapi, vulkan, opengl, rocm, metal). Never a machine")
 	o.priority = fs.String("priority", "P1", "P0 landing, P1 checks (the default), P2 explore, P3 idle. A P2 or P3 job that waits 30 minutes moves up one class")
 	o.timeout = fs.Int("timeout", 3600, "Stop it after this many seconds (default 3600)")
@@ -225,7 +226,7 @@ var commands = []*command{
 		usage: []string{"takt run [options] -- COMMAND...", "takt run [options] JOB"},
 		flags: func(fs *flag.FlagSet) { defineRunFlags(fs) },
 		options: []optionGroup{
-			{"What the job needs", []string{"name NAME", "mem SIZE", "cores N", "gpu-mem MB", "feature LIST", "priority CLASS", "timeout SECONDS"}},
+			{"What the job needs", []string{"name NAME", "mem SIZE", "cores N", "gpu-mem MB", "feature LIST", "isolation MODE", "priority CLASS", "timeout SECONDS"}},
 			{"Where it runs", []string{"here", "machine NAME", "cwd DIR", "with DIR"}},
 			{"What it takes and brings back", []string{"env NAME[=VALUE]", "artifact PATH"}},
 			{"Alongside other jobs", []string{"group ID", "supersede KEY", "no-cache"}},

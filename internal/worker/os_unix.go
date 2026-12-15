@@ -133,6 +133,9 @@ func probeFeatures() []string {
 	if unix.Access("/dev/kvm", unix.W_OK) == nil {
 		feats = append(feats, "kvm")
 	}
+	if linuxNativeEnabled() {
+		feats = append(feats, "linux-native")
+	}
 	if nativeMacSupported() {
 		feats = append(feats, "macos-native-supported")
 	}
@@ -216,6 +219,13 @@ func userBusPath(getenv func(string) string, uid int) string {
 	return ""
 }
 
+func (req ExecRequest) processArgs() []string {
+	if req.sandboxHelper != "" {
+		return []string{req.sandboxHelper}
+	}
+	return shellArgv(req.Command, req.runAs, req.WorkDir, req.session)
+}
+
 // scopeArgs are systemd-run's arguments to run req's command in a scope of
 // its own in takt-jobs.slice: its CPU weight from its cores and priority,
 // capped at its memory. The weight only ranks it against the other jobs;
@@ -262,7 +272,7 @@ func scopeArgs(req ExecRequest, unit string) []string {
 	if req.Interactive {
 		argv = append(argv, "nice", "-n", "19")
 	}
-	argv = append(argv, shellArgv(req.Command, req.runAs, req.WorkDir, req.session)...)
+	argv = append(argv, req.processArgs()...)
 	// The job's words reach its shell as written, "$" and all (systemdrun).
 	flags, argv := systemdrun.Scope(argv)
 	args = append(args, flags...)
@@ -314,6 +324,9 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 		}
 		return ExecResult{ExitCode: 1, InfraError: err.Error()}
 	}
+	if req.sandboxHelper != "" && runAs != "" {
+		return ExecResult{ExitCode: 1, InfraError: "MXC checkout must belong to this worker"}
+	}
 	req.runAs = runAs
 	jobEnv := req.Env
 	if runAs != "" {
@@ -332,7 +345,7 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 		if note := plainProcessNote(runtime.GOOS, req.MemMB); note != "" && out != nil {
 			fmt.Fprintln(out, note)
 		}
-		argv := append(plainPriorityArgv(req.Interactive), shellArgv(req.Command, req.runAs, req.WorkDir, req.session)...)
+		argv := append(plainPriorityArgv(req.Interactive), req.processArgs()...)
 		cmd = exec.CommandContext(ctx, argv[0], argv[1:]...)
 		cmd.Cancel = func() error { return termThenKill(-cmd.Process.Pid) } // the whole group
 	}
@@ -382,7 +395,14 @@ func Exec(ctx context.Context, req ExecRequest, out io.Writer) (result ExecResul
 	cmd.Env = append(env, jobEnv...)
 	// The job's Docker containers start in a slice of its own under its
 	// cap, and go when it ends (heredocker_linux.go).
-	hd := startHereDocker(req, runAs, out)
+	var hd *hereDocker
+	if req.sandboxHelper != "" {
+		cmd.Env = env
+		cmd.Stdin = bytes.NewReader(req.sandboxInput(req.sandboxRoot))
+		cmd.Dir = filepath.Dir(req.sandboxHelper)
+	} else {
+		hd = startHereDocker(req, runAs, out)
+	}
 	defer hd.close()
 	if hd != nil {
 		cmd.Env = append(cmd.Env, hd.env())
@@ -682,23 +702,34 @@ func cpuUsecAt(dir string) int64 {
 	return 0
 }
 
+// Only a trusted, explicitly enabled worker accepts unsandboxed Linux work.
+func linuxNativeEnabled() bool {
+	return runtime.GOOS == "linux" && os.Geteuid() != 0 && os.Getenv("TAKT_LINUX_NATIVE") == "1"
+}
+
 // A VM request never falls back to running as the logged-in user.
 func runNativeMacJob(ctx context.Context, req ExecRequest, out io.Writer) ExecResult {
 	if !nativeMacEnabled() {
 		return ExecResult{ExitCode: 1, InfraError: "native macOS jobs are disabled on this worker"}
 	}
+	return runNativeCheckout(ctx, req, out)
+}
+
+func runNativeCheckout(ctx context.Context, req ExecRequest, out io.Writer) ExecResult {
 	start := time.Now()
 	if why := tidyBeforeJob(out); why != "" {
 		return ExecResult{ExitCode: 1, InfraError: why}
 	}
-	root, repo, _, err := checkoutJob("", req, req.RemoteGitURL, true, out)
+	root, repo, objects, err := checkoutJob("", req, req.RemoteGitURL, true, out)
 	if err != nil {
 		return ExecResult{ExitCode: 1, InfraError: "git checkout: " + err.Error()}
 	}
 	req.WorkDir = repo
+	req.sandboxRoot = root
 	if sub := filepath.Clean(req.WorkSubdir); filepath.IsLocal(sub) {
 		req.WorkDir = filepath.Join(repo, sub)
 	}
+	req.sandboxObjects = objects
 	req.Env = append(req.Env, withEnv(req, root, hostJoin)...)
 	run := time.Now()
 	res := Exec(ctx, req, out)

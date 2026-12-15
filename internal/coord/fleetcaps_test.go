@@ -451,3 +451,13 @@ func TestPortableJobWaitExplainsMissingDocker(t *testing.T) {
 		t.Fatalf("no Docker setup guidance: %q", why)
 	}
 }
+
+func TestMXCCapabilityUsesWorkersOwnOS(t *testing.T) {
+	j := probeJob([]string{"mxc"})
+	for host, runner := range map[string]string{"windows": "windows-native", "linux": "linux-sandbox", "darwin": "macos-native"} {
+		m := model.Machine{Name: "test", Online: true, OS: host, Features: []string{host, runner, "mxc", "git"}}
+		if a, r := machineRoute(m, j); a == nil {
+			t.Errorf("%s unavailable, route %+v", host, r)
+		}
+	}
+}

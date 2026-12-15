@@ -71,6 +71,7 @@ Over MCP, `run` takes `job` instead of `command`: `{"job": "test", "work_dir": "
 | `gpu-mem` | GPU memory (`8G`). |
 | `timeout` | Seconds or a duration (`25m`). Default one hour. |
 | `priority` | `P0` (landing) to `P3` (idle). Default `P1`. |
+| `isolation` | `auto` (default), `isolated` (project image or OS guest), `native` (trusted host) or `sandbox` (MXC). Explicit modes require a shipped Git checkout. See [execution choices](/safety/#execution-choices). |
 | `here` | `true` runs it on the submitting machine, in the checkout as it is. Only for jobs that need that machine's running services or attached devices. |
 | `env` | Plain environment variables. Not for secrets. |
 | `secrets` | This job's own secrets, on top of the top-level ones. |

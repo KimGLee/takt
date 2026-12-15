@@ -108,6 +108,8 @@ What the job needs:
                       browser, arm64, amd64, or a GPU capability (cuda,
                       nvenc, vaapi, vulkan, opengl, rocm, metal). Never a
                       machine
+  --isolation MODE    Execution policy: auto (default), isolated (project
+                      container or VM), native (trusted host), sandbox (MXC)
   --priority CLASS    P0 landing, P1 checks (the default), P2 explore, P3
                       idle. A P2 or P3 job that waits 30 minutes moves up
                       one class

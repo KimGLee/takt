@@ -799,6 +799,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	resolvedEnv := resolveEnvFlags(envSpecs)
 	project := coord.ProjectOf(*cwd)
 	jobReq := model.Job{
+		Isolation:    *o.isolation,
 		Command:      commandStr,
 		WorkDir:      *cwd,
 		Env:          resolvedEnv,
@@ -841,7 +842,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 		fmt.Fprintln(os.Stderr, model.GPUAliasNote)
 	}
 
-	if err := jobReq.CheckExecution(); err != nil {
+	if err := jobReq.ResolveExecution(); err != nil {
 		fatal(err)
 	}
 	// Inside a Takt job already (a script that sends its steps to Takt,

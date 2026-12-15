@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -32,10 +33,11 @@ func runNativeWindowsJob(ctx context.Context, req ExecRequest, out io.Writer) Ex
 	if why := tidyBeforeJob(out); why != "" { // a checkout needs room
 		return ExecResult{ExitCode: 1, InfraError: why}
 	}
-	root, repoRoot, _, err := checkoutJob("", req, req.RemoteGitURL, true, out)
+	root, repoRoot, objects, err := checkoutJob("", req, req.RemoteGitURL, true, out)
 	if err != nil {
 		return ExecResult{ExitCode: 1, InfraError: "git checkout: " + err.Error()}
 	}
+	req.sandboxObjects = objects
 	req.Env = append(req.Env, withEnv(req, root, hostJoin)...)
 	dir := repoRoot
 	if sub := filepath.Clean(req.WorkSubdir); req.WorkSubdir != "" && !filepath.IsAbs(sub) && !strings.HasPrefix(sub, "..") {
@@ -44,6 +46,19 @@ func runNativeWindowsJob(ctx context.Context, req ExecRequest, out io.Writer) Ex
 	checkoutSec := time.Since(start).Seconds()
 	fmt.Fprintf(out, "takt: running on Windows (%s)\n", formatMemCap(req.MemMB))
 	runStart := time.Now()
+	if req.sandboxHelper != "" {
+		if req.PrepareCmd != "" {
+			return ExecResult{ExitCode: 1, InfraError: "Windows guest preparation requires a Windows VM"}
+		}
+		req.WorkDir = dir
+		req.Command = cmdExeLine(winCommandLine(req.Command))
+		cmd := exec.Command(req.sandboxHelper)
+		cmd.Dir = filepath.Dir(req.sandboxHelper)
+		cmd.Stdin = bytes.NewReader(req.sandboxInput(root))
+		res := runCappedProcess(ctx, jobObjectName(req.JobID, req.Attempt), cmd, req.MemMB, req.Interactive, out)
+		res.CheckoutSec, res.RunSec = checkoutSec, time.Since(runStart).Seconds()
+		return res
+	}
 	prepSec := 0.0
 	if req.PrepareCmd != "" {
 		// Prepare runs first, as cmd.exe runs it; the job runs only if it passes.
@@ -77,6 +92,14 @@ func runNativeWindowsJob(ctx context.Context, req ExecRequest, out io.Writer) Ex
 // moment it reaches the cap, as on Linux, and the coordinator runs it
 // again with more.
 func runCapped(ctx context.Context, name, cmdline, dir string, env []string, memMB int, interactive bool, out io.Writer) ExecResult {
+	cmd := exec.Command("cmd.exe")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: cmdExeLine(cmdline)}
+	cmd.Dir = dir
+	cmd.Env = jobEnv(os.Environ(), env)
+	return runCappedProcess(ctx, name, cmd, memMB, interactive, out)
+}
+
+func runCappedProcess(ctx context.Context, name string, cmd *exec.Cmd, memMB int, interactive bool, out io.Writer) ExecResult {
 	jobName, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		return ExecResult{ExitCode: 1, InfraError: "job object: " + err.Error()}
@@ -105,13 +128,12 @@ func runCapped(ctx context.Context, name, cmdline, dir string, env []string, mem
 	}
 	capHit := watchMemoryCap(job)
 
-	cmd := exec.Command("cmd.exe")
 	// Started suspended, so nothing it starts runs before it is in the Job
 	// Object, and with no console window: the worker runs hidden.
-	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: cmdExeLine(cmdline),
-		CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW | windows.NORMAL_PRIORITY_CLASS}
-	cmd.Dir = dir
-	cmd.Env = jobEnv(os.Environ(), env)
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags = windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW | windows.NORMAL_PRIORITY_CLASS
 	w := &lockedWriter{w: out}
 	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {

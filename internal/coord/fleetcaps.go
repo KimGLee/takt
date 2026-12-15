@@ -76,6 +76,11 @@ type fleetFeature struct {
 
 var fleetFeatures = []fleetFeature{
 	{"linux", "Linux host", "no Linux machine"},
+	{"mxc", "MXC process sandbox", "no worker passed the MXC isolation probe (configure TAKT_MXC on a worker)"},
+	{"linux-sandbox", "Linux with MXC", "no Linux worker passed the MXC isolation probe"},
+	{"linux-native", "trusted Linux checkout", "no Linux worker has TAKT_LINUX_NATIVE=1"},
+	{"macos-native", "trusted macOS checkout", "no Mac is configured for native execution"},
+	{"macos-vm", "a fresh macOS VM", "no Mac offers macOS VMs"},
 	{"darwin", "a macOS job, native or in a VM", "no Mac with Apple silicon"},
 	{"xcode", "macOS with Xcode", "no Mac with Apple silicon"},
 	{"ios-simulator", "macOS with the iOS simulator", "no Mac with Apple silicon"},
@@ -120,7 +125,7 @@ func SettingKey(name string) string {
 // requires macOS or Windows.
 func probeJob(features []string) model.Job {
 	j := model.Job{SnapshotRef: "capabilities", Needs: model.Needs{Features: features}}
-	if !j.Needs.Windows() && !j.Needs.Mac() {
+	if !j.Needs.Windows() && !j.Needs.Mac() && !j.Needs.LinuxHost() && !j.Needs.Sandbox() {
 		j.Container = &model.Container{}
 	}
 	return j
@@ -159,6 +164,17 @@ func withSetting(m model.Machine, key string) model.Machine {
 func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, route *CapabilityRoute) {
 	if m.EphemeralJob != "" {
 		return nil, nil
+	}
+	// A generic MXC capability query needs the native runner of each OS.
+	if len(j.Needs.Features) == 1 && j.Needs.Sandbox() {
+		switch m.OS {
+		case "windows":
+			j.Needs.Features = []string{"mxc", model.WindowsNative}
+		case "darwin":
+			j.Needs.Features = []string{"mxc", "macos-native"}
+		default:
+			j.Needs.Features = []string{"mxc", "linux-sandbox"}
+		}
 	}
 	n := j.Needs
 	label := machineLabelFor(m)

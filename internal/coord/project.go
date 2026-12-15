@@ -28,6 +28,9 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if j.WorkDir == "" {
 		return nil, nil
 	}
+	if err := j.ResolveExecution(); err != nil {
+		return nil, err
+	}
 	windows := j.Needs.Windows()
 	repoRoot, rerr := gitship.RepoRoot(j.WorkDir)
 	cfg, cfgRoot, cfgErr := config.FindAndLoad(j.WorkDir)
@@ -36,6 +39,9 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 		return nil, cfgErr
 	}
 	if cfg != nil {
+		if windows && cfg.Windows.Declared() && j.Needs.Sandbox() {
+			return nil, fmt.Errorf("takt.yml windows setup requires a Windows VM. Use isolated execution or explicitly request native execution to skip setup")
+		}
 		for _, w := range cfg.Warnings {
 			note(ctx, "%s", w)
 		}
@@ -47,7 +53,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if repoRoot == "" {
 		missing, install = gitship.GitMissing()
 	}
-	if repoRoot == "" && (windows || j.Needs.Mac()) {
+	if repoRoot == "" && (windows || j.Needs.Mac() || j.Needs.LinuxHost() || j.Isolation == "isolated") {
 		if missing {
 			return nil, fmt.Errorf("this job needs a git snapshot, and git isn't installed on this machine: %s, then git init in %s", install, j.WorkDir)
 		}
@@ -75,7 +81,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	}
 
 	var spec *model.Container
-	if !j.Needs.Mac() && !windows {
+	if !j.Needs.Mac() && !windows && !j.Needs.LinuxHost() {
 		image, dockerfile := "", ""
 		if cfg != nil {
 			image, dockerfile = cfg.Image, cfg.Dockerfile
@@ -84,6 +90,9 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 			return nil, err
 		}
 		if spec == nil {
+			if j.Isolation == "isolated" {
+				return nil, fmt.Errorf("isolated job needs a project image. %s", container.AddImage)
+			}
 			j.NoImage = true
 			if err := runHere(ctx, j, filepath.Base(repoRoot)+" has no image (no .devcontainer, Dockerfile or takt.yml image)", container.AddImage); err != nil {
 				return nil, err

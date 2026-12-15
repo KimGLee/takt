@@ -22,8 +22,17 @@ var ErrNoWorkerHere = errors.New("this machine runs no Takt worker to run --here
 // --machine (testing one machine, Takt's own canary) into the internal
 // machine pin.
 func placeByNeeds(j *model.Job, self string) error {
-	if err := j.CheckExecution(); err != nil {
+	if err := j.ResolveExecution(); err != nil {
 		return err
+	}
+	if j.Isolation != "" && (j.RepoID == "" || j.SnapshotRef == "") {
+		return errors.New("execution policy requires a shipped git snapshot")
+	}
+	if j.Isolation == "isolated" && !j.Needs.Windows() && !j.Needs.Mac() && j.Container == nil {
+		return errors.New("isolated portable job requires a project image")
+	}
+	if (j.Needs.Sandbox() || j.Needs.LinuxHost() || j.Isolation == "native") && j.Container != nil {
+		return errors.New("host job conflicts with container execution")
 	}
 	var feats []string
 	// The old plain gpu means cuda (the client said so on stderr).

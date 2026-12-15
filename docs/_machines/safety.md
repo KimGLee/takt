@@ -14,6 +14,8 @@ Takt runs other people's code, and your agents', on your own computers. This pag
 | Where | The job runs | It can touch |
 | :--- | :--- | :--- |
 | Linux, container job | in the project's container, as a non-root user | its checkout, its project's caches, the network, the secrets its project declares |
+| Linux, native job (opt-in) | as the worker account in a separate checkout | whatever that account can access, including its services |
+| MXC sandbox (experimental) | inside a worker-provided sandbox | the writable job folder, read-only Git objects, platform tools and declared job environment |
 | Mac, native job (new per-user default) | as the login user in a separate checkout | whatever that user can access |
 | Mac, macOS VM job | in a fresh Tart VM, deleted after | its checkout, shared into the VM, and the network |
 | Mac or Windows, container job | in the Linux VM's container (Tart on a Mac, WSL2 on Windows) | its checkout and caches inside the VM, and the network |
@@ -21,9 +23,30 @@ Takt runs other people's code, and your agents', on your own computers. This pag
 | Windows, native job | as the account Takt runs as (`takt` on a system install), in a Job Object | whatever that account can |
 | Linux or Mac, `--here` job | as you, in your checkout | whatever your user can |
 
-Linux jobs run in containers on the machine's own Docker, so Takt's account uses Docker the way any developer's account does. For code you don't trust, use machines you treat as disposable, or Takt's VMs.
+Portable jobs with an image run in containers on the machine's own Docker, so Takt's account uses Docker the way any developer's account does. For code you don't trust, use machines you treat as disposable, or Takt's VMs.
 
 Use `--here` and native jobs only for code you would run yourself. They have no sandbox. To isolate macOS jobs, enable VMs on all Macs that accept those jobs. See [Mac execution modes](/windows-and-macos/#macos).
+
+## Execution choices
+
+Use `takt run --isolation MODE`, the named job’s `isolation` key, or the MCP
+`isolation` field. Select macOS or Windows with the usual features. Otherwise
+the target for a native or sandbox job is Linux.
+
+- `auto` uses the project's image for portable builds and respects OS settings.
+  Without an image, a portable job can run in the current checkout.
+- `isolated` requires the project container or a VM for macOS or Windows.
+  Missing infrastructure stops submission or leaves the job waiting for a suitable worker.
+- `native` uses tools installed on the worker. It skips Windows guest setup.
+  Only enable `TAKT_LINUX_NATIVE=1` in a non-root Linux worker's environment if
+  you trust everyone who can submit jobs with that account's privileges.
+- `sandbox` requires the optional [MXC adapter](https://github.com/crmne/takt/tree/main/integrations/mxc).
+  It requests a network-deny policy, so prepare dependencies in advance.
+  A project declaring Windows guest setup needs a VM. Check `takt capabilities`
+  before requesting a sandbox.
+
+Explicit modes require a Git snapshot and cannot be combined with `--here`.
+Takt does not install missing host tools or enable a VM to satisfy a request.
 
 ## The takt account
 
@@ -39,6 +62,8 @@ On every OS, jobs run inside limits the system enforces, so they can't take the 
 | :--- | :--- | :--- |
 | Linux, container job | the jobs' shared budget, and Docker `--memory` as its own limit, with swap capped at the same value | `--cpu-shares` from its cores and priority, on every CPU |
 | Linux, `--here` job | the jobs' shared budget, and a systemd scope in `takt-jobs.slice` with `MemoryMax` as its own limit, and `MemorySwapMax=0` so it can't swap beyond it | `CPUWeight` from its cores and priority, on every CPU |
+| Linux, native job (opt-in) | as the worker account in a separate checkout | whatever that account can access, including its services |
+| MXC sandbox (experimental) | inside a worker-provided sandbox | the writable job folder, read-only Git objects, platform tools and declared job environment |
 | Mac, native job | Takt monitors the process tree and stops it at its memory limit | the host scheduler |
 | Mac, macOS VM job | the VM's size: the job's memory and cores (at least 4 GB and 2) | the VM's cores |
 | Mac, container job | `--memory`, inside the Linux VM's fixed size | `--cpu-shares` |

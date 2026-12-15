@@ -153,11 +153,15 @@ func submitJob(ctx context.Context, client *coord.Client, in SubmitInput, reques
 		in.Here = true
 		notes = append(notes, "features: local is now here: true; it still works for now")
 	}
-	project := ""
-	if in.WorkDir != "" {
-		project = coord.ProjectOf(in.WorkDir)
+	if in.WorkDir == "" {
+		in.WorkDir, err = os.Getwd()
+		if err != nil {
+			return model.Job{}, notes, err
+		}
 	}
+	project := coord.ProjectOf(in.WorkDir)
 	job := model.Job{
+		Isolation:    in.Isolation,
 		Command:      in.Command,
 		WorkDir:      in.WorkDir,
 		Env:          in.Env,
@@ -190,7 +194,7 @@ func submitJob(ctx context.Context, client *coord.Client, in SubmitInput, reques
 	if aliased {
 		notes = append(notes, model.GPUAliasNote)
 	}
-	if err := job.CheckExecution(); err != nil {
+	if err := job.ResolveExecution(); err != nil {
 		return model.Job{}, notes, err
 	}
 	if hint := coord.HereHint(job); hint != "" {

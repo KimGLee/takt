@@ -882,6 +882,7 @@ func (m Machine) TotalGPUMemMB(features ...string) int {
 
 // Job is a single unit of work submitted by an agent or CLI.
 type Job struct {
+	Isolation   string   `json:"isolation,omitempty"`
 	ID          string   `json:"id"`
 	Command     string   `json:"command"`
 	WorkDir     string   `json:"work_dir,omitempty"`
