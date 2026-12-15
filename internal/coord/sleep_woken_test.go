@@ -178,7 +178,7 @@ func TestAMachineThatMissesThreeWakesIsNoLongerWoken(t *testing.T) {
 	}
 
 	ms := []model.MachineStatus{{Machine: zen}, {Machine: model.Machine{Name: "chalk", Online: true, Cores: 24, MemTotalMB: 60000, Features: []string{"linux"}}}}
-	if why := explainWaitReason(job, ms, nil, "", nil, false, now); !strings.Contains(why, "waits for zenbook-windows: "+want) {
+	if why := explainWaitReason(job, ms, nil, "", nil, false, now); !strings.Contains(why, "waits for zenbook-windows: "+want+". Ask the owner to turn it on") {
 		t.Fatalf("a job only it can run: %q", why)
 	}
 	pinned := model.Job{ID: "p", PinMachine: "zenbook-windows", Needs: model.Needs{Cores: 1, MemMB: 512, Features: []string{"on:zenbook-windows"}}}

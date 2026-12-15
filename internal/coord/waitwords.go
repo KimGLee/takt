@@ -157,9 +157,9 @@ func refusalWords(j model.Job, n model.Needs, machines []model.MachineStatus, us
 			}
 		}
 		if len(wontWake) > 0 {
-			why := "can't be woken by Wake-on-LAN (it didn't come back after " + fmt.Sprint(model.MaxWakeTries) + " tries); it takes jobs once it connects again"
+			why := "can't be woken by Wake-on-LAN (it didn't come back after " + fmt.Sprint(model.MaxWakeTries) + " tries). Ask the owner to turn it on"
 			if len(wontWake) > 1 {
-				why = "can't be woken by Wake-on-LAN (none came back after " + fmt.Sprint(model.MaxWakeTries) + " tries); they take jobs once one connects again"
+				why = "can't be woken by Wake-on-LAN (none came back after " + fmt.Sprint(model.MaxWakeTries) + " tries). Ask the owner to turn one on"
 			}
 			return waitWords{
 				why:      withNeeds("waits for "+joinOr(wontWake)+": "+why, "; "),

@@ -73,3 +73,12 @@ func TestRunAnswersWhatTheCLIPrints(t *testing.T) {
 	ended.Container = &model.Container{Source: ".devcontainer/devcontainer.json", Image: "SECRETISH"}
 	check("failed prepare", finishedAnswer(ctx, client, ended), `"execution":"container from .devcontainer/devcontainer.json"`, `"reason":"prepare failed (exit 127)"`)
 }
+
+func TestQueuedProgressPreservesManualAction(t *testing.T) {
+	why := strings.Repeat("machine unavailable ", 10) + "turn it on by hand"
+	out := map[string]any{}
+	putProgress(out, model.Job{State: model.StateQueued, WaitReason: why})
+	if out["wait_reason"] != why {
+		t.Fatalf("lost wait reason: %v", out)
+	}
+}

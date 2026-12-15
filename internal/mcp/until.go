@@ -41,8 +41,7 @@ func logsUntil(ctx context.Context, client *coord.Client, req *mcp.CallToolReque
 		out["matched"] = false
 		out["state"] = "running"
 		if j, ok := currentJob(ctx, client, in.JobID); ok {
-			out["state"] = j.State
-			out["progress"] = progressLine(j, time.Now())
+			putProgress(out, j)
 		}
 		out["next"] = fmt.Sprintf("no line matched after %s: call logs with until again, or wait for the job's end", time.Since(start).Round(time.Second))
 	case err != nil:

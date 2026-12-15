@@ -84,11 +84,10 @@ func pendingAnswer(ctx context.Context, client *coord.Client, j model.Job) map[s
 	}
 	out := map[string]any{
 		"job_id":         j.ID,
-		"state":          j.State,
-		"progress":       progressLine(j, time.Now()),
 		"completion_uri": completionURI,
 		"next":           "call wait with this job_id for the result",
 	}
+	putProgress(out, j)
 	if j.AttachedTo != "" && j.Reason != "" {
 		out["reason"] = j.Reason
 	}
@@ -107,8 +106,7 @@ func stillRunning(ctx context.Context, client *coord.Client, id string, waited t
 		"next":   fmt.Sprintf("still not finished after %s of waiting: call wait again with this job_id", waited.Round(time.Second)),
 	}
 	if j, ok := currentJob(ctx, client, id); ok {
-		out["state"] = j.State
-		out["progress"] = progressLine(j, time.Now())
+		putProgress(out, j)
 	}
 	if logs, err := client.Logs(ctx, id); err == nil && logs != "" {
 		out["log_tail"] = jobTail(logs, 15, 5)
@@ -164,6 +162,16 @@ func currentJob(ctx context.Context, client *coord.Client, id string) (model.Job
 		}
 	}
 	return model.Job{}, false
+}
+
+// Keep the full reason separately. A short progress line can cut off
+// the action needed to wake a machine or fix a missing prerequisite.
+func putProgress(out map[string]any, j model.Job) {
+	out["state"] = j.State
+	out["progress"] = progressLine(j, time.Now())
+	if j.State == model.StateQueued && j.WaitReason != "" {
+		out["wait_reason"] = j.WaitReason
+	}
 }
 
 // progressLine says where a job is: running on a machine for how long, or
