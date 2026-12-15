@@ -532,3 +532,29 @@ func collectProcessTree(rootPID int) []int {
 	}
 	return out
 }
+
+// SessionProtected checks live cgroup membership, independent of the launcher.
+func SessionProtected(pid int) bool {
+	return pid > 1 && strings.Contains(readCgroup(pid), "/takt-agents.slice/")
+}
+
+// Only report the scope's memory when we can read the agent's own scope.
+// Never attribute the whole user slice to an individual session.
+func SessionMemory(pid int) uint64 {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
+	if err != nil {
+		return 0
+	}
+	for line := range strings.Lines(string(data)) {
+		group, ok := strings.CutPrefix(strings.TrimSpace(line), "0::/")
+		if !ok || !filepath.IsLocal(group) || !strings.HasPrefix(filepath.Base(group), "takt-agent-") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join("/sys/fs/cgroup", group, "memory.current"))
+		if err == nil {
+			n, _ := strconv.ParseUint(strings.TrimSpace(string(data)), 10, 64)
+			return n
+		}
+	}
+	return 0
+}

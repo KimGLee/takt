@@ -125,7 +125,7 @@ On other cards (AMD, Intel, a Windows machine's) Takt can't see what each job ho
 
 Jobs that grow after they start can still leave a Linux machine short of memory. When its `MemAvailable` falls below the headroom above, when memory pressure outside its jobs reaches 25%, or when its jobs fill their budget and stall there, Takt sends one job running there back to the queue: the lowest priority class first, and in it the newest, which loses the least work. The job keeps its id, reruns later or on another machine, and no failure is counted; its log says *build-box was short of memory (...), so Takt sent this job back to the queue to free it*. Takt waits 30 seconds before it sends another from the same machine, so each one's memory comes back first.
 
-Agent sessions are protected apart from jobs. On Linux they get a guaranteed floor (`MemoryLow` on `takt-agents.slice`), and systemd-oomd stops jobs first. When a session reaches its own memory cap and the kernel kills one of its processes, such as a build or a `takt wait` it started, the session keeps running (`OOMPolicy=continue` on its scope, from systemd 253). macOS and Windows have no equivalent mechanism, so there the jobs' limits are the protection.
+Agent sessions are protected apart from jobs. On Linux they get a guaranteed floor (`MemoryLow` on `takt-agents.slice`), and systemd-oomd stops jobs first. When a session reaches its own memory cap and the kernel kills one of its processes, such as a build or a `takt wait` it started, the session keeps running (`OOMPolicy=continue` on its scope, from systemd 253). On macOS a watcher samples each agent's process tree. On Windows a Job Object enforces the memory limit. See [agent session limits](/safety/#agent-sessions).
 
 ## Placement and scoring
 

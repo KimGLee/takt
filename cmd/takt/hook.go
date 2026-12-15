@@ -44,7 +44,8 @@ func runHook(args []string) {
 		return
 	}
 	if len(args) == 1 && args[0] == "session-start" {
-		hook.SessionStart(os.Stdin, os.Stdout, os.Getenv, hook.Session{Protect: protectSession, Fleet: fleetReadiness, Agent: hookAgent, Sweep: sweepScratch})
+		var session hookSession
+		hook.SessionStart(os.Stdin, os.Stdout, os.Getenv, hook.Session{Protect: session.protect, Fleet: fleetReadiness, Agent: session.agent, Sweep: sweepScratch})
 		return
 	}
 	if len(args) >= 1 && args[0] == "check" {
@@ -60,15 +61,29 @@ func runHook(args []string) {
 	fmt.Fprintln(os.Stderr, "takt hook: say which: takt hook check, or takt hook pre-tool or session-start (Claude Code and Codex run these themselves). Run takt help hook for more.")
 }
 
-// protectSession is takt protect --self for the session hook: it moves
-// the agent that runs the hook into takt-agents.slice.
-func protectSession() (protected, supported bool, note string) {
-	if runtime.GOOS != "linux" || !protect.HasSystemdUser() {
+// Keep the identity found during protection for scratch cleanup. The same
+// PID must represent the session even on systems without /proc.
+type hookSession struct{ result protect.Result }
+
+func (s *hookSession) agent() (string, int) {
+	if runtime.GOOS == "linux" {
+		return agentAncestor()
+	}
+	name := strings.TrimSuffix(strings.ToLower(s.result.AgentName), ".exe")
+	return name, s.result.AgentPID
+}
+
+func (s *hookSession) protect() (protected, supported bool, note string) {
+	if runtime.GOOS == "linux" && !protect.HasSystemdUser() {
 		return false, false, ""
 	}
 	res, err := protect.ProtectSelf(os.Getppid())
+	s.result = res
 	if err != nil {
 		return false, true, err.Error()
+	}
+	if res.Protected && runtime.GOOS == "linux" {
+		return true, true, ""
 	}
 	return res.Protected, true, res.Message
 }

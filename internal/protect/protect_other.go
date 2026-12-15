@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build darwin || windows
 
 package protect
 
@@ -6,45 +6,97 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 )
 
-// HasSystemdUser is false: there is no systemd here.
 func HasSystemdUser() bool { return false }
 
-// EnsureSlices reports how sessions are protected where there are no
-// systemd slices: jobs run in VMs with memory of their own.
+// No global setup on macOS and Windows. Only a successful attachment
+// can report a protected session.
 func EnsureSlices() (Result, error) {
-	msg := "macOS has no systemd slices: jobs run in VMs with memory of their own, and admission keeps memory free"
-	if runtime.GOOS == "windows" {
-		msg = "Windows has no systemd slices: admission keeps memory free"
-	}
-	return Result{
-		OS:        runtime.GOOS,
-		Protected: true,
-		Message:   msg,
-	}, nil
+	return Result{OS: runtime.GOOS, Message: "Takt applies a memory cap to each agent session at launch"}, nil
 }
 
-// ProtectSelf is a documented no-op on macOS/Windows where admission headroom + watchdogs protect sessions.
-func ProtectSelf(callerPID int) (Result, error) {
-	res, err := EnsureSlices()
-	res.AlreadyProtected = true
-	return res, err
-}
-
-// RunAgent runs cmdArgs directly on macOS/Windows (forwarding stdio and exit status).
 func RunAgent(name, memHigh, memMax string, cmdArgs []string) error {
 	if len(cmdArgs) == 0 {
 		return fmt.Errorf("missing command")
 	}
-	binPath, err := exec.LookPath(cmdArgs[0])
+	bin, err := exec.LookPath(cmdArgs[0])
 	if err != nil {
-		return fmt.Errorf("%s: command not found", cmdArgs[0])
+		return err
 	}
-	c := exec.Command(binPath, cmdArgs[1:]...)
-	c.Stdin = os.Stdin
-	c.Stdout = os.Stdout
-	c.Stderr = os.Stderr
-	return c.Run()
+	if memHigh != "" {
+		return fmt.Errorf("--mem-high needs a Linux systemd scope. Use --mem-max to cap this session")
+	}
+	if name == "" {
+		name = filepath.Base(bin)
+	}
+	_, err = attach(os.Getpid(), name, memMax)
+	if err != nil {
+		return fmt.Errorf("protect %s: %w", name, err)
+	}
+	return launch(bin, cmdArgs)
+}
+
+// ProtectSelf never guesses at an unknown shell or terminal server. A hook
+// may run under a shell and a launcher may already cover an interpreter.
+func ProtectSelf(callerPID int) (Result, error) {
+	if callerPID <= 0 {
+		callerPID = os.Getppid()
+	}
+	parents, err := processes()
+	if err != nil {
+		return Result{}, err
+	}
+	existing := func(pid int, name string) Result {
+		return Result{OS: runtime.GOOS, AgentPID: pid, AgentName: name, Protected: true, AlreadyProtected: true, Message: "this agent session already has a memory cap"}
+	}
+	agent := 0
+	for pid, depth := callerPID, 0; pid > 1 && depth < 16; depth++ {
+		p, ok := parents[pid]
+		if !ok {
+			break
+		}
+		if SessionProtected(pid) {
+			return existing(pid, p.name), nil
+		}
+		if isKnownAgent(strings.TrimSuffix(strings.ToLower(p.name), ".exe")) {
+			// On Windows the launcher remains the owner of the Job Object.
+			// Do not nest the session in a second job with a smaller default cap.
+			if runtime.GOOS == "windows" && SessionProtected(p.parent) {
+				return existing(p.parent, p.name), nil
+			}
+			agent = pid
+			break
+		}
+		pid = p.parent
+	}
+	if agent == 0 {
+		return Result{OS: runtime.GOOS, Message: "no recognized agent ancestor. Start the session with takt agent -- COMMAND"}, nil
+	}
+	return attach(agent, parents[agent].name, "")
+}
+
+type process struct {
+	parent int
+	name   string
+	start  int64
+}
+
+func attach(pid int, name, memMax string) (Result, error) {
+	r := Result{OS: runtime.GOOS, AgentPID: pid, AgentName: name}
+	total := memoryMB()
+	limit, err := sessionBytes(total, memMax)
+	if err != nil {
+		return r, err
+	}
+	if err = applyLimit(pid, limit); err != nil {
+		return r, err
+	}
+	r.Protected = true
+	r.MemoryMax = fmt.Sprintf("%d", limit)
+	r.Message = fmt.Sprintf("protected %s session (pid %d), memory cap %d MiB", name, pid, limit>>20)
+	return r, nil
 }

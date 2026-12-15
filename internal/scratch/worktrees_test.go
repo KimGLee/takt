@@ -9,7 +9,10 @@ import (
 )
 
 func TestSweepWorktreesKeepsEveryCheckoutWithUnmergedOrLocalWork(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	git(t, root, "init", "-q", "--initial-branch=main")
 	git(t, root, "commit", "-q", "--allow-empty", "-m", "base")
 	now := time.Now()
@@ -45,6 +48,21 @@ func TestSweepWorktreesKeepsEveryCheckoutWithUnmergedOrLocalWork(t *testing.T) {
 	for _, tree := range []string{merged, dirty, unmerged, locked} {
 		age(tree)
 	}
+	t.Run("keep the current checkout through a symlink", func(t *testing.T) {
+		alias := filepath.Join(t.TempDir(), "alias")
+		if err := os.Symlink(merged, alias); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		result, err := SweepWorktrees(alias, now, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range result {
+			if entry.Dir == merged {
+				t.Fatalf("included the active checkout: %+v", entry)
+			}
+		}
+	})
 	for _, dry := range []bool{true, false} {
 		result, err := SweepWorktrees(root, now, dry)
 		if err != nil {

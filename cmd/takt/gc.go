@@ -128,8 +128,3 @@ func sweepScratch() {
 		_ = cmd.Process.Release()
 	}
 }
-
-// hookAgent is the coding agent that runs the session hook. Its pid is 0
-// where it can't be told (no /proc): the session's folder then goes by
-// when the session last ran a command.
-func hookAgent() (string, int) { return agentAncestor() }

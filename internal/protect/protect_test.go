@@ -21,7 +21,7 @@ func TestDefaultMemorySizing(t *testing.T) {
 }
 
 func TestIsKnownAgent(t *testing.T) {
-	for _, name := range []string{"claude", "codex", "agy", "cursor-agent", "gemini"} {
+	for _, name := range []string{"claude", "codex", "agy", "cursor-agent", "gemini", "agent", "pi", "amp", "grok", "copilot", "opencode", "antigravity"} {
 		if !isKnownAgent(name) {
 			t.Fatalf("expected %q to be recognized as an agent", name)
 		}
@@ -40,6 +40,19 @@ func TestDefaultSessionCaps(t *testing.T) {
 	} {
 		if h, m := DefaultSessionCaps(c.total); h != c.high || m != c.max {
 			t.Errorf("DefaultSessionCaps(%d) = %d, %d, want %d, %d", c.total, h, m, c.high, c.max)
+		}
+	}
+}
+
+func TestSessionBytes(t *testing.T) {
+	for s, want := range map[string]uint64{"": 6 << 30, "1024": 1024, "512M": 512 << 20, "4g": 4 << 30, "1T": 1 << 40, "3K": 3072} {
+		if got, err := sessionBytes(16384, s); err != nil || got != want {
+			t.Errorf("%q: got %d,%v want %d", s, got, err, want)
+		}
+	}
+	for _, s := range []string{"", "0", "-1", "18446744073709551615G", "M", "1xyz"} {
+		if _, err := sessionBytes(0, s); err == nil {
+			t.Errorf("accepted %q", s)
 		}
 	}
 }

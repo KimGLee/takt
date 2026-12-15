@@ -7,10 +7,12 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"takt.now/takt/internal/winjob"
 )
 
 func TestNativeWindowsJobObjectReportsMemory(t *testing.T) {
-	if _, err := privateWorkingSet(uint32(os.Getpid())); err != nil {
+	if _, err := winjob.ProcessWorkingSet(uint32(os.Getpid())); err != nil {
 		t.Skipf("Windows cannot report private working sets: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -25,8 +25,8 @@ type Fleet struct {
 // Session is what the hook reaches outside itself, so tests can stand in
 // for it.
 type Session struct {
-	// Protect moves the agent session into takt-agents.slice. supported is
-	// false where Takt has no session protection (macOS, Windows, no
+	// Protect attaches a session memory cap. supported is
+	// false where Takt has no session protection (Linux without
 	// systemd); note says why a protection that should work didn't.
 	Protect func() (protected, supported bool, note string)
 	// Fleet asks the coordinator; an error means it didn't answer.
@@ -73,6 +73,10 @@ func SessionContext(s Session, cwd string) string {
 	if s.Protect != nil {
 		switch protected, supported, note := s.Protect(); {
 		case protected:
+			if note != "" {
+				first = append(first, strings.TrimSuffix(note, ".")+".")
+				break
+			}
 			first = append(first, "this session is protected: when memory runs short, Takt's jobs stop before it.")
 		case supported:
 			why := ""

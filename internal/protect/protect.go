@@ -35,6 +35,9 @@ var KnownAgentNames = []string{
 	"copilot",
 	"opencode",
 	"grok",
+	"pi",
+	"agent",
+	"amp",
 }
 
 func isKnownAgent(comm string) bool {

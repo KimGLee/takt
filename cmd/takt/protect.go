@@ -14,6 +14,10 @@ import (
 )
 
 func runProtect(args []string) {
+	if len(args) > 0 && args[0] == "--watch-session" {
+		protect.WatchSession(args[1:])
+		return
+	}
 	fs := newFlags("protect")
 	self := defineProtectFlags(fs)
 	parseFlags("protect", fs, args)

@@ -16,6 +16,16 @@ import (
 // branch. Git removes only the checkout registration and its folder, leaving
 // the agent's branch in place.
 func SweepWorktrees(dir string, now time.Time, dry bool) ([]Swept, error) {
+	// Git lists physical paths. Resolve the caller's directory too, so a
+	// symlink (including /var on macOS) cannot hide the active checkout.
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, err
+	}
 	out, err := worktreeGit(dir, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return nil, err

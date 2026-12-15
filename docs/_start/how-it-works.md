@@ -82,6 +82,6 @@ The coordinator can run on a home server or a Mac mini that stays on, with your 
 - **Submitting from a machine that hasn't joined,** or reaching the coordinator with a personal token: the CLI's identity is its machine's.
 - **Per-person permissions, quotas or fair share.**
 - **Adding or removing machines from anywhere but the coordinator's machine.**
-- **Session protection outside Linux.** macOS and Windows have no equivalent of systemd's slices and oomd; there the jobs' hard limits and Interactive mode are the protection, and a `--here` job on a Mac runs with no memory cap.
+- **Session protection outside Linux.** On macOS a watcher checks session memory every second. On Windows a Job Object limits allocations. Neither provides Linux's reserved memory floor. See [agent session limits](/safety/#agent-sessions).
 - **`--here` on a Windows whole-machine install,** since a service account can't act as you. A per-user install on Windows runs them.
 - **macOS and Windows VMs on most cloud VMs,** which expose no KVM; Apple's licence also limits macOS VMs to Macs, at most two at a time.
