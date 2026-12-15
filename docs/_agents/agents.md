@@ -7,7 +7,68 @@ description: "Run Claude Code, Codex and their subagents in parallel without ove
 
 # Use Takt with agents
 
-Installing Takt teaches the coding agents it finds on that machine. Each gets a skill that tells it when and how to use Takt, Takt's MCP server, and [two hooks](/hook/): one that protects each session as it starts, gives it a scratch folder and tells the agent about the fleet, and one that moves heavy commands into Takt jobs. The skill comes with Takt and carries its version, so updating Takt updates it.
+Takt can protect an agent, give it a private scratch folder and track its
+[subscription limits](/accounts/) on one computer. Start with `takt panel`.
+The Accounts and Agents views work without a coordinator. The Fleet view
+shows the machines and jobs on your coordinator, including a single local worker.
+
+## Start a session
+
+After setup, open a new interactive shell. Use the usual command or start
+the agent from Herdr. The launcher checks the commands available in each
+new shell, so agents installed later can use the same setup.
+
+| Agent | Command |
+| --- | --- |
+| Claude Code | `claude` |
+| Codex | `codex` |
+| Pi | `pi` |
+| OpenCode | `opencode` |
+| Copilot | `copilot` |
+| Grok | `grok` |
+| Antigravity | `agy` or `antigravity` |
+| Cursor | `agent` or `cursor-agent` |
+| Amp | `amp` |
+
+`takt sessions` lists active agents and retained scratch folders.
+`takt sessions --json` includes the launch account, working directory,
+process ID, protection status and memory where available. These details
+come from local scratch markers. Sessions with scratch disabled are absent.
+
+`takt agent -- COMMAND` works from any shell. Use it for other agents,
+noninteractive sessions, custom launchers or programs started by absolute
+path. For a kept Herdr Core terminal, use `takt agent --herdr -- claude`.
+The interactive Codex launcher supplies `--no-daemon` so other terminals
+cannot share its process, profile and temporary folder. Set
+`TAKT_CODEX_DAEMON=shared` to leave that choice to Codex, for example on
+older versions. A shared server can retain a previous session's settings.
+
+On Linux with a systemd user manager, each session runs in its own scope.
+On macOS a watcher samples the process tree once per second and can stop a
+child over budget. On Windows a Job Object caps committed memory. See
+[session protection](/safety/) for the differences. Running
+`takt protect --self` from an existing agent can protect it going forward.
+It cannot change the environment the agent inherited.
+
+## Shell and Herdr setup
+
+Run `takt herdr setup` as the user on the agent machine to add or repair
+the launchers independently of fleet setup. Both Herdr TUI and Core can be
+installed later. Connect Herdr to that machine and let Takt schedule builds.
+The optional [Herdr panels](/herdr-panels/) use the same commands.
+
+The installer appends one source line to the login shell's startup files.
+Bash uses `~/.bashrc` and its login profile, Zsh uses `.zshrc`, Fish uses
+`config.fish` and sh, Dash and KornShell use `~/.profile` for interactive
+login shells. In PowerShell, Takt adds functions through the user's
+PowerShell and WindowsPowerShell profiles. Profile loading must be enabled.
+Takt keeps its launchers in `~/.local/share/takt/launchers`. Existing aliases
+and functions take precedence. After changing login shells, run
+`takt herdr setup` in the new shell. Set `TAKT_AGENTS=off` before starting
+a shell to skip automatic wrapping. For the separate agent-specific
+integrations below, use `takt skill remove`.
+
+## Send jobs to Takt
 
 | You ask | The agent |
 | :--- | :--- |
@@ -19,7 +80,7 @@ Installing Takt teaches the coding agents it finds on that machine. Each gets a 
 
 ## Set up
 
-The installer does it, and so do `takt join` and a join line. The summary says which agents got what. `--no-agents` skips it.
+The installer also adds skills, hooks and MCP servers to supported agents already present. Both `takt join` and a join line can add these integrations. The summary says which agents got what. `--no-agents` skips it.
 
 | Agent | Skill | MCP server | Hook |
 | :--- | :--- | :--- | :--- |
@@ -38,12 +99,6 @@ Start a new agent session afterwards. Sessions that were already open don't have
 | Teach the agents of everyone who works on a repository | `takt init --agents`: it adds `.claude/skills/takt/SKILL.md` and a `## Takt` section in `AGENTS.md` |
 
 `takt uninstall` also takes back exactly what Takt added. The repository has a Claude Code plugin with all of it too, in `plugins/claude-code`.
-
-On Linux, the session-start hook protects each new session, so a runaway job is stopped before the session is. Outside a hooked agent, start a session protected yourself:
-
-```sh
-takt agent -- claude      # or, inside a running session: takt protect --self
-```
 
 Agents on any joined machine submit to the whole fleet. See [How Takt works](/how-it-works/#agents-on-more-than-one-machine).
 

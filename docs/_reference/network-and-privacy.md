@@ -37,7 +37,20 @@ A coordinator installed for the whole machine on Windows adds two Windows Firewa
 Connect Herdr to the machine where the agents run. Jobs submitted there use the
 same Takt fleet and secret handling as jobs submitted in an ordinary terminal.
 Takt does not copy machine lists, manage SSH access or move conversations.
-The optional Herdr panel uses the existing Herdr connection.
+The optional [Herdr panel](/herdr-panels/) uses the existing Herdr connection.
+The client can see account labels and limits, agent names, scratch paths,
+project names and fleet activity. A client with command access can request
+an account change on that host. Herdr permissions still govern that access.
+
+## Agent accounts
+
+The [account manager](/accounts/) reads local usage records and can ask the
+Codex app server and Antigravity CLI for subscription limits. These tools
+may contact their provider using the host's sign-in. Usage checks can run on
+opening or refreshing Accounts and during opt-in automatic selection.
+Takt stores profile references and usage summaries locally. Takt does not
+send provider profiles to the coordinator. Project [job secrets](/secrets/)
+still travel encrypted to the selected worker.
 
 ## To the internet
 
@@ -64,5 +77,21 @@ The optional Herdr panel uses the existing Herdr connection.
 - **Agents.** Teaching your agents runs their own CLIs (`claude mcp add`, `codex mcp add`) and writes files in their folders. Takt itself sends nothing. `--no-agents` skips it.
 
 ## The dashboard and the website
+
+The dashboard listens on loopback by default. To use the full dashboard from
+a laptop, forward the coordinator's port over your existing SSH connection.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:17742:127.0.0.1:7742 home-server
+```
+
+Open `http://127.0.0.1:17742` on the laptop. Stop SSH to close the tunnel.
+Anyone able to use that local port can operate the dashboard, including
+approving machines. For fleet status alone, the Herdr Fleet view needs no
+port forwarding.
+
+Setting `--web 0.0.0.0:7742` exposes status and live events over HTTP
+without a login on every IPv4 interface. Direct remote requests can only
+read. Keep this port off the public internet.
 
 The dashboard page loads its fonts from Google Fonts in the browser that opens it. This site, takt.now, serves its own fonts and counts page views with [Plausible](https://plausible.io/data-policy), hosted at stats.paolino.me, which sets no cookies and stores no personal data.

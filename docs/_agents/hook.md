@@ -13,7 +13,7 @@ Takt adds two hooks to Claude Code and Codex. The session-start hook protects ea
 
 ## When a session starts
 
-`takt hook session-start` protects the new session, so that when memory runs short, Takt's jobs stop before it (on Linux). Then it tells the agent two things:
+`takt hook session-start` protects the new session, so that when memory runs short, Takt's jobs stop before it (on Linux). On macOS and Windows it checks the agent's memory cap. A Linux session might receive the following context.
 
 ```text
 Takt: this session is protected: when memory runs short, Takt's jobs stop before it. 4 of the fleet's 9 machines are ready for jobs.
@@ -32,9 +32,9 @@ Takt: this session's scratch folder is /home/you/.cache/takt/scratch/445f92d67f2
 
 | What | How |
 | :--- | :--- |
-| Where the folders live | `~/.cache/takt/scratch`, or the folder `TAKT_SCRATCH_DIR` names, such as one on a bigger disk |
-| What the agent's commands see | In Claude Code, `TAKT_SCRATCH` and `TMPDIR` point at the folder, so `mktemp` and most tools use it by themselves. In Codex the agent is told the path |
-| When a folder goes | Three days after its session ended, so a session you resume finds its files. Each new session removes the folders past their time, and [`takt gc`](/cli/#takt-gc) does it now |
+| Where the folders live | The user cache under `takt/scratch`, or the folder `TAKT_SCRATCH_DIR` names, such as one on a bigger disk |
+| What the agent's commands see | The [agent launcher](/agents/) sets `TAKT_SCRATCH`, `TMPDIR`, `TEMP` and `TMP` before startup. A hook alone can export the folder to Claude shell commands and tell Codex the path |
+| When a folder goes | After three days without activity, once its process is gone. Each launcher invocation gets a new directory. Each new session removes the folders past their time, and [`takt gc`](/cli/#takt-gc) does it now |
 | Detached local jobs | Takt keeps a session folder used as a local job’s working directory, `TAKT_SCRATCH` or `TMPDIR`, or named by absolute path in its command or environment while that job is queued or running. If the coordinator is unavailable, cleanup keeps leased folders until it can check again. |
 | What is never removed | A folder holding a checkout with uncommitted changes, or with commits that are on no remote. `takt gc` names it |
 

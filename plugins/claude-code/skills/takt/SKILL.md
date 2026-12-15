@@ -21,9 +21,11 @@ Portable Git projects without an image require an offline Linux MXC sandbox. If 
 - Never put test-only tools (browsers, linters) in a production root `Dockerfile`: the devcontainer is where they go.
 - Check it with one job (`takt run --name "<project>: image" -- true`) and tell the person it is there to commit.
 
-Takt's session hook (Claude Code, Codex) protects your session when it starts, so a runaway job is stopped before your session is. Without the hook, run `takt protect --self` (or the MCP `protect` tool) at the start of a session.
+Takt's agent launcher protects sessions on Linux with systemd, macOS and Windows. Claude Code and Codex also support session hooks. If the launcher and hook were both skipped, run `takt protect --self` (or MCP `protect`) in an existing session. From any shell, `takt agent -- COMMAND` starts a new session. Check `takt sessions` for live protection and retained scratch folders.
 
-The hook also gives your session a scratch folder (`$TAKT_SCRATCH`, and `TMPDIR` in Claude Code): put temporary files, clones and worktrees there, never in a new folder under `~/.cache` or `/tmp`. Takt removes it three days after the session ends, and keeps a checkout with unsaved work.
+Put temporary files, clones and worktrees in `$TAKT_SCRATCH` or the folder reported by the session hook. The launcher points `TMPDIR`, `TEMP` and `TMP` there. Takt removes inactive folders after three days and keeps checkouts with unsaved work. Use `takt gc --dry-run` to preview cleanup.
+
+`takt panel` shows accounts, agent sessions and fleet activity. `takt panel --demo` uses synthetic data. Switch accounts only at the user's request. Switching changes new launches and some Omarchy-managed Claude sessions. Never copy sign-in files between profiles. Project secrets still travel only to the selected worker.
 
 ## Send heavy work to Takt, never run it in your session
 

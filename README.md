@@ -15,6 +15,8 @@ You start Claude Code or Codex. It starts subagents. Each runs a build or a test
   <img alt="The Takt dashboard: machines with live stats, what their jobs use, running jobs by priority, and the queue (example data)" src="docs/assets/images/dashboard-light.webp">
 </picture>
 
+- **Protects agent sessions.** Launch [agents through Takt](docs/_agents/agents.md) for per-session memory protection on Linux with systemd, macOS and Windows, plus a private scratch directory. Takt cleans up old scratch and keeps checkouts with unsaved work.
+- **Tracks accounts.** Open `takt panel` to check subscription limits, choose an account for the next launch and see active sessions. Try `takt panel --demo` without signing in.
 - **Protects your machine.** On Linux, jobs share one memory budget the kernel enforces and start by measured memory and CPU. Under pressure the newest job goes back to the queue, before your sessions are touched.
 - **Uses all your machines.** Linux, macOS and Windows join with one line. Jobs spread to the machine with the most room.
 - **Choose how jobs run.** Portable jobs use the project image or an offline Linux MXC sandbox. Automatic macOS and Windows jobs use MXC or a configured VM. On a Windows machine, Linux containers run in WSL2.
