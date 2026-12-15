@@ -30,8 +30,7 @@ Jobs:
   capabilities  What jobs can ask for, and where it runs
 
 Machines:
-  connect       Reach a fleet machine's SSH server
-  herdr         Set up Herdr Core to start agents with Takt
+  herdr         Set up Herdr to start agents with Takt
   join          Add a machine over SSH
   join-command  Print the line that adds a machine without SSH
   approve       Let a machine that asked join, or list those asking
@@ -280,101 +279,16 @@ Global options:
 
 ## Machines
 
-### takt connect
-
-Open an SSH stream through Takt for use as an OpenSSH ProxyCommand.
-
-Run with a machine name to pass SSH bytes on stdin and stdout. The target must enable access locally, and the coordinator must allow the source and target pair. OpenSSH checks the host key and authenticates as usual.
-
-```text
-Usage:
-  takt connect MACHINE
-  takt connect --enable | --disable
-  takt connect --allow SOURCE TARGET | --revoke SOURCE TARGET
-  takt connect --list
-
-On the target:
-  --enable            Let this machine accept SSH connections through Takt
-  --disable           Stop this machine accepting SSH connections through
-                      Takt
-
-On the coordinator:
-  --allow             Allow SOURCE to reach TARGET, from the coordinator
-                      only
-  --revoke            Remove SSH access from SOURCE to TARGET and close its
-                      open streams
-  --list              List allowed machine pairs, from the coordinator only
-
-Global options:
-  -h, --help          Print this help
-  -v, --verbose       Say more, the coordinator's own error details included
-```
-
 ### takt herdr
 
-Start protected agents and sync SSH targets with Herdr Core.
+Start protected agent terminals with personal scratch folders.
 
 ```text
 Usage:
-  takt herdr setup [--templates DIR] [--sync]
-  takt herdr sync
-  takt herdr unsync
-  takt herdr migrate [options]
+  takt herdr setup [--templates DIR]
 
 Commands:
-  takt herdr migrate  Move Herdr TUI conversations into Herdr Core
-  takt herdr sync     Refresh Herdr Core machines once
-  takt herdr unsync   Stop fleet sync
-  takt herdr setup    Install Herdr Core templates and agent session hooks
-
-Global options:
-  -h, --help          Print this help
-  -v, --verbose       Say more, the coordinator's own error details included
-```
-
-### takt herdr migrate
-
-Preview or save a local TUI session, then reopen its conversations in kept desktop tabs.
-
-Review the private JSON plan and supply any missing resume UUIDs. Exit the original agents before applying. Takt leaves active programs alone and opens fresh shells. Terminal history and permission overrides stay behind.
-
-```text
-Usage:
-  takt herdr migrate [--session NAME] [--dry-run | --save FILE]
-  takt herdr migrate --apply FILE [--dry-run]
-
-Migration:
-  --session NAME      Read this named Herdr TUI session
-  --dry-run           Preview only (the default)
-  --save FILE         Write a private migration plan without starting
-                      anything
-  --apply FILE        Start the terminals in a reviewed plan
-
-Global options:
-  -h, --help          Print this help
-  -v, --verbose       Say more, the coordinator's own error details included
-```
-
-### takt herdr sync
-
-Add permitted SSH targets and forget revoked or paused ones. Leave personal entries alone.
-
-```text
-Usage:
-  takt herdr sync
-
-Global options:
-  -h, --help          Print this help
-  -v, --verbose       Say more, the coordinator's own error details included
-```
-
-### takt herdr unsync
-
-Stop automatic sync and remove Takt's Herdr Core machine entries. Keep terminals, templates and SSH permissions.
-
-```text
-Usage:
-  takt herdr unsync
+  takt herdr setup  Install Herdr Core templates and agent session hooks
 
 Global options:
   -h, --help          Print this help
@@ -385,15 +299,14 @@ Global options:
 
 Install Herdr Core templates and Takt's hooks for the installed coding agents.
 
-Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place. With --sync, Takt checks the coordinator every two minutes and uses SSH aliases named MACHINE-via-takt. Set up SSH keys and grants separately.
+Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.
 
 ```text
 Usage:
-  takt herdr setup [--templates DIR] [--sync]
+  takt herdr setup [--templates DIR]
 
 Setup:
   --templates DIR     Write to this Herdr Core templates directory
-  --sync              Keep permitted fleet machines in Herdr Core using SSH
 
 Global options:
   -h, --help          Print this help

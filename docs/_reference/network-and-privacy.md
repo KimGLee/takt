@@ -32,63 +32,12 @@ Workers open no ports. A worker's only listeners are local to its own machine.
 
 A coordinator installed for the whole machine on Windows adds two Windows Firewall rules, "Takt coordinator (TCP 7743)" and "Takt coordinator discovery (UDP 5353)", on private and domain networks only, never public ones, and removes them when Takt is uninstalled. The Windows installer looks for fleets through Windows' own network discovery, so it opens no port of its own. On Linux, one installed for the whole machine opens TCP 7743, and only that port, in firewalld or ufw when either is on, and the uninstall closes it again. Takt changes no firewall on macOS.
 
-## SSH through Takt
+## Herdr
 
-Use an OpenSSH `ProxyCommand` when you can reach the coordinator and the target worker is linked to it. Run `takt connect --enable` on the target, with administrator privileges if it is a whole-machine install. It needs an SSH server accepting connections on `127.0.0.1:22`. On the coordinator, run `takt connect --allow SOURCE TARGET`, using the fleet's machine names in that order. `takt connect --list` shows the allowed pairs.
-
-Add an entry to your SSH configuration. Use the remote login for `User` and an entry for the target's verified host key under `HostKeyAlias` in your known hosts file.
-
-```sshconfig
-Host build-box-via-takt
-    HostName build-box
-    User remote-user
-    HostKeyAlias build-box
-    StrictHostKeyChecking yes
-    ProxyCommand takt connect build-box
-```
-
-SSH checks the host key and authenticates the user. The SSH server sees a connection from `127.0.0.1`, so its source-address rules and logs see that address. The Takt event log identifies the two fleet machines for each opened stream. There are limits on concurrent connections and connection attempts, and a stream closes after five minutes without traffic. Revoking a pair closes its streams. Removing or replacing a machine clears its permissions. Job VM credentials cannot open SSH streams.
-
-### Herdr Core
-
-Install [Herdr Core](https://github.com/herdrdev/herdr-core) and make sure `hc` is on your PATH. The interactive Takt installer offers to set up protected terminals. You can also run `takt herdr setup` as the user who runs Herdr Core. This adds the `takt-claude` and `takt-codex` templates and registers Takt's session hooks for those agents when installed. Keep Takt and the agents on Herdr Core's PATH. If Codex asks, trust the new hooks so its session start hook can allocate scratch space.
-
-```sh
-hc run --bg --keep takt-claude
-hc run --bg --keep takt-codex
-```
-
-You can also run `takt agent --herdr -- claude` or `takt agent --herdr -- codex`. Takt adds `--no-daemon` for Codex. In an interactive terminal, press Ctrl+\ to detach and use `hc attach ADDRESS` to return. When input or output is redirected, Takt prints the address immediately. Use `hc wait ADDRESS` to wait for the program.
-
-Herdr Core keeps the terminal. If the program is lost, `--keep` uses its OSC 7577 resume command when available. Otherwise the terminal recovers into a shell. Takt launches the agent and gives it a protected scope on Linux. The session hooks give the agent its own scratch folder and apply the usual cleanup rules.
-
-On the target, use a dedicated SSH key and restrict its `authorized_keys` entry to the absolute path of the installed `hc` executable. The `restrict` option disables SSH forwarding, PTYs, and user startup scripts.
-
-```text
-restrict,command="/absolute/path/to/hc connect" ssh-ed25519 YOUR_PUBLIC_KEY takt-herdr
-```
-
-Set `IdentityFile` and `IdentitiesOnly yes` in the SSH entry to select that key. The key grants access to the Herdr Core account, including the programs and files it can reach. On the client, name the SSH entry `MACHINE-via-takt` as above. Verify the host key independently and configure the dedicated key before enabling sync. The background task needs access to that key without a password prompt.
-
-Run `takt herdr setup --sync` on each client that should follow the fleet. On Windows, run the PowerShell line it prints as your normal user. On Linux this uses a systemd user timer, on macOS a LaunchAgent, and on Windows a Scheduled Task. Every two minutes, Takt asks the coordinator for this machine's outgoing SSH grants. It uses OpenSSH with strict host key checking and `takt connect` as the proxy. Setup never edits SSH keys or grants access.
-
-- A new machine appears after you enable SSH through Takt on the target, grant access from the client, and Herdr Core can connect. A sleeping target keeps its entry.
-- Pausing a machine hides it from other clients after sync. It can still control other machines. Pausing leaves SSH permissions intact. To cut off access immediately, run `takt connect --revoke SOURCE TARGET` on the coordinator.
-- Takt removes its own entries for paused, removed or revoked targets. It identifies them by the exact connection command and machine name. It leaves other entries alone and reports name conflicts. If the coordinator is unavailable the list stays intact.
-- Use `takt doctor` to check the default templates and compare the list with the fleet when sync is configured. Run `takt herdr sync` for a single refresh. Run `takt herdr unsync` to stop the schedule and forget managed entries without killing remote programs.
-
-The client needs a route to the coordinator. A phone client that connects directly to SSH needs its own route to the target.
-
-### Moving conversations from Herdr TUI
-
-Run the migration on the machine that holds the conversations, with both `herdr` and `hc` installed. Herdr Core starts new terminals. It cannot take over a running TUI process, copy scrollback or restore unsaved shell state.
-
-1. Run `takt herdr migrate` to preview. Add `--session NAME` for a named TUI session.
-2. Run `takt herdr migrate --save move.json` before closing agents. Keep this private file outside your repository. It contains paths, terminal names and conversation IDs. Review the entries, remove any you want to leave behind and fill in missing `resume` values with the agent's exact conversation UUID. A project can have several conversations.
-3. Finish active turns and exit the old agents normally. Leave the TUI server running. Check `takt herdr migrate --apply move.json --dry-run` and run `takt herdr migrate --apply move.json` when ready. Occupied source panes are skipped. A retry skips live terminals already created by this helper.
-4. Open the new tabs in the desktop app or run `hc attach NAME`. From another machine use `hc attach MACHINE/NAME`. Check the conversation and respond to any trust prompts before retiring the old workspace.
-
-Takt assigns desktop space and tab labels so agents and shells from one tab appear together. The app chooses the display names for new tabs. The helper starts fresh shells and resumes Claude Code and Codex through `takt agent` with their normal permissions. A shared Codex server may still own the conversation, so migration uses the normal `codex resume` command. It never runs arbitrary commands from the previous pane.
+Connect Herdr to the machine where the agents run. Jobs submitted there use the
+same Takt fleet and secret handling as jobs submitted in an ordinary terminal.
+Takt does not copy machine lists, manage SSH access or move conversations.
+The optional Herdr panel uses the existing Herdr connection.
 
 ## To the internet
 
@@ -117,9 +66,3 @@ Takt assigns desktop space and tab labels so agents and shells from one tab appe
 ## The dashboard and the website
 
 The dashboard page loads its fonts from Google Fonts in the browser that opens it. This site, takt.now, serves its own fonts and counts page views with [Plausible](https://plausible.io/data-policy), hosted at stats.paolino.me, which sets no cookies and stores no personal data.
-
-## Checking Herdr Core reconnects
-
-On Linux with OpenSSH client and server binaries installed, set `TAKT_TEST_HC` and `TAKT_TEST_CLI` to absolute paths to `hc` and the Takt build under test. Run `go test ./internal/coord -run '^TestHerdrCoreReconnect$' -count=1`.
-
-The test uses two temporary Herdr Core instances, a private coordinator, temporary SSH keys and a private sshd over the worker stream. It checks host key rejection, registration, recovery after the client restarts and removal on revocation. It leaves live SSH grants and terminal sessions alone.

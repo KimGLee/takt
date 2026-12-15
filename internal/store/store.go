@@ -94,15 +94,6 @@ CREATE TABLE IF NOT EXISTS machine_order (
 	name TEXT PRIMARY KEY,
 	pos INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS ssh_access (
-	source TEXT NOT NULL,
-	target TEXT NOT NULL,
-	PRIMARY KEY (source, target)
-);
-CREATE TRIGGER IF NOT EXISTS remove_machine_ssh_access AFTER DELETE ON machines
-BEGIN
-	DELETE FROM ssh_access WHERE source = OLD.name OR target = OLD.name;
-END;
 `
 	if _, err := s.db.Exec(schema); err != nil {
 		return err

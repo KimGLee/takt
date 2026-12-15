@@ -80,7 +80,7 @@ func SocketPath(stateDir string) string {
 }
 
 type Coordinator struct {
-	ssh               sshConnections
+	membershipMu      sync.Mutex // serialize worker replacement with removal
 	capabilitiesSends sync.Map   // machine name -> *sync.Mutex: one settings send at a time
 	interactiveSends  sync.Map   // machine name -> *sync.Mutex: one Interactive update at a time
 	shipTurns         sync.Map   // repo ID and machine name -> chan struct{}: one bundle to a machine at a time
@@ -239,7 +239,6 @@ func (c *Coordinator) Close() {
 		fn()
 	}
 	close(c.stopCh)
-	c.ssh.stopAll()
 	_ = c.store.Close()
 }
 
@@ -1940,10 +1939,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			http.Error(w, "this runs on the coordinator's machine only", http.StatusForbidden)
 		}
 	}
-	mux.HandleFunc("POST /connect/{target}", withVersion(c.connectSSH))
-	mux.HandleFunc("GET /herdr/targets", withVersion(c.herdrTargets))
-	mux.HandleFunc("GET /connect-access", withVersion(admin(c.listSSHAccess)))
-	mux.HandleFunc("POST /connect-access", withVersion(admin(c.setSSHAccess)))
+
 	mux.HandleFunc("GET /status", withVersion(func(w http.ResponseWriter, r *http.Request) {
 		st, err := c.Status()
 		writeJSON(w, st, err)

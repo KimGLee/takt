@@ -147,7 +147,11 @@ func (s AgentSetup) Summary() string {
 // the skill, leaves an MCP server named takt that is there already, and
 // adds the hooks once.
 func SetupAgents(home, takt string) (AgentSetup, error) {
-	return InstallAgents(home, takt, AgentInstall{})
+	res, err := InstallAgents(home, takt, AgentInstall{})
+	if cleanup := UnscheduleHerdr(home); cleanup != nil {
+		res.Notes = append(res.Notes, cleanup.Error())
+	}
+	return res, err
 }
 
 // AgentInstall is what InstallAgents sets up, and for which agents.
@@ -337,8 +341,7 @@ func editMCPJSON(path string, change func(servers map[string]any) bool) (bool, e
 	return true, os.WriteFile(path, append(b, '\n'), 0o644)
 }
 
-// RemoveUserIntegrations runs on uninstall. Removing the coding agent
-// skill alone should leave the user's Herdr Core schedule in place.
+// RemoveUserIntegrations also removes the legacy timer on uninstall.
 func RemoveUserIntegrations(home string) (removed, notes []string) {
 	removed, notes = RemoveAgents(home)
 	if err := UnscheduleHerdr(home); err != nil {

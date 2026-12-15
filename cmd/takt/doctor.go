@@ -70,7 +70,7 @@ func runDoctor(stateDir string, args []string) {
 		r.Checks = append(r.Checks, machineChecks(stateDir)...)
 		r.Checks = append(r.Checks, shadowChecks()...)
 		r.Checks = append(r.Checks, agentChecks(home, repoRootHere())...)
-		r.Checks = append(r.Checks, herdrCheck(home, stateDir))
+		r.Checks = append(r.Checks, herdrCheck(home))
 		project, checks := projectChecks(cwd)
 		r.Project = project
 		r.Checks = append(r.Checks, checks...)

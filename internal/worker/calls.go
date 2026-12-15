@@ -29,7 +29,6 @@ func Handler(name string) http.Handler {
 // thing started apart, so the job outlives a worker restart.
 func Calls(name string) map[string]link.Command {
 	return map[string]link.Command{
-		"connect-ssh": connectSSH,
 		// probe [fresh]: the machine as it is now; fresh reads its power
 		// settings again instead of reusing a recent reading.
 		"probe": func(_ context.Context, args []string, _ io.Reader, _ io.Writer) (any, error) {

@@ -306,57 +306,19 @@ var commands = []*command{
 
 	// Machines
 	{
-		name: "connect", group: "Machines",
-		summary: "Reach a fleet machine's SSH server",
-		about:   "Open an SSH stream through Takt for use as an OpenSSH ProxyCommand.",
-		details: "Run with a machine name to pass SSH bytes on stdin and stdout. The target must enable access locally, and the coordinator must allow the source and target pair. OpenSSH checks the host key and authenticates as usual.",
-		usage: []string{
-			"takt connect MACHINE",
-			"takt connect --enable | --disable",
-			"takt connect --allow SOURCE TARGET | --revoke SOURCE TARGET",
-			"takt connect --list",
-		},
-		flags: func(fs *flag.FlagSet) { defineConnectFlags(fs) },
-		options: []optionGroup{
-			{"On the target", []string{"enable", "disable"}},
-			{"On the coordinator", []string{"allow", "revoke", "list"}},
-		},
-	},
-	{
 		name: "herdr", group: "Machines",
-		summary: "Set up Herdr Core to start agents with Takt",
-		about:   "Start protected agents and sync SSH targets with Herdr Core.",
-		usage:   []string{"takt herdr setup [--templates DIR] [--sync]", "takt herdr sync", "takt herdr unsync", "takt herdr migrate [options]"},
-	},
-	{
-		name:    "herdr migrate",
-		summary: "Move Herdr TUI conversations into Herdr Core",
-		about:   "Preview or save a local TUI session, then reopen its conversations in kept desktop tabs.",
-		details: "Review the private JSON plan and supply any missing resume UUIDs. Exit the original agents before applying. Takt leaves active programs alone and opens fresh shells. Terminal history and permission overrides stay behind.",
-		usage:   []string{"takt herdr migrate [--session NAME] [--dry-run | --save FILE]", "takt herdr migrate --apply FILE [--dry-run]"},
-		flags:   func(fs *flag.FlagSet) { defineMigrateFlags(fs) },
-		options: []optionGroup{{"Migration", []string{"session NAME", "dry-run", "save FILE", "apply FILE"}}},
-	},
-	{
-		name:    "herdr sync",
-		summary: "Refresh Herdr Core machines once",
-		about:   "Add permitted SSH targets and forget revoked or paused ones. Leave personal entries alone.",
-		usage:   []string{"takt herdr sync"},
-	},
-	{
-		name:    "herdr unsync",
-		summary: "Stop fleet sync",
-		about:   "Stop automatic sync and remove Takt's Herdr Core machine entries. Keep terminals, templates and SSH permissions.",
-		usage:   []string{"takt herdr unsync"},
+		summary: "Set up Herdr to start agents with Takt",
+		about:   "Start protected agent terminals with personal scratch folders.",
+		usage:   []string{"takt herdr setup [--templates DIR]"},
 	},
 	{
 		name:    "herdr setup",
 		summary: "Install Herdr Core templates and agent session hooks",
 		about:   "Install Herdr Core templates and Takt's hooks for the installed coding agents.",
-		details: "Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place. With --sync, Takt checks the coordinator every two minutes and uses SSH aliases named MACHINE-via-takt. Set up SSH keys and grants separately.",
-		usage:   []string{"takt herdr setup [--templates DIR] [--sync]"},
+		details: "Run as the user whose Herdr Core will start the agents. The templates use takt agent, and the session hooks give new sessions their own scratch folders. Existing templates stay in place.",
+		usage:   []string{"takt herdr setup [--templates DIR]"},
 		flags:   func(fs *flag.FlagSet) { defineHerdrSetupFlags(fs) },
-		options: []optionGroup{{"Setup", []string{"templates DIR", "sync"}}},
+		options: []optionGroup{{"Setup", []string{"templates DIR"}}},
 	},
 	{
 		name: "join", group: "Machines",

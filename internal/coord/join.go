@@ -719,11 +719,21 @@ func keyPinParts(cert *x509.Certificate) (prefix, hash string, ok bool) {
 	return base64.StdEncoding.EncodeToString(raw[:len(raw)-len(spki.PublicKey.Bytes)]), base64.StdEncoding.EncodeToString(sum[:]), true
 }
 
+// Drop the old connection before accepting the replacement worker.
+func (c *Coordinator) authorizeWorker(token string, hello link.Hello) (string, error) {
+	c.membershipMu.Lock()
+	defer c.membershipMu.Unlock()
+	return c.tokens.authReplacing(token, hello, func(name string) error {
+		c.hub.Drop(name)
+		return nil
+	})
+}
+
 // RemoveMachine forgets a machine and revokes its tokens; a joined worker
 // uninstalls itself when it next dials in.
 func (c *Coordinator) RemoveMachine(name string) error {
-	c.ssh.Lock()
-	defer c.ssh.Unlock()
+	c.membershipMu.Lock()
+	defer c.membershipMu.Unlock()
 	_, ok, err := c.store.GetMachine(name)
 	if err != nil {
 		return err
@@ -732,7 +742,6 @@ func (c *Coordinator) RemoveMachine(name string) error {
 	if !ok && !revoked {
 		return fmt.Errorf("no machine named %q", name)
 	}
-	c.ssh.stopMachine(name)
 	if running, _ := c.store.ListJobsByStates(model.StateRunning); ok {
 		for _, j := range running {
 			if j.Machine == name {

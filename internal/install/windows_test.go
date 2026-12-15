@@ -31,12 +31,3 @@ func TestWindowsTaskLines(t *testing.T) {
 		t.Errorf("worker line:\n%s", w)
 	}
 }
-
-func TestWindowsHerdrTask(t *testing.T) {
-	line := WindowsHerdrTask(`C:\Users\o'brien\bin`)
-	for _, part := range []string{"-TaskName 'now.takt.herdr", `o''brien\bin\takt-worker.exe'`, "-Argument 'herdr sync'", "-RunLevel Limited", "-RepetitionInterval (New-TimeSpan -Minutes 2)"} {
-		if !strings.Contains(line, part) {
-			t.Errorf("missing %s in %s", part, line)
-		}
-	}
-}

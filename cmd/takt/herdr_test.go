@@ -18,19 +18,19 @@ func TestHerdrDoctor(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("PATH", home)
-	if got := herdrCheck(home, ""); got.Status != checkInfo || got.Fix != "" {
+	if got := herdrCheck(home); got.Status != checkInfo || got.Fix != "" {
 		t.Fatalf("unconfigured: %+v", got)
 	}
 	if err := os.WriteFile(filepath.Join(home, "hc"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got := herdrCheck(home, ""); got.Fix != "takt herdr setup" {
+	if got := herdrCheck(home); got.Fix != "takt herdr setup" {
 		t.Fatalf("missing templates: %+v", got)
 	}
 	if _, _, err := install.HerdrTemplates(filepath.Join(herdrConfig(home), "templates")); err != nil {
 		t.Fatal(err)
 	}
-	if got := herdrCheck(home, ""); got.Status != checkOK || !strings.Contains(got.Message, "sync off") {
+	if got := herdrCheck(home); got.Status != checkOK || !strings.Contains(got.Message, "templates installed") {
 		t.Fatalf("local only: %+v", got)
 	}
 }

@@ -659,26 +659,6 @@ func (w *wizard) teachAgents() {
 	if names := agentNames(w.agents); len(names) > 0 {
 		w.done("%s will use Takt from their next session", andList(names))
 	}
-	if !w.yesNo("Set up protected terminals for Herdr Core (requires hc)?", false, "") {
-		return
-	}
-	args := []string{"herdr", "setup"}
-	if w.yesNo("Sync permitted machines every two minutes using your SSH configuration?", false, "") {
-		args = append(args, "--sync")
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		w.say("Run takt herdr setup as your login user.")
-		return
-	}
-	cmd := exec.Command(exe, args...)
-	if os.Geteuid() == 0 && w.person != "" && w.person != "root" {
-		cmd = exec.Command("sudo", append([]string{"-u", w.person, "-i", "--", systemProgram()}, args...)...)
-	}
-	cmd.Stdout, cmd.Stderr = w.out, w.out
-	if err := cmd.Run(); err != nil {
-		w.say("Run takt %s as your login user (%v).", strings.Join(args, " "), err)
-	}
 }
 
 // joinByApproval asks the coordinator in o to let this machine join, and
