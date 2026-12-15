@@ -6,3 +6,5 @@
 *.test
 .DS_Store
 /takt
+/internal/worker/mxcbin/
+/integrations/mxc/target

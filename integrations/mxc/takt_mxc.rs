@@ -1,4 +1,4 @@
-// Optional adapter built as an example in a checkout of mxc-sdk.
+// Release adapter built separately from the Go development binary.
 // The worker sends one versioned request on stdin. No shell runs on the
 // host and no job-controlled variable enters this process's environment.
 use mxc_sdk::v1::{
@@ -89,6 +89,22 @@ fn request(job: Job) -> anyhow::Result<ContainerRequest> {
             env.push(("PATH".into(), format!(r"{system}\System32;{system}")));
         }
     }
+    // Bubblewrap normally shares all readable host configuration. Share
+    // only the loader cache, identity database and local time with jobs.
+    let mut denied = Vec::new();
+    if cfg!(target_os = "linux") {
+        denied.push("/etc".to_string());
+        for path in [
+            "/etc/ld.so.cache",
+            "/etc/passwd",
+            "/etc/group",
+            "/etc/localtime",
+        ] {
+            if Path::new(path).is_file() {
+                ro.push(path.to_string());
+            }
+        }
+    }
     ro.extend(job.objects);
     Ok(ContainerRequest {
         timeout_ms: Some(job.timeout.saturating_mul(1000)),
@@ -98,6 +114,7 @@ fn request(job: Job) -> anyhow::Result<ContainerRequest> {
         filesystem: Some(FilesystemPolicy {
             readwrite_paths: vec![guest_path(&root)?],
             readonly_paths: ro,
+            denied_paths: denied,
             ..Default::default()
         }),
         network: Some(NetworkPolicy {

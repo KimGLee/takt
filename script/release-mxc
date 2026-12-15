@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Build the release helper on a runner of the target OS. Run from repo root.
+set -euo pipefail
+out=${1:?output directory}
+target=${2:?Go OS/arch}
+case "$target" in
+  linux/amd64) triple=x86_64-unknown-linux-musl ;;
+  linux/arm64) triple=aarch64-unknown-linux-musl ;;
+  darwin/amd64) triple=x86_64-apple-darwin ;;
+  darwin/arm64) triple=aarch64-apple-darwin ;;
+  windows/amd64) triple=x86_64-pc-windows-msvc ;;
+  windows/arm64) triple=aarch64-pc-windows-msvc ;;
+  *) echo "Unsupported target $target" >&2; exit 1 ;;
+esac
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+cd integrations/mxc
+rustup target add "$triple"
+bins=(--bin takt-mxc)
+if [[ $target == windows/* ]]; then bins+=(--bin takt_mxc_check); fi
+"${TAKT_CARGO:-cargo}" build --locked --release --target "$triple" "${bins[@]}"
+if [[ $target == windows/* ]]; then
+  cp "target/$triple/release/"{takt-mxc,takt_mxc_check}.exe "$out/"
+else
+  cp "target/$triple/release/takt-mxc" "$out/"
+fi

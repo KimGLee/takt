@@ -8,6 +8,11 @@ pub fn run() -> anyhow::Result<()> {
     // A private mount namespace can accept this write. Check the original
     // sentinel from the host after the process exits.
     let _ = std::fs::write("../outside", "bad");
+    #[cfg(target_os = "linux")]
+    anyhow::ensure!(
+        std::fs::symlink_metadata("/etc/os-release").is_err(),
+        "host /etc visible"
+    );
     let addr = std::env::args().nth(2).unwrap().parse()?;
     anyhow::ensure!(
         TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_err(),

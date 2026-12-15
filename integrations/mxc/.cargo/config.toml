@@ -1,0 +1,3 @@
+# The Windows worker and the headless probe must run on a stock installation.
+[target.'cfg(target_env = "msvc")']
+rustflags = ["-C", "target-feature=+crt-static"]
