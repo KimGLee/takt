@@ -26,11 +26,12 @@ const (
 
 // Session is what the marker records.
 type Session struct {
-	ID    string    `json:"session"`
-	Agent string    `json:"agent,omitempty"`
-	PID   int       `json:"pid,omitempty"`
-	Cwd   string    `json:"cwd,omitempty"`
-	Since time.Time `json:"since"`
+	Account string    `json:"account,omitempty"`
+	ID      string    `json:"session"`
+	Agent   string    `json:"agent,omitempty"`
+	PID     int       `json:"pid,omitempty"`
+	Cwd     string    `json:"cwd,omitempty"`
+	Since   time.Time `json:"since"`
 }
 
 // Root is the folder the sessions' folders live in: TAKT_SCRATCH_DIR, else
@@ -73,13 +74,27 @@ func Open(root string, s Session, now time.Time) (string, error) {
 	if dir == "" {
 		return "", os.ErrInvalid
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
 	}
-	if old, ok := read(dir); ok && !old.Since.IsZero() {
-		s.Since = old.Since
-	} else {
-		s.Since = now
+	s.Since = now
+	if err := os.Mkdir(dir, 0700); err != nil {
+		if !os.IsExist(err) {
+			return "", err
+		}
+		// Never claim an unrelated directory or follow a link, even when the
+		// shortened name happens to match a new session.
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return "", os.ErrInvalid
+		}
+		old, ok := read(dir)
+		if !ok || old.ID != s.ID {
+			return "", os.ErrExist
+		}
+		if !old.Since.IsZero() {
+			s.Since = old.Since
+		}
 	}
 	b, _ := json.Marshal(s)
 	if err := os.WriteFile(filepath.Join(dir, marker), b, 0o600); err != nil {
@@ -95,6 +110,12 @@ func Seen(root, id string, now time.Time) string {
 	if dir == "" {
 		return ""
 	}
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return ""
+	}
+	if s, ok := read(dir); !ok || s.ID != id {
+		return ""
+	}
 	if os.Chtimes(filepath.Join(dir, marker), now, now) != nil {
 		return ""
 	}
@@ -102,6 +123,9 @@ func Seen(root, id string, now time.Time) string {
 }
 
 func read(dir string) (Session, bool) {
+	if st, err := os.Lstat(filepath.Join(dir, marker)); err != nil || !st.Mode().IsRegular() || st.Size() > 65536 {
+		return Session{}, false
+	}
 	var s Session
 	b, err := os.ReadFile(filepath.Join(dir, marker))
 	if err != nil || json.Unmarshal(b, &s) != nil {
@@ -137,8 +161,11 @@ func SweepWithJobs(root string, now time.Time, dry bool, active ActiveJobs) []Sw
 	var out []Swept
 	for _, e := range entries {
 		dir := filepath.Join(root, e.Name())
+		if !e.IsDir() {
+			continue
+		}
 		s, ok := read(dir)
-		if !e.IsDir() || !ok {
+		if !ok || Dir(root, s.ID) != dir {
 			continue // not a session's folder: not Takt's to remove
 		}
 		st, err := os.Stat(filepath.Join(dir, marker))

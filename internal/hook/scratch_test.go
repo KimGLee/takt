@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"takt.now/takt/internal/scratch"
 )
 
 func TestStrayFolder(t *testing.T) {
@@ -90,5 +93,25 @@ func TestSessionGetsAScratchFolderAndStrayFoldersAreTurnedAway(t *testing.T) {
 	env["TAKT_SCRATCH"] = "off"
 	if o := pre("abc123", "mkdir -p ~/.cache/task-shots"); o.PermissionDecision != "" {
 		t.Fatalf("turned away with scratch folders off: %+v", o)
+	}
+}
+
+func TestSessionHookKeepsLauncherScratch(t *testing.T) {
+	root := t.TempDir()
+	first := scratch.Session{ID: "launcher", PID: os.Getpid(), Agent: "codex", Account: "studio"}
+	dir, err := scratch.Open(root, first, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"TAKT_SCRATCH_DIR": root, "TAKT_SCRATCH": dir, "TAKT_AGENT_SESSION": first.ID}
+	lookup := func(k string) string { return env[k] }
+	var out bytes.Buffer
+	SessionStart(strings.NewReader(`{"session_id":"provider"}`), &out, lookup, Session{})
+	folders, err := scratch.List(root)
+	if err != nil || len(folders) != 1 || folders[0].Account != "studio" || folders[0].PID != first.PID || !strings.Contains(out.String(), "launcher") {
+		t.Fatalf("%+v %v %q", folders, err, out.String())
+	}
+	if launcherScratch(lookup) != dir {
+		t.Fatal("hook cannot find launched session")
 	}
 }

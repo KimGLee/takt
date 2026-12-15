@@ -19,6 +19,16 @@ func scratchLine(dir string) string {
 	return "Takt: this session's scratch folder is " + dir + " ($TAKT_SCRATCH, and TMPDIR for your commands). Put temporary files, clones and worktrees there, never in a new folder under ~/.cache or /tmp: Takt removes it a few days after the session ends, and keeps a checkout whose work is on no remote."
 }
 
+// A launcher creates the folder before the provider issues a conversation ID.
+// Reuse that marker, including its original PID, account and start time.
+func launcherScratch(getenv func(string) string) string {
+	root, id := scratch.Root(getenv), getenv("TAKT_AGENT_SESSION")
+	if id == "" || getenv("TAKT_SCRATCH") != scratch.Dir(root, id) {
+		return ""
+	}
+	return scratch.Seen(root, id, time.Now())
+}
+
 // openScratch makes the session's folder and, where the agent takes
 // environment from its session hook (Claude Code's CLAUDE_ENV_FILE), sets
 // TAKT_SCRATCH and TMPDIR for the commands it runs.
@@ -26,9 +36,13 @@ func openScratch(getenv func(string) string, in input, agent string, pid int) st
 	if getenv("TAKT_SCRATCH") == "off" || in.SessionID == "" {
 		return ""
 	}
-	dir, err := scratch.Open(scratch.Root(getenv), scratch.Session{ID: in.SessionID, Agent: agent, PID: pid, Cwd: in.Cwd}, time.Now())
-	if err != nil {
-		return ""
+	dir := launcherScratch(getenv)
+	if dir == "" {
+		var err error
+		dir, err = scratch.Open(scratch.Root(getenv), scratch.Session{ID: in.SessionID, Agent: agent, PID: pid, Cwd: in.Cwd}, time.Now())
+		if err != nil {
+			return ""
+		}
 	}
 	if envFile := getenv("CLAUDE_ENV_FILE"); envFile != "" {
 		if f, err := os.OpenFile(envFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {

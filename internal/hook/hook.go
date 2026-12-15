@@ -123,7 +123,10 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 	}
 	scratchDir := ""
 	if getenv("TAKT_SCRATCH") != "off" {
-		scratchDir = scratch.Seen(scratch.Root(getenv), in.SessionID, time.Now())
+		scratchDir = launcherScratch(getenv)
+		if scratchDir == "" {
+			scratchDir = scratch.Seen(scratch.Root(getenv), in.SessionID, time.Now())
+		}
 	}
 	stray := ""
 	if f == nil && scratchDir != "" {

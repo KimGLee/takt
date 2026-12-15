@@ -173,3 +173,33 @@ func TestLeaseReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyOwnSessionFolders(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now()
+	session := Session{ID: "abcdefghijkl-first", Agent: "pi", PID: os.Getpid(), Account: "work"}
+	dir, err := Open(root, session, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(root, Session{ID: "abcdefghijkl-other"}, now); err == nil {
+		t.Fatal("overwrote a different session")
+	}
+	foreign := Dir(root, "foreign")
+	if err := os.Mkdir(foreign, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(root, Session{ID: "foreign"}, now); err == nil {
+		t.Fatal("claimed foreign folder")
+	}
+	if _, err := Open(root, Session{ID: "old"}, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	list, err := List(root)
+	if err != nil || len(list) != 2 || list[0].Dir != dir || !list[0].Active || list[0].Account != "work" || list[1].Active {
+		t.Fatalf("list %+v, %v", list, err)
+	}
+	if Seen(root, "abcdefghijkl-other", now) != "" {
+		t.Fatal("updated a colliding marker")
+	}
+}
