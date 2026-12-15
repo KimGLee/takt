@@ -325,7 +325,7 @@ export default class Takt extends View {
       .text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { this.width = s.width; cx.notify(); })
       .child(h_flex().flex_none().pt(8).px(slim ? 8 : 14).gap(2).items_center()
-        .when(this.docked, el => el.child(image("mods/takt/mark-" + (t.dark ? "dark" : "light") + ".svg").size(24).mr(6).tooltip("Takt")))
+        .when(this.docked, el => el.child(div().mr(6).tooltip("Takt").child(image("mods/takt/mark-" + (t.dark ? "dark" : "light") + ".svg").size(24))))
         .children(views.map(view =>
         button(view, view[0].toUpperCase() + view.slice(1), cx => {
           if (view === this.view) return;
