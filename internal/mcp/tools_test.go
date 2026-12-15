@@ -1,20 +1,18 @@
 package mcpserver
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"strings"
 	"testing"
-
-	"takt.now/takt/internal/paths"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"takt.now/takt/internal/coord"
 	"takt.now/takt/internal/model"
+	"takt.now/takt/internal/paths"
 )
 
 // The coordinator these tests start keeps its registry and its machine's
@@ -46,12 +44,17 @@ func agentSession(t *testing.T) (*mcp.ClientSession, *coord.Coordinator) {
 // agentSessionWith is agentSession with the MCP client's options.
 func agentSessionWith(t *testing.T, opts *mcp.ClientOptions) (*mcp.ClientSession, *coord.Coordinator) {
 	t.Helper()
+	return agentSessionWithLog(t, opts, nil)
+}
+
+func agentSessionWithLog(t *testing.T, opts *mcp.ClientOptions, log io.Writer) (*mcp.ClientSession, *coord.Coordinator) {
+	t.Helper()
 	stateDir, err := os.MkdirTemp("", "takt-mcp-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
-	c, err := coord.New(coord.Config{StateDir: stateDir})
+	c, err := coord.New(coord.Config{StateDir: stateDir, CapabilityLog: log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,13 +147,21 @@ func TestCapabilitiesTool(t *testing.T) {
 
 func TestMachineSettingTool(t *testing.T) {
 	t.Setenv("TAKT_SESSION", "")
-	cs, c := agentSession(t)
-	log := stderrOf(t, func() {
-		text, isErr := callText(t, cs, "machine_setting", map[string]any{"machine": "kvmbox", "setting": "windows", "on": true})
-		if isErr || !strings.HasPrefix(text, "windows on for kvmbox") {
-			t.Errorf("turned on: %q %v", text, isErr)
-		}
-	})
+	f, err := os.CreateTemp(t.TempDir(), "capability-log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	cs, c := agentSessionWithLog(t, nil, f)
+	text, isErr := callText(t, cs, "machine_setting", map[string]any{"machine": "kvmbox", "setting": "windows", "on": true})
+	if isErr || !strings.HasPrefix(text, "windows on for kvmbox") {
+		t.Errorf("turned on: %q %v", text, isErr)
+	}
+	data, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := string(data)
 	wd, _ := os.Getwd()
 	want := "takt: Windows VMs on for kvmbox, from MCP (test-agent in " + filepathBase(wd) + ")"
 	if !strings.Contains(log, want) {
@@ -210,26 +221,4 @@ func filepathBase(p string) string {
 		return p[i+1:]
 	}
 	return p
-}
-
-// stderrOf runs f and returns what it wrote to stderr: the coordinator's
-// log, which runs in this process.
-func stderrOf(t *testing.T, f func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		var b bytes.Buffer
-		_, _ = io.Copy(&b, r)
-		done <- b.String()
-	}()
-	f()
-	os.Stderr = old
-	w.Close()
-	return <-done
 }

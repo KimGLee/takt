@@ -46,7 +46,9 @@ const (
 var ReconnectGrace = 15 * time.Second
 
 type Config struct {
-	StateDir string
+	// CapabilityLog records who changed a machine setting. Defaults to stderr.
+	CapabilityLog io.Writer
+	StateDir      string
 	// RegistryFreeBytes overrides the disk probe before startup collection (test hook).
 	RegistryFreeBytes func(string) (uint64, bool)
 	// ReapInterval is how often each worker is swept for job processes the
@@ -141,6 +143,9 @@ type Coordinator struct {
 }
 
 func New(cfg Config) (*Coordinator, error) {
+	if cfg.CapabilityLog == nil {
+		cfg.CapabilityLog = os.Stderr
+	}
 	if cfg.StateDir == "" {
 		cfg.StateDir = DefaultStateDir()
 	}
@@ -154,7 +159,7 @@ func New(cfg Config) (*Coordinator, error) {
 	}
 	dropStaleBuilds()
 	c := &Coordinator{
-		capabilityLog:   os.Stderr,
+		capabilityLog:   cfg.CapabilityLog,
 		stateDir:        cfg.StateDir,
 		id:              CoordinatorID(cfg.StateDir),
 		logsDir:         logsDir,
