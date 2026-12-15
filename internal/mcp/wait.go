@@ -83,10 +83,11 @@ func pendingAnswer(ctx context.Context, client *coord.Client, j model.Job) map[s
 		j = cur
 	}
 	out := map[string]any{
-		"job_id":   j.ID,
-		"state":    j.State,
-		"progress": progressLine(j, time.Now()),
-		"next":     "call wait with this job_id for the result",
+		"job_id":         j.ID,
+		"state":          j.State,
+		"progress":       progressLine(j, time.Now()),
+		"completion_uri": completionURI,
+		"next":           "call wait with this job_id for the result",
 	}
 	if j.AttachedTo != "" && j.Reason != "" {
 		out["reason"] = j.Reason

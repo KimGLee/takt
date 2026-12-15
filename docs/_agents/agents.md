@@ -91,7 +91,7 @@ A project's jobs run on any machine only when it has an image: a `.devcontainer/
 
 ## What an agent gets
 
-- **A blocking run.** `takt run` waits for the job and exits with its code. The MCP `run` tool answers inline when the job ends within 10 seconds, and `wait` waits up to 9 minutes a call. Agents never poll. If the agent goes away, its job is cancelled; `--detach` jobs keep running.
+- **Completion.** `takt run` waits and exits with the job's code. Use `--detach` to return immediately. MCP `run` always detaches. Subscribe to `takt://jobs/completions` before submitting work. On a resource update, read the resource for the latest 64 job IDs, states and exit codes in this session. Call `wait` with the job ID for logs and artifacts. Clients without subscriptions can call `wait` directly, including after reconnecting.
 - **A line from a running job.** `takt logs <id> --until '<regex>'` (MCP `logs` with `until`) returns as soon as a line matches, such as a dev server's ready line.
 - **Its own changes.** Each job ships the agent's working tree as a git snapshot, uncommitted changes included. Takt never touches your branches. `--with ../lib` ships another local repository beside it, for an app built against a library that isn't pushed yet.
 - **Shared identical runs.** Two agents asking for the same command on the same snapshot, with the same features, environment and setup, share one run. Each gets its artifacts. `--no-cache` runs afresh.

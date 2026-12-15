@@ -81,7 +81,7 @@ func TestWaitTimesOutWithProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range tools.Tools {
-		if tool.Name == "run" && !strings.Contains(tool.Description, "nothing tells you when it finishes, so call wait") {
+		if tool.Name == "run" && !strings.Contains(tool.Description, "call wait with the job_id") {
 			t.Errorf("run says how to get the result: %s", tool.Description)
 		}
 	}

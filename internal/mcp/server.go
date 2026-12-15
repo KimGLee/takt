@@ -101,13 +101,15 @@ func newServer(client *coord.Client, started *build) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{
 		Name:    "takt",
 		Version: model.BuildVersion,
-	}, nil)
+	}, completionOptions())
+	feed := &completionFeed{recent: []completion{}}
+	srv.AddResource(&mcp.Resource{URI: completionURI, Name: "Completed Takt jobs", MIMEType: "application/json", Description: "Recent job IDs, states and exit codes for this session. Call wait for logs and artifacts."}, feed.read)
 	srv.AddReceivingMiddleware(versionMiddleware(client))
 	sess := &session{}
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "run",
-		Description: "Queue a command; Takt places it wherever there is room by what it needs, never on a named machine. Linux jobs run in the project's own container (its devcontainer or Dockerfile); darwin and xcode jobs run on a Mac directly or in a macOS VM. Give job to run a job named in the project's takt.yml instead of a command. Leave features empty by default. Use here only for this machine's running services or attached devices. For special needs, check the capabilities tool first: a job no machine can ever run is refused with the reason. Answers with the result if the job ends within 10s, otherwise with its job_id and state: nothing tells you when it finishes, so call wait with the job_id for the result. " + queueNeverVetoes,
+		Description: "Queue a command; Takt places it wherever there is room by what it needs, never on a named machine. Linux jobs run in the project's own container (its devcontainer or Dockerfile); darwin and xcode jobs run on a Mac directly or in a macOS VM. Give job to run a job named in the project's takt.yml instead of a command. Leave features empty by default. Use here only for this machine's running services or attached devices. For special needs, check the capabilities tool first: a job no machine can ever run is refused with the reason. Returns a detached job_id immediately. Subscribe to takt://jobs/completions for updates and call wait with the job_id for the result, including after reconnecting. " + queueNeverVetoes,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in SubmitInput) (*mcp.CallToolResult, any, error) {
 		requester := "MCP"
 		if req != nil && req.Session != nil {
@@ -137,15 +139,7 @@ func newServer(client *coord.Client, started *build) *mcp.Server {
 			return withNotes(res, notes), nil, nil
 		}
 		sess.ran(j.ID)
-		// Short-command fast path: wait up to 10s inline to save an agent turn.
-		if !j.State.Terminal() {
-			wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			done, werr := client.Wait(wctx, j.ID)
-			cancel()
-			if werr == nil {
-				j = done
-			}
-		}
+		feed.watch(srv, req.Session, client, j.ID)
 		if j.State.Terminal() {
 			return withNotes(jsonResult(finishedAnswer(ctx, client, j)), notes), nil, nil
 		}
