@@ -67,6 +67,9 @@ corresponding listings are approved.
 Compare Fleet with `internal/coord/dashboard.html` at the same viewport
 width. Use the Herdr pane width as the viewport. The desktop panel uses
 native controls, compact history graphs and a read-only job summary.
+Keep the shared Takt logo and tabs in the header. Use Herdr's surfaces
+with the original Fleet priority, history and status colors. The desktop
+tests compare allocation widths with the web dashboard's own function.
 Herdr has no HTML renderer. The panel polls over Core, uses buttons to
 reorder machines within a group, and asks for the installer code on
 pair requests. The web view uses streaming updates and drag handles.

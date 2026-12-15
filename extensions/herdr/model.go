@@ -33,6 +33,8 @@ type snapshot struct {
 }
 
 type row struct {
+	Tags        []string      `json:"tags,omitempty"`
+	ExitCode    int           `json:"exit_code,omitempty"`
 	Retryable   bool          `json:"retryable,omitempty"`
 	Group       int           `json:"group,omitempty"`
 	Who         string        `json:"who,omitempty"`
@@ -243,7 +245,13 @@ func hostStats(m model.Machine) []stat {
 	add("CPU", fmt.Sprintf("%.0f%%", m.CPUUsePct), load, func(p model.TelemetryPoint) (float64, float64) { return p.CPUUser, p.CPUSys })
 	if m.MemTotalMB > 0 {
 		free := max(0, min(m.MemAvailMB, m.MemTotalMB))
-		add("MEM", fmt.Sprintf("%.0f%%", 100-100*float64(free)/float64(m.MemTotalMB)), fmt.Sprintf("%.1fG free", float64(free)/1024), func(p model.TelemetryPoint) (float64, float64) { return p.MemUsedPct, 0 })
+		pressure := ""
+		if m.OS == "linux" {
+			pressure = fmt.Sprintf("pressure %.1f%%", m.MemPSI)
+		} else if m.Telemetry != nil && m.Telemetry.MemPressure != "" {
+			pressure = "pressure " + clean(m.Telemetry.MemPressure)
+		}
+		add("MEM", fmt.Sprintf("%.0f%% · %gG free", 100-100*float64(free)/float64(m.MemTotalMB), math.Round(float64(free)*10/1024)/10), pressure, func(p model.TelemetryPoint) (float64, float64) { return p.MemUsedPct, 0 })
 	}
 	for i, g := range m.GPUs {
 		if !g.UtilKnown {
@@ -253,11 +261,23 @@ func hostStats(m model.Machine) []stat {
 		if i != 0 {
 			sample = nil
 		}
-		add("GPU", fmt.Sprintf("%d%%", g.UtilPct), clean(g.Model), sample)
+		hint := "shared memory"
+		if !g.Shared && g.MemMB > 0 {
+			hint = fmt.Sprintf("%.1f/%.1fG", float64(g.MemUsedMB)/1024, float64(g.MemMB)/1024)
+		}
+		if g.TempC > 0 {
+			hint = join(hint, fmt.Sprintf("%d°C", g.TempC))
+		}
+		add("GPU", fmt.Sprintf("%d%%", g.UtilPct), hint, sample)
+	}
+	if t := m.Telemetry; t == nil || !t.DiskIOKnown {
+		if m.FreeDiskGB > 0 {
+			add("DSK", fmt.Sprintf("%dG free", m.FreeDiskGB), "", nil)
+		}
 	}
 	if t := m.Telemetry; t != nil {
 		if t.DiskIOKnown {
-			add("DSK", "R "+rate(t.DiskReadBPS), "W "+rate(t.DiskWriteBPS), func(p model.TelemetryPoint) (float64, float64) {
+			add("DSK", fmt.Sprintf("%dG free", m.FreeDiskGB), join("R "+rate(t.DiskReadBPS), "W "+rate(t.DiskWriteBPS)), func(p model.TelemetryPoint) (float64, float64) {
 				return float64(p.DiskReadBPS), float64(p.DiskWriteBPS)
 			})
 		}
@@ -330,14 +350,34 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 	}
 	r := row{Kind: "job", Machine: clean(j.Machine), Priority: j.Priority.String(), Title: clean(name), Subtitle: join(j.Project, j.Machine, j.VM), Badge: clean(string(j.State)), Highlight: j.State == model.StateRunning}
 	r.ID = clean(j.ID)
-	r.Who = join(j.RequestedBy, j.Project, j.VM)
+	r.Who = join(j.RequestedBy, j.Project)
+	r.ExitCode = j.ExitCode
+	if j.AttachedTo != "" {
+		r.Tags = append(r.Tags, join("attached to "+j.AttachedTo))
+	}
+	if j.Step != "" && j.State == model.StateRunning {
+		r.Tags = append(r.Tags, clean("building "+j.Step))
+	}
+	if j.VM != "" {
+		r.Tags = append(r.Tags, clean(j.VM))
+	} else if j.Here || (j.State == model.StateRunning && j.Container == nil && j.SnapshotRef == "") {
+		r.Tags = append(r.Tags, "here")
+	}
+	for _, f := range j.Needs.Features {
+		if strings.HasPrefix(f, "on:") || (m != nil && (f == m.OS || f == m.Arch || (m.OS == "darwin" && f == "macos"))) {
+			continue
+		}
+		if f != j.VM {
+			r.Tags = append(r.Tags, clean(f))
+		}
+	}
 	r.Warning = clean(j.WaitReason)
 	if m != nil && m.JobsMemPSI[j.ID] >= 1 {
 		r.Warning = join(r.Warning, fmt.Sprintf("waiting for memory %.0f%%", m.JobsMemPSI[j.ID]))
 	}
 	r.Facts = []string{join(j.Project, j.Machine, j.VM), join(j.RequestedBy, j.ID)}
-	if j.PeakMemMB > 0 {
-		r.Facts = append(r.Facts, fmt.Sprintf("Peak memory · %d MB", j.PeakMemMB))
+	if usage := j.UsageSummary(); usage != "" {
+		r.Facts = append(r.Facts, clean(usage))
 	}
 	if j.State.Terminal() {
 		r.Facts = append(r.Facts, fmt.Sprintf("Exit code · %d", j.ExitCode))
@@ -368,9 +408,11 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 			r.Memory = 512
 		}
 		cpu, mem := "reserved", "reserved"
+		action := "Reserved"
 		if r.Kind == "queue" {
-			cpu, mem = "asked", "asked"
+			cpu, mem, action = "asked", "asked", "Asked"
 		}
+		r.Facts = append(r.Facts, fmt.Sprintf("%s · %g cores · %d MB", action, r.CPU, r.Memory))
 		if m != nil && r.Kind == "job" {
 			if v, ok := m.JobsCPUCores[j.ID]; ok {
 				r.MeasuredCPU = true

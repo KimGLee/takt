@@ -116,7 +116,10 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   or narrower. Job priorities keep their colors across Herdr themes. The charts show recent
   CPU, memory, GPU, disk and network readings where available. The segmented bars show job usage where measured
   and reservations otherwise. Choose **Compact** to hide resource details.
-  Select **Stats** to expand a machine or a job to see its details.
+  Select the strip of charts to see per-core activity, memory pressure,
+  swap and GPU readings when available. Select a job to see its details.
+  The event log opens automatically for fleets with 1 to 19 recent jobs.
+  Once you close it, refreshing the data leaves it closed.
   Open **Event log** to search recent jobs and machine events. **Failed**
   includes lost jobs. If the coordinator is unavailable, check `takt status`
   on the agent host.

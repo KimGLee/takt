@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
+import { createContext, runInNewContext, SourceTextModule, SyntheticModule } from "node:vm";
 
 const source = await readFile(new URL("mods/takt/main.js", import.meta.url), "utf8");
 
@@ -16,8 +16,8 @@ async function setup(props = {}, checking = false) {
     timer: { every() {}, after(ms, callback) { timers.push(() => callback(cx)); } },
   };
   const imports = {
-    "gpui-kit": { View: class {}, div: null, svg: null, image: null },
-    "gpui-base": { h_flex: null, v_flex: null, InputState: null, Input: null },
+    "gpui-kit": { View: class {}, div: null, svg: null, image: null, PathBuilder: null },
+    "gpui-base": { h_flex: null, v_flex: null, InputState: { new: () => ({ on() {}, value: () => "" }) }, Input: null },
     "herdr": {
       checking: () => checking,
       window: () => ({ visible: true }),
@@ -36,7 +36,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source + "\nexport { priorityColor };", { context });
+  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -185,4 +185,53 @@ test("job priorities keep the original palette across themes", async () => {
       ["#ff6938","#63aafa","#31c9bd","#939aa8"]);
     assert.equal(helpers.priorityColor("unknown",theme),theme.muted);
   }
+});
+
+test("Fleet fits measured jobs, reservations and interactive space like the dashboard", async () => {
+  const { helpers } = await setup();
+  const html = await readFile(new URL("../../../internal/coord/dashboard.html", import.meta.url), "utf8");
+  const start = html.indexOf("function allocParts(");
+  const end = html.indexOf("\n}", start);
+  assert.ok(start >= 0 && end > start);
+  // Exercise the dashboard function with segment widths in place of HTML.
+  const web = runInNewContext("(" + html.slice(start, end + 2) + ")", {
+    fmtCores: String, fmtMem: String,
+    segHTML: (_, n, total) => n / total * 100 + ",",
+    keepHTML: (n, total, room) => String(Math.min(n, Math.max(0, room)) / total * 100),
+  });
+  const machine = { cores: 8, mem_total_mb: 8192, cpu_use_pct: 75, cpu_psi_measured: true,
+    interactive_on: true, interactive_cores: 1, interactive_mem_mb: 512, jobs_budget_mb: 6144, mem_measured: true };
+  const host = { busy: 75, reserved_cpu: 1, reserved_mem: 512, budget: 6144, cpu_live: true, mem_live: true };
+  const reserved = { cpu: 6, memory: 4096 };
+  const measured = { cpu: 7, memory: 7168, measured_cpu: true, measured_mem: true };
+  for (const jobs of [[], [reserved, reserved], [reserved, measured], [measured, reserved],
+    [{ ...measured, cpu: 0, memory: 0 }], [{ ...reserved, measured_cpu: true }]]) {
+    const expected = web(machine, jobs.map(j => ({
+      barCores: j.cpu, barMem: j.memory, cores: j.cpu, mem: j.memory,
+      useCores: j.measured_cpu ? j.cpu : undefined, useMem: j.measured_mem ? j.memory : undefined,
+    })));
+    for (const [key, total, segments, live] of [["cpu", 8, expected.coreSegs, expected.cpuLive],
+      ["memory", 8192, expected.memSegs, expected.memLive]]) {
+      const actual = helpers.shares(key, total, jobs, host);
+      assert.equal(actual.live, live);
+      assert.deepEqual([...actual.widths, actual.keep], segments.split(",").map(Number));
+    }
+  }
+});
+
+test("small fleets open the log once and respect a manual collapse", async () => {
+  const { view, host, tasks, cx } = await setup();
+  async function refresh(n) {
+    host.result = { code: 0, stdout: JSON.stringify({ view: "fleet", rows: [], log: Array(n).fill({kind:"recent"}) }) };
+    view.fetchData(cx);
+    await Promise.all(tasks);
+  }
+  await refresh(20);
+  assert.equal(view.logOpen, false);
+  await refresh(1);
+  assert.equal(view.logOpen, true);
+  assert.equal(view.filter, "all");
+  view.toggleLog();
+  await refresh(2);
+  assert.equal(view.logOpen, false);
 });

@@ -298,10 +298,10 @@ func TestHideAccountsWithoutUsage(t *testing.T) {
 
 func TestDashboardDetails(t *testing.T) {
 	now := time.Now()
-	j := model.Job{ID: "one", State: model.StateFailed, Kind: "Test", Project: "app", StartedAt: now.Add(-121 * time.Second), EndedAt: now, Command: "private-field", Env: []string{"private-field"}, SecretNames: []string{"private-field"}}
+	j := model.Job{ID: "one", ExitCode: 1, State: model.StateFailed, Kind: "Test", Project: "app", StartedAt: now.Add(-121 * time.Second), EndedAt: now, Command: "private-field", Env: []string{"private-field"}, SecretNames: []string{"private-field"}}
 	s := fleet(model.StatusSummary{Recent: []model.Job{j}, Pairs: []model.PairPending{{Code: "private-field"}}, P90SubmitSec: 123}, now)
 	b, err := json.Marshal(s)
-	if err != nil || strings.Contains(string(b), "private-field") || s.PendingPairs != 1 || len(s.Log) != 1 || s.Log[0].Hint != "failed · 2m01s" || s.Wait != "wait p50 0s · p90 2m03s" {
+	if err != nil || strings.Contains(string(b), "private-field") || s.PendingPairs != 1 || len(s.Log) != 1 || s.Log[0].Hint != "2m01s" || s.Log[0].Badge != "failed" || s.Log[0].ExitCode != 1 || s.Wait != "wait p50 0s · p90 2m03s" {
 		t.Fatal(s, err)
 	}
 	m := model.MachineStatus{Machine: model.Machine{AsleepSince: now}}
@@ -311,5 +311,32 @@ func TestDashboardDetails(t *testing.T) {
 	m.LidClosed = true
 	if machinePanelFor(m).CanWake {
 		t.Fatal("offered wake with lid closed")
+	}
+}
+
+func TestDashboardReservationsAndMetrics(t *testing.T) {
+	m := model.MachineStatus{InteractiveOn: true, InteractiveCores: 2, InteractiveMemMB: 512, Machine: model.Machine{
+		OS: "linux", Online: true,
+		MemTotalMB: 8192, MemAvailMB: 2048, MemMeasured: true, JobsBudgetMB: 6144,
+		Telemetry: &model.MachineTelemetry{SwapTotalMB: 2048, SwapUsedMB: 256},
+	}}
+	h := machinePanelFor(m)
+	if h.Free != 2048 || h.ReservedCPU != 2 || h.ReservedMem != 512 || h.Budget != 6144 {
+		t.Fatal(h)
+	}
+	if memory := hostStats(m.Machine)[1]; memory.Value != "75% · 2G free" || memory.Hint != "pressure 0.0%" {
+		t.Fatal(memory)
+	}
+	rings := h.Metrics[1].Rings
+	if len(rings) != 3 || rings[0].Used != 75 || rings[1].Used != 12.5 || rings[2].Name != "PSI" {
+		t.Fatal(rings)
+	}
+	m.InteractiveOn, m.MemMeasured = false, false
+	if h := machinePanelFor(m); h.ReservedCPU != 0 || h.ReservedMem != 0 || h.Budget != 0 {
+		t.Fatal(h)
+	}
+	j := model.Job{State: model.StateRunning, VM: "windows", Step: "image", Needs: model.Needs{Features: []string{"windows", "on:atlas", "gpu"}}}
+	if tags := jobRow(j, &m, time.Now()).Tags; strings.Join(tags, ",") != "building image,windows,gpu" {
+		t.Fatal(tags)
 	}
 }

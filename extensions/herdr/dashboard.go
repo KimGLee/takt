@@ -9,7 +9,29 @@ import (
 
 // Only expose the fields used by the dashboard. Job commands, credentials,
 // environment, log output and pairing codes stay on the selected machine.
+type detailCard struct {
+	Title string    `json:"title"`
+	Hint  string    `json:"hint,omitempty"`
+	Lines []string  `json:"lines,omitempty"`
+	Rings []meter   `json:"rings,omitempty"`
+	Cores []float64 `json:"cores,omitempty"`
+}
+
+func (d *detailCard) ring(name string, used, total int) {
+	if total > 0 {
+		d.Rings = append(d.Rings, meter{Name: name, Used: 100 * float64(used) / float64(total), Hint: fmt.Sprintf("%.1fG", float64(used)/1024)})
+	}
+}
+
 type machinePanel struct {
+	Busy        float64 `json:"busy"`
+	Free        int     `json:"free"`
+	ReservedCPU int     `json:"reserved_cpu,omitempty"`
+	ReservedMem int     `json:"reserved_mem,omitempty"`
+	CPULive     bool    `json:"cpu_live,omitempty"`
+	MemLive     bool    `json:"mem_live,omitempty"`
+	CPUPressure float64 `json:"cpu_pressure,omitempty"`
+
 	OS          string             `json:"os"`
 	Budget      int                `json:"budget,omitempty"`
 	Pressure    []string           `json:"pressure,omitempty"`
@@ -22,7 +44,7 @@ type machinePanel struct {
 	SleepBlock  string             `json:"sleep_block,omitempty"`
 	CanWake     bool               `json:"can_wake,omitempty"`
 	Readiness   []string           `json:"readiness,omitempty"`
-	Metrics     []string           `json:"metrics,omitempty"`
+	Metrics     []detailCard       `json:"metrics,omitempty"`
 	Runs        []model.Capability `json:"runs,omitempty"`
 	KeepCores   int                `json:"keep_cores"`
 	KeepMem     int                `json:"keep_mem"`
@@ -39,7 +61,18 @@ func machinePanelFor(m model.MachineStatus) *machinePanel {
 		KeepCores: m.KeepCores, KeepMem: m.KeepMemMB, SleepAfter: m.SleepAfterSec, Runs: m.Runs,
 	}
 	p.OS = map[string]string{"darwin": "macOS", "linux": "Linux", "windows": "Windows"}[m.OS]
-	p.Budget = m.JobsBudgetMB
+	p.Busy = m.CPUUsePct
+	p.Free = m.MemAvailMB
+	p.CPULive = m.CPUPSIMeasured
+	p.CPUPressure = m.CPUPSI
+	p.MemLive = m.MemMeasured
+	if m.MemMeasured {
+		p.Budget = m.JobsBudgetMB
+	}
+	if m.InteractiveOn {
+		p.ReservedCPU = m.InteractiveCores
+		p.ReservedMem = m.InteractiveMemMB
+	}
 	for _, a := range m.SessionsAtCap {
 		p.Pressure = append(p.Pressure, join(a.Agent, a.Project, fmt.Sprintf("waiting for memory %.0f%% · %d/%d MB", a.PSIFull, a.MemMB, a.CapMB)))
 	}
@@ -49,23 +82,75 @@ func machinePanelFor(m model.MachineStatus) *machinePanel {
 	for _, item := range m.Readiness {
 		p.Readiness = append(p.Readiness, join(item.What, item.Detail, item.Fix))
 	}
-	p.Metrics = append(p.Metrics, fmt.Sprintf("CPU · %d cores · %.1f%% used", m.Cores, m.CPUUsePct))
+	cpu := detailCard{Title: "CPU", Hint: fmt.Sprintf("%d cores · %.1f%% used", m.Cores, m.CPUUsePct)}
+	mem := detailCard{Title: "Memory", Hint: fmt.Sprintf("%.1fG available / %.1fG", float64(m.MemAvailMB)/1024, float64(m.MemTotalMB)/1024)}
+	mem.ring("Memory", max(0, m.MemTotalMB-m.MemAvailMB), m.MemTotalMB)
+	disk := detailCard{Title: "Disk", Hint: fmt.Sprintf("%dG free", m.FreeDiskGB)}
+	t := m.Telemetry
+	if t != nil {
+		cpu.Cores = t.PerCorePct
+		cpu.Lines = append(cpu.Lines, fmt.Sprintf("User %.1f%% · System %.1f%%", t.CPUUserPct, t.CPUSysPct))
+		if m.OS != "windows" {
+			cpu.Lines = append(cpu.Lines, fmt.Sprintf("Load %.2f · %.2f · %.2f", m.Load1, t.Load5, t.Load15))
+		}
+		mem.ring("Swap", t.SwapUsedMB, t.SwapTotalMB)
+		if m.OS == "linux" {
+			mem.Rings = append(mem.Rings, meter{Name: "PSI", Used: m.MemPSI, Hint: fmt.Sprintf("%.1f%% full", t.MemPSIFull)})
+		}
+		if t.MemAppsMB > 0 || t.MemCachedMB > 0 {
+			mem.Lines = append(mem.Lines, fmt.Sprintf("Apps %.1fG · Cached %.1fG", float64(t.MemAppsMB)/1024, float64(t.MemCachedMB)/1024))
+		}
+		if t.MemPressure != "" {
+			mem.Lines = append(mem.Lines, join(t.MemPressure, t.MemPressureNote))
+		}
+		disk.ring("Disk", max(0, t.DiskTotalGB-m.FreeDiskGB)*1024, t.DiskTotalGB*1024)
+		if t.DiskIOKnown {
+			disk.Lines = append(disk.Lines, join("Read "+rate(t.DiskReadBPS), "Write "+rate(t.DiskWriteBPS)))
+		}
+	}
+	p.Metrics = append(p.Metrics, cpu)
 	if m.MemTotalMB > 0 {
-		p.Metrics = append(p.Metrics, fmt.Sprintf("Memory · %.1fG free of %.1fG", float64(m.MemAvailMB)/1024, float64(m.MemTotalMB)/1024))
+		p.Metrics = append(p.Metrics, mem)
 	}
 	for _, g := range m.GPUs {
-		p.Metrics = append(p.Metrics, join("GPU", g.Model, g.Driver))
-	}
-	if m.FreeDiskGB > 0 {
-		p.Metrics = append(p.Metrics, fmt.Sprintf("Disk · %dG free", m.FreeDiskGB))
-	}
-	if t := m.Telemetry; t != nil {
-		p.Metrics = append(p.Metrics, fmt.Sprintf("CPU · %.1f%% user · %.1f%% system", t.CPUUserPct, t.CPUSysPct))
-		if t.DiskIOKnown {
-			p.Metrics = append(p.Metrics, join("Disk", "read "+rate(t.DiskReadBPS), "write "+rate(t.DiskWriteBPS)))
+		card := detailCard{Title: "GPU", Hint: clean(g.Model)}
+		if g.UtilKnown {
+			card.Rings = append(card.Rings, meter{Name: "Load", Used: float64(g.UtilPct)})
 		}
+		if !g.Shared {
+			card.ring("VRAM", g.MemUsedMB, g.MemMB)
+		}
+		if g.TempC > 0 {
+			card.Lines = append(card.Lines, fmt.Sprintf("%d°C", g.TempC))
+		}
+		if g.PowerW > 0 {
+			card.Lines = append(card.Lines, fmt.Sprintf("%d W", g.PowerW))
+		}
+		if g.FanPct > 0 {
+			card.Lines = append(card.Lines, fmt.Sprintf("Fan %d%%", g.FanPct))
+		}
+		p.Metrics = append(p.Metrics, card)
+	}
+	if m.FreeDiskGB > 0 || len(disk.Lines) > 0 {
+		p.Metrics = append(p.Metrics, disk)
+	}
+	if t != nil {
 		if t.NetKnown {
-			p.Metrics = append(p.Metrics, join("Network", "↓ "+rate(t.NetRxBPS), "↑ "+rate(t.NetTxBPS)))
+			p.Metrics = append(p.Metrics, detailCard{Title: "Network", Lines: []string{"↓ " + rate(t.NetRxBPS), "↑ " + rate(t.NetTxBPS)}})
+		}
+		sensors := detailCard{Title: "Sensors"}
+		for _, v := range t.Sensors {
+			sensors.Lines = append(sensors.Lines, join(v.Name, fmt.Sprintf("%.1f%s", v.Value, clean(v.Unit))))
+		}
+		if len(sensors.Lines) > 0 {
+			p.Metrics = append(p.Metrics, sensors)
+		}
+		top := detailCard{Title: "Top CPU"}
+		for _, v := range t.TopCPU {
+			top.Lines = append(top.Lines, join(v.Name, fmt.Sprintf("%.1f%% · %d MB", v.CPUPct, v.MemMB)))
+		}
+		if len(top.Lines) > 0 {
+			p.Metrics = append(p.Metrics, top)
 		}
 	}
 	return p
@@ -88,9 +173,9 @@ func (s *snapshot) dashboard(st model.StatusSummary, now time.Time) {
 		}
 		r.At = at.UnixMilli()
 		r.Detail = join(j.Project, j.Machine, j.RequestedBy)
-		r.Hint = string(j.State)
+		r.Hint = ""
 		if !j.StartedAt.IsZero() && j.EndedAt.After(j.StartedAt) {
-			r.Hint = join(r.Hint, fleetDuration(j.EndedAt.Sub(j.StartedAt)))
+			r.Hint = fleetDuration(j.EndedAt.Sub(j.StartedAt))
 		}
 		s.Log = append(s.Log, r)
 	}

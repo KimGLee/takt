@@ -1,6 +1,6 @@
 // The selected space is the only machine selector. Never retry a remote
 // command on the client or move a pending confirmation to a different host.
-import { View, div, svg, image } from "gpui-kit";
+import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { panes, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
 
@@ -46,44 +46,90 @@ const priorityColor = (p, t) => ({ P0: "#ff6938", P1: "#63aafa", P2: "#31c9bd", 
 const memory = n => n >= 1024 ? (n/1024).toFixed(n%1024 ? 1 : 0) + "G" : n + "M";
 
 // Follow dashboard.html .jrow. The pane width takes the place of the viewport.
-function jobCard(j, width, t) {
+function jobCard(j, width, compact, t) {
   const color = priorityColor(j.priority, t);
-  const main = h_flex().flex_grow(1).flex_basis(width <= 640 ? "100%" : 280).min_w(0).items_baseline().gap(8)
+  const recent = j.kind === "recent", line = compact && j.kind === "queue";
+  const main = h_flex().flex_wrap().flex_grow(1).flex_basis(line ? 120 : width <= 640 ? "100%" : 280)
+    .min_w(0).items_baseline().gap_x(8).gap_y(2)
     .child(div().flex_none().rounded(3).px(4).bg(color).text_color("#11151c").text_size(11).font_semibold().child(j.priority))
-    .child(label(j.title).font_semibold())
-    .when(!!j.who, el => el.child(label(j.who).text_size(12).text_color(t.muted)));
-  const meta = h_flex().max_w("100%").min_w(0).items_baseline().gap(12).text_size(11).text_color(t.muted)
-    .child(label(j.kind === "recent" ? j.machine || "" : j.detail ? +(j.cpu || 0).toFixed(1) + (j.cpu === 1 ? " core   " : " cores   ") + memory(j.memory || 0) : "shared"))
-    .child(label(j.hint || "").flex_none());
-  const card = h_flex().flex_wrap().items_baseline().flex_none().gap_x(14).gap_y(3).px(10).py(7).rounded(7).bg(t.raised)
+    .child(label(j.title).font_semibold());
+  if (!line && j.who) main.child(label(j.who).text_size(12).text_color(t.muted));
+  for (const tag of j.tags || []) main.child(label(tag).px(5).border_1().border_color(t.border).rounded(4).text_color(t.muted).text_size(11));
+  const meta = h_flex().flex_wrap().max_w("100%").min_w(0).items_baseline().gap_x(12).gap_y(3).text_size(11).text_color(t.muted);
+  if (recent) meta.child(label(j.badge).font_semibold().text_color(j.badge === "done" ? t.green : t.amber));
+  const size = +(j.cpu || 0).toFixed(1) + (j.cpu === 1 ? " core   " : " cores   ") + memory(j.memory || 0);
+  meta.child(label(j.detail || recent ? size : "shared"));
+  if (j.hint) meta.child(label(line ? j.hint.replace(/^wait /,"") : j.hint));
+  if (recent) {
+    if (j.machine) meta.child(label(j.machine));
+    meta.child(label(new Date(j.at).toTimeString().slice(0,8)));
+    if (j.exit_code) meta.child(label("exit " + j.exit_code).text_color(t.amber));
+  }
+  const card = h_flex().flex_wrap().items_baseline().gap_x(14).gap_y(3).px(10).py(line ? 4 : 7).rounded(7).bg(t.raised)
     .flex_1().min_w(0).border_1().border_color(t.border).tooltip([j.title, j.subtitle, j.detail, j.warning].filter(Boolean).join(" · "))
-    .child(main)
-    .when(!!j.warning, e => e.child(div().w("100%").text_size(12).text_color(t.amber).child(j.warning)))
-    .child(meta);
+    .child(main);
+  const reason = () => div().w("100%").text_size(12).text_color(t.amber).child(j.warning);
+  if (j.warning && !line) card.child(reason());
+  card.child(meta);
+  if (j.warning && line) card.child(reason().pl(31));
   return h_flex().flex_none().rounded(7).overflow_hidden().bg(color).pl(4).child(card);
 }
 
-function allocation(name, key, total, jobs, t) {
-  const track = h_flex().flex_1().h(10).rounded(4).overflow_hidden().bg(t.border);
-  let sum = 0;
+// Same fitting rule as dashboard.html allocParts. A measured job takes its
+// actual share first. Reservations divide the remaining room proportionally.
+function shares(key, total, jobs, h) {
+  const ram = key === "memory";
+  const measured = j => ram ? j.measured_mem : j.measured_cpu;
+  const live = jobs.length ? jobs.some(measured) : !!(ram ? h.mem_live : h.cpu_live);
+  let used = 0, reserved = 0;
   for (const j of jobs) {
-    const value = Math.max(0, j[key] || 0);
-    const share = Math.min(value, Math.max(0, total - sum));
-    sum += value;
-    if (share > 0) track.child(div().h(9).w(100 * share / total + "%").bg(priorityColor(j.priority, t)));
+    if (measured(j)) used += j[key] || 0;
+    else reserved += j[key] || 0;
   }
-  const live = jobs.some(j => key === "memory" ? j.measured_mem : j.measured_cpu);
-  const format = key === "memory" ? memory : n => String(+n.toFixed(1));
-  const caption = format(sum) + " / " + format(total) + (key === "memory" ? "" : " cores") + (live ? " used" : " reserved");
-  return h_flex().items_center().gap(7).text_size(11)
-    .child(div().w(28).text_color(t.muted).child(name)).child(track)
-    .child(label(caption).text_right().text_color(t.muted).tooltip(caption));
+  const fit = live && reserved && total ? Math.min(1, Math.max(0,total-used) / reserved) : 1;
+  const sum = used + reserved * fit, scale = Math.max(1,total,sum);
+  const budget = ram && live && h.mem_live ? h.budget || 0 : 0;
+  let keep = ram ? h.reserved_mem || 0 : h.reserved_cpu || 0;
+  if (budget) keep = Math.max(0,total-budget);
+  if (!ram && live) keep += Math.max(0,(h.busy || 0)*total/100 - sum);
+  const widths = jobs.map(j => (j[key] || 0) * (measured(j) ? 1 : fit) / scale * 100);
+  return {live, sum, budget, widths, keep: (live ? Math.min(keep, Math.max(0, scale-sum)) : keep) / scale * 100};
+}
 
+function allocation(key, total, jobs, h, width, compact, t) {
+  const ram = key === "memory";
+  const {live, sum, budget, widths, keep} = shares(key,total,jobs,h);
+  const track = h_flex().flex_1().min_w(0).h(10).rounded(4).overflow_hidden().bg(t.border);
+  widths.forEach((value,i) => {
+    if (value > 0) track.child(div().flex_none().h(10).w(value+"%").bg(priorityColor(jobs[i].priority,t))
+      .border_r(1).border_color(t.surface).tooltip(jobs[i].title + " · " + jobs[i].detail));
+  });
+  if (keep > 0) {
+    track.child(div().flex_1());
+    const hatch = h_flex().flex_none().overflow_hidden().w(keep+"%").gap(3).tooltip("Other processes and Interactive capacity");
+    for (let n=0; n<Math.ceil(width*keep/500); n++) hatch.child(div().flex_none().w(2).h(10).bg(t.muted).opacity(.45));
+    track.child(hatch);
+  }
+  const fmt = ram ? memory : n => String(+n.toFixed(1));
+  const units = ram ? "" : " cores";
+  let caption = fmt(sum) + " of " + fmt(budget || total) + units;
+  if (compact) caption = fmt(sum) + "/" + fmt(budget || total);
+  else if (live) {
+    caption = "jobs use " + fmt(sum) + (budget ? " of their " : " of ") + fmt(budget || total) + units;
+    if (!ram && h.cpu_live && h.busy >= 85) caption += " · pressure " + Math.round(h.cpu_pressure || 0) + "%";
+  }
+  else caption += " reserved" + (ram ? " · " + memory(h.free || 0) + " free" : " · " + Math.round(h.busy || 0) + "% busy");
+  const title = ram ? compact ? "MEM" : "Memory" : "CPU";
+  const text = label(caption).text_color(t.muted).tooltip(caption);
+  const row = h_flex().items_center().gap(7).text_size(11)
+    .child(div().w(compact ? 24 : 57).text_size(compact ? 10 : 12).child(title)).child(track);
+  if (!compact && width <= 640) return v_flex().gap(2).child(row).child(text.ml(64).text_size(11));
+  return row.child(text);
 }
 
 function strip(stats, width, t) {
   const box = v_flex().flex_none().p(7).gap(8).rounded(7).border_1().border_color(t.border);
-  const columns = Math.max(1, Math.floor((width - 48) / 132));
+  const columns = width <= 640 ? (width < 300 ? 1 : 2) : Math.floor((width-48)/174);
   for (let i = 0; i < stats.length; i += columns) {
     const line = h_flex().gap(6).items_center();
     for (const m of stats.slice(i, i + columns)) {
@@ -97,15 +143,52 @@ function strip(stats, width, t) {
           .child(div().h(height(a)).bg("#66a8f3")));
       }
       line.child(h_flex().flex_1().min_w(0).gap(6).items_center().text_size(11)
-        .child(div().text_color(t.muted).child(m.name))
-        .when(samples.length > 0, el => el.child(chart))
+        .child(v_flex().flex_none().text_color(t.muted).text_size(7).children([...m.name].map(letter => div().h(7).child(letter))))
+        .child(samples.length ? chart : div().h(1).w(39).bg(t.border))
         .child(v_flex().min_w(0).flex_1()
-          .child(label(m.value).font_semibold())
-          .when(!!m.hint, el => el.child(label(m.hint).tooltip(m.hint).text_color(t.muted)))));
+          .child(div().child(m.value).font_semibold())
+          .when(!!m.hint, el => el.child(div().text_size(10).child(m.hint).text_color(t.muted)))));
     }
     box.child(line);
   }
   return box;
+}
+
+function ring(percent, size, t) {
+  const box = div().relative().flex_none().size(size);
+  const c = size / 2, stroke = size > 24 ? 5 : 2, radius = c - stroke / 2;
+  for (const [value, color] of [[100,t.border],[percent,percent >= 80 ? t.amber : "#66a8f3"]]) {
+    if (!(value > 0)) continue;
+    const angle = 2 * Math.PI * Math.min(value,99.99) / 100;
+    const path = PathBuilder.stroke(stroke).move_to(c,c-radius)
+      .arc_to(radius,radius,0,value>50,true,c+radius*Math.sin(angle),c-radius*Math.cos(angle)).build();
+    box.child(globalThis.window.paint_path(path,color).absolute().inset_0());
+  }
+  if (size > 24) box.child(h_flex().absolute().inset_0().items_center().justify_center()
+    .child(label(Math.round(percent)+"%").font_semibold().text_size(12)));
+  return box;
+}
+
+function drawer(cards, width, t) {
+  const body = v_flex().flex_none().gap(8).rounded(8).bg(t.raised).p(10).text_size(12);
+  const cols = Math.max(1,Math.floor((width-48)/268));
+  for (let i=0; i<cards.length; i+=cols) {
+    const row = h_flex().items_start().gap(10);
+    for (const card of cards.slice(i,i+cols)) {
+      const cell = v_flex().flex_1().min_w(0).gap(6).p(9).bg(t.surface).rounded(6)
+        .child(h_flex().items_center().gap(7).child(label(card.title).font_semibold())
+          .child(label(card.hint || "").flex_1().text_right().text_color(t.muted).tooltip(card.hint || "")));
+      if (card.cores?.length) cell.child(h_flex().flex_wrap().gap(4).children(card.cores.map((v,k) =>
+        ring(v,16,t).tooltip("Core "+k+" · "+Math.round(v)+"%"))));
+      if (card.rings?.length) cell.child(h_flex().flex_wrap().justify_around().gap(5).children(card.rings.map(r =>
+        v_flex().gap(3).items_center().child(ring(r.used,56,t)).child(label(r.name).text_size(11))
+          .child(label(r.hint || "").text_size(10).text_color(t.muted)))));
+      for (const line of card.lines || []) cell.child(div().child(line));
+      row.child(cell);
+    }
+    body.child(row);
+  }
+  return body;
 }
 
 function lane(panel, machine, jobs, compact, width, t) {
@@ -121,32 +204,42 @@ function lane(panel, machine, jobs, compact, width, t) {
   if (h?.can_wake && !panel.demo) header.child(button("wake-"+machine.title, "Wake", cx =>
     panel.machineAction(machine, "Wake", ["wake", machine.title], cx), t));
   for (const [active, name, key] of [[h?.auto_sleep,"Auto-sleep","auto-sleep"],[h?.interactive,"Interactive","interactive"]]) {
-    if (active) header.child(button(key+"-"+machine.title, name, cx =>
-      panel.machineAction(machine, "Turn " + name + " off", ["machine","set",machine.title,"--"+key,"off"],cx),t).bg(t.border).h(21).text_size(11));
+    if (key === "auto-sleep" ? h?.coordinator : !h?.online && !h?.can_wake) continue;
+    header.child(button(key+"-"+machine.title, name, cx => {
+      if (key === "auto-sleep" && h?.sleep_block) {
+        panel.openMenu(machine);
+        cx.notify();
+        return;
+      }
+      panel.machineAction(machine, "Turn " + name + (active ? " off" : " on"), ["machine","set",machine.title,"--"+key,active ? "off":"on"],cx);
+    },t)
+      .border_1().border_color(t.border).bg(active ? t.border : t.surface).h(21).px(5).text_size(11));
   }
-  if (h && !panel.demo) header.child(button("settings-"+machine.title, "•••", cx => {
+  if (h && h.online) header.child(button("settings-"+machine.title, "•••", cx => {
     panel.openMenu(machine); cx.notify();
   }, t).h(21).bg(t.raised));
-  block.child(header);
+  const single = compact && width > 640 && h?.online;
+  const bars = single ? h_flex().flex_1().gap(14) : v_flex().gap(6);
+  if (h?.online || jobs.length) {
+    if (machine.cores) bars.child(allocation("cpu",machine.cores,jobs,h || {},width,compact,t).flex_grow(1));
+    if (machine.total_mb) bars.child(allocation("memory",machine.total_mb,jobs,h || {},width,compact,t).flex_grow(1));
+  }
+  if (single) block.child(h_flex().items_center().gap(12).child(header.w("42%")).child(bars));
+  else block.child(header);
   if (panel.menu === machine.title && machine.host) block.child(panel.settings(machine, t));
   for (const item of machine.host?.readiness || []) block.child(div().text_color(t.amber).text_size(12).child(item));
   if (!compact) {
-
     if (machine.stats?.length) {
-      block.child(strip(machine.stats, width, t).child(label(panel.drawers.has(machine.title) ? "Hide stats" : "Stats").text_right().text_size(11).text_color(t.muted)).id("stats-"+machine.title).cursor_pointer().on_click((_,cx) => {
+      block.child(strip(machine.stats, width, t).when(width > 640, el => el.child(label(panel.drawers.has(machine.title) ? "Hide stats" : "Stats").text_right().text_size(11).text_color(t.muted))).id("stats-"+machine.title).cursor_pointer().on_click((_,cx) => {
         if (panel.drawers.has(machine.title)) panel.drawers.delete(machine.title);
         else panel.drawers.add(machine.title);
         cx.notify();
       }));
-      if (panel.drawers.has(machine.title)) block.child(v_flex().gap(5).p(10).bg(t.raised).rounded(8).text_size(12)
-        .children((machine.host?.metrics || []).map(text => div().child(text))));
+      if (panel.drawers.has(machine.title)) block.child(drawer(machine.host?.metrics || [],width,t));
     }
     else if (machine.detail) block.child(label(machine.detail).text_color(t.muted));
   }
-  if (h?.online || jobs.length) {
-    if (machine.cores) block.child(allocation("CPU", "cpu", machine.cores, jobs, t));
-    if (machine.total_mb) block.child(allocation("MEM", "memory", h?.budget || machine.total_mb, jobs, t));
-  }
+  if (!single && (h?.online || jobs.length)) block.child(bars);
   for (const j of jobs) block.child(panel.job(j,t));
   for (const text of h?.pressure || []) block.child(div().text_color(t.amber).child(text));
   return block;
@@ -180,7 +273,7 @@ export default class Takt extends View {
     this.code = this.menu = this.search = null;
     this.invalidCode = false;
     this.adjustments = new Map();
-    this.logOpen = this.hideIntro = false;
+    this.logTouched = this.logOpen = this.hideIntro = false;
     this.filter = "failed";
     this.drawers = new Set();
     this.expanded = new Set();
@@ -229,6 +322,13 @@ export default class Takt extends View {
         if (data.view !== view || !Array.isArray(data.rows)) throw new Error();
         if (this.token === token) {
           this.data = data;
+          if (!this.logTouched && view === "fleet") {
+            const recent = (data.log || []).filter(r => r.kind === "recent").length;
+            if (recent > 0 && recent < 20) {
+              this.filter = "all";
+              this.toggleLog();
+            }
+          }
           if (!data.pending_pairs) this.code = null;
         }
       } catch {
@@ -389,7 +489,7 @@ export default class Takt extends View {
 
   job(j, t) {
     const key = j.kind + "-" + j.id;
-    const card = jobCard(j, this.width, t);
+    const card = jobCard(j, this.width, this.compact, t);
     if (!j.id || !j.facts?.length) return card;
     return v_flex().id(key).flex_none().cursor_pointer()
       .on_click((_, cx) => {
@@ -399,6 +499,15 @@ export default class Takt extends View {
       }).child(card)
       .when(this.expanded.has(key), el => el.child(v_flex().p(10).gap(4).text_size(12).bg(t.raised)
         .children(j.facts.filter(Boolean).map(f => div().child(f)))));
+  }
+
+  toggleLog() {
+    this.logTouched = true;
+    this.logOpen = !this.logOpen;
+    if (this.logOpen && !this.search) {
+      this.search = InputState.new({placeholder:"Filter by job, project, machine, agent…"});
+      this.search.on("change", (_, cx) => cx.notify());
+    }
   }
 
   filteredLog() {
@@ -413,14 +522,10 @@ export default class Takt extends View {
     const box = v_flex().flex_none().gap(6).mt(12).p(10).border_1().border_color(t.border).rounded(8);
     const jobs = (this.data.log || []).filter(r => r.kind === "recent").length;
     box.child(h_flex().id("log").items_center().gap(6).cursor_pointer().on_click((_,cx) => {
-      this.logOpen = !this.logOpen;
-      if (this.logOpen && !this.search) {
-        this.search = InputState.new({placeholder:"Filter by job, project, machine, agent…"});
-        this.search.on("change", (_, cx) => cx.notify());
-      }
+      this.toggleLog();
       cx.notify();
     }).child(label((this.logOpen ? "▾ " : "▸ ") + "Event log").font_semibold())
-      .child(label(matches.length + " " + this.filter + " · " + jobs + " recent jobs").flex_1().text_right().text_size(11).text_color(t.muted)));
+      .child(label(matches.length + " " + (this.filter === "all" ? "recent" : this.filter) + " of the last " + jobs + (jobs === 1 ? " job" : " jobs")).flex_1().text_right().text_size(11).text_color(t.muted)));
     if (!this.logOpen) return box;
     box.child(Input.new(this.search).h(32).flex_none().px(8).rounded(6).bg(t.background).text_color(t.foreground))
       .child(h_flex().flex_wrap().gap(4).children(["All","Done","Failed","Cancelled"].map(name =>
@@ -436,9 +541,18 @@ export default class Takt extends View {
           .child(button("dismiss-"+j.id,"Dismiss",cx => this.eventAction(j,"dismiss",cx),t)));
         box.child(card);
       }
-      else box.child(this.job({...j, hint:j.hint + " · " + time},t));
+      else box.child(this.job(j,t));
     }
     return box;
+  }
+
+  controls(t) {
+    return h_flex().flex_none().items_center().gap(6).pl(4)
+      .child(button("compact", this.compact ? "Full" : "Compact", cx => {
+        this.compact = !this.compact; cx.notify();
+      }, t).bg(t.raised))
+      .child(div().size(7).rounded(4).bg(this.demo ? t.amber : t.green))
+      .child(label(this.demo ? "Demo" : "live").text_size(12).text_color(t.muted));
   }
 
   fleet(content, t) {
@@ -447,16 +561,11 @@ export default class Takt extends View {
     const running = rows.filter(r => r.kind === "job");
     const queue = rows.filter(r => r.kind === "queue");
     const summary = running.length + " running · " + queue.length + " queued";
-    const controls = h_flex().flex_none().items_center().gap(8).py(4);
-    controls.child(label(summary).flex_1().font_semibold())
-      .child(button("compact", this.compact ? "Full" : "Compact", cx => {
-        this.compact = !this.compact; cx.notify();
-      }, t).bg(t.raised))
-      .child(div().size(7).rounded(4).bg(this.demo ? t.amber : t.green))
-      .child(label(this.demo ? "Demo" : "live").text_size(12).text_color(t.muted));
-    content.child(controls.pb(10).border_b(1).border_color(t.border))
-      .child(h_flex().flex_wrap().justify_between().gap(6).pt(10).text_size(12).text_color(t.muted)
-        .child(label(this.data.wait || "")));
+    const counts = h_flex().flex_none().items_center().flex_wrap().justify_between().gap(4).text_size(12)
+      .child(label(summary).font_semibold())
+      .child(label(this.data.wait || "").text_color(t.muted));
+    if (this.width < 330) content.child(this.controls(t).pb(6));
+    content.child(counts);
     if (this.data.draining) content.child(div().text_color(t.amber).child("Draining · no new jobs start"));
     if (this.data.pending_pairs) {
       const pairs = v_flex().flex_none().gap(5).p(10).mt(8).rounded(8).bg(t.raised)
@@ -496,7 +605,7 @@ export default class Takt extends View {
         .child(div().child(this.data.taught ? "3  Start a new agent session." : "3  Teach your agents Takt: takt skill install")));
     }
     const wide = this.width > 980 && (!this.compact || queue.length > 0);
-    const queueWidth = this.compact && this.width >= 1024 ? 400 : 320;
+    const queueWidth = this.compact ? 400 : 320;
     const lanes = v_flex().min_w(0);
     for (const m of hosts) lanes.child(lane(this, m, running.filter(j => j.machine === m.title), this.compact, wide ? this.width - queueWidth - 28 : this.width, t));
     for (const j of running) if (!hosts.some(m => m.title === j.machine)) lanes.child(this.job(j,t));
@@ -564,7 +673,10 @@ export default class Takt extends View {
           this.fetchData(cx);
           cx.notify();
         }, t).flex_1().h(30).when(this.view === view, e => e.bg(t.raised).font_semibold())
-          .when(this.view !== view, e => e.text_color(t.muted)))))
+          .when(this.view !== view, e => e.text_color(t.muted))))
+        .when(this.width >= 330 && this.view === "fleet" && !!this.data && !this.pending,
+          el => el.child(this.controls(t)))
+        .when(this.view === "fleet", el => el.pb(8).border_b(1).border_color(t.border)))
       .child(div().flex_1().min_h(0).relative().mt(9).child(content))
       .when(this.view === "accounts", root => root.child(h_flex().flex_none().px(15).h(37).items_center().gap(6).border_t(1).border_color(t.border).text_size(12)
         .child(label(this.notice || this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
