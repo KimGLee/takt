@@ -82,7 +82,6 @@ func (u Usage) fresh(now time.Time) bool {
 }
 
 type cache struct {
-	omarchy bool
 	Usage
 	Checked string `json:"checked"`
 	Failed  bool   `json:"failed,omitempty"`
@@ -146,13 +145,13 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 	if len(acct.Windows) == 0 {
 		switch a.id {
 		case "claude":
-			acct.Warning = "Waiting for Claude status line usage or Omarchy."
+			acct.Warning = "Waiting for Claude status line usage."
 		case "codex":
 			acct.Warning = "Usage unavailable. Check Codex sign-in and app-server."
 		case "agy":
 			acct.Warning = "Usage unavailable. Check agy login and agy usage --json."
 		default:
-			acct.Warning = "No usage record. Connect Omarchy or takt accounts record."
+			acct.Warning = "No usage record. Use takt accounts record."
 		}
 	}
 	return acct
@@ -165,10 +164,8 @@ func (c cache) account(id, name string, now time.Time) Account {
 	acct := Account{ID: id, Name: name, Usage: c.Usage, Stale: c.Failed || !c.fresh(now)}
 	if acct.Stale {
 		switch {
-		case c.omarchy && c.Failed:
-			acct.Warning = "Omarchy marked these limits stale."
 		case c.Failed:
-			acct.Warning = "Refresh failed. Showing saved limits."
+			acct.Warning = "Latest usage unavailable. Showing saved limits."
 		case c.Updated == "":
 			acct.Warning = "Last update time unknown."
 		}

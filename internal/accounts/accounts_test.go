@@ -416,13 +416,13 @@ func TestOmarchyLaunchWithoutDispatcher(t *testing.T) {
 
 func TestOldReadingDiffersFromStaleSource(t *testing.T) {
 	now := time.Now()
-	c := cache{Usage: Usage{Updated: stamp(now.Add(-15 * time.Minute)), Windows: []Window{{Name: "Weekly", Used: 12}}}, omarchy: true}
+	c := cache{Usage: Usage{Updated: stamp(now.Add(-15 * time.Minute)), Windows: []Window{{Name: "Weekly", Used: 12}}}}
 	got := c.account("primary", "Primary", now)
 	if !got.Stale || got.Warning != "" {
 		t.Fatal(got)
 	}
 	c.Failed = true
-	if got := c.account("primary", "Primary", now); !got.Stale || !strings.Contains(got.Warning, "Omarchy") {
+	if got := c.account("primary", "Primary", now); !got.Stale || got.Warning != "Latest usage unavailable. Showing saved limits." {
 		t.Fatal(got)
 	}
 	c.Windows[0].Reset = stamp(now.Add(-time.Hour))
