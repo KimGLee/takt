@@ -125,3 +125,30 @@ func TestLauncherPersonalFile(t *testing.T) {
 		t.Fatalf("lost personal file %q %v", b, err)
 	}
 }
+
+func TestLauncherUpgradePreservesEdits(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SHELL", "bash")
+	for _, version := range []string{"old", "new"} {
+		if err := InstallLaunchers(home, filepath.Join(home, version, "takt")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := profiles(home, userShell())[0]
+	path := filepath.Join(home, launcherDir, "activate."+p.shell)
+	data, err := os.ReadFile(path)
+	if err != nil || !managed(string(data)) {
+		t.Fatal("missing managed activation", err)
+	}
+	edited := string(data) + "# my edit\n"
+	if err := os.WriteFile(path, []byte(edited), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if LaunchersInstalled(home) || InstallLaunchers(home, filepath.Join(home, "new", "takt")) == nil {
+		t.Fatal("claimed edited activation")
+	}
+	removeLaunchers(home)
+	if got, err := os.ReadFile(path); err != nil || string(got) != edited {
+		t.Fatal("removed edited activation", err)
+	}
+}

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -158,22 +159,36 @@ func userShell() string {
 	return "bash"
 }
 
-// Refuse symlinks and foreign files. The loader is the only line appended
-// to the profile, and uninstall removes only that exact line.
+// Keep a checksum in the script so upgrades and removal leave local edits alone.
+func stamped(body string) string {
+	return body + fmt.Sprintf("# takt-sha256 %x\n", sha256.Sum256([]byte(body)))
+}
+
+func managed(data string) bool {
+	i := strings.LastIndex(data, "# takt-sha256 ")
+	return i > 0 && strings.Contains(data[:i], launcherMark+"\n") && stamped(data[:i]) == data
+}
+
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("leave non-regular file %s alone", path)
+	}
+	return os.ReadFile(path)
+}
+
 func writeManaged(path, body string) error {
-	if info, err := os.Lstat(path); err == nil {
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("leave non-regular file %s alone", path)
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
+	body = stamped(body)
+	data, err := readRegular(path)
+	if err == nil {
 		if string(data) == body {
 			return nil
 		}
-		if !strings.HasPrefix(string(data), launcherMark+"\n") && !strings.HasPrefix(string(data), "#!/bin/sh\n"+launcherMark+"\n") {
-			return fmt.Errorf("existing file %s is personal", path)
+		if !managed(string(data)) {
+			return fmt.Errorf("existing file %s is personal or edited", path)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -204,16 +219,14 @@ func InstallLaunchers(home, takt string) error {
 		if err := writeManaged(filepath.Join(root, "activate."+p.shell), shellActivation(p.shell, takt)); err != nil {
 			return err
 		}
-		data, err := os.ReadFile(p.path)
+		data, err := readRegular(p.path)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		if strings.Contains(string(data), p.line) {
 			continue
 		}
-		if info, err := os.Lstat(p.path); err == nil && !info.Mode().IsRegular() {
-			return fmt.Errorf("source Takt launchers manually in %s (not a regular file)", p.path)
-		}
+
 		if err := os.MkdirAll(filepath.Dir(p.path), 0700); err != nil {
 			return err
 		}
@@ -238,9 +251,19 @@ func InstallLaunchers(home, takt string) error {
 }
 
 func LaunchersInstalled(home string) bool {
+	root := filepath.Join(home, launcherDir)
+	if runtime.GOOS != "windows" {
+		for _, name := range agentCommands {
+			path := filepath.Join(root, name, name)
+			if data, err := readRegular(path); err != nil || !managed(string(data)) {
+				return false
+			}
+		}
+	}
 	for _, p := range profiles(home, userShell()) {
-		data, _ := os.ReadFile(p.path)
-		if strings.Contains(string(data), p.line) && fileExists(filepath.Join(home, launcherDir, "activate."+p.shell)) {
+		data, _ := readRegular(p.path)
+		script, _ := readRegular(filepath.Join(root, "activate."+p.shell))
+		if strings.Contains(string(data), p.line) && managed(string(script)) {
 			return true
 		}
 	}
@@ -252,10 +275,8 @@ func removeLaunchers(home string) []string {
 	root := filepath.Join(home, launcherDir)
 	for _, shell := range []string{"bash", "fish", "zsh", "powershell", "sh"} {
 		for _, p := range profiles(home, shell) {
-			if st, err := os.Lstat(p.path); err != nil || !st.Mode().IsRegular() {
-				continue
-			}
-			data, err := os.ReadFile(p.path)
+
+			data, err := readRegular(p.path)
 			if err != nil || !strings.Contains(string(data), p.line) {
 				continue
 			}
@@ -271,8 +292,8 @@ func removeLaunchers(home string) []string {
 		}
 	}
 	remove := func(path string) {
-		b, err := os.ReadFile(path)
-		if err == nil && (strings.HasPrefix(string(b), launcherMark+"\n") || strings.HasPrefix(string(b), "#!/bin/sh\n"+launcherMark+"\n")) {
+		b, err := readRegular(path)
+		if err == nil && managed(string(b)) {
 			if err := os.Remove(path); err != nil {
 				notes = append(notes, err.Error())
 			}
