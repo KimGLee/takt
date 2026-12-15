@@ -16,6 +16,21 @@ The workflow then:
 5. publishes the GitHub release: the archives (`takt_<version>_<os>_<arch>.tar.gz`, `.zip` for Windows, from `script/release-archive`), the MSIs, `checksums.txt` and its signature `checksums.txt.sig` (Release key, below), with the notes as its description;
 6. runs [`.github/workflows/packaging.yml`](.github/workflows/packaging.yml) on the run's own archives: native-packages builds the DEB, RPM, Arch and Alpine packages, attaches them, publishes the DEB, RPM and Arch packages to the signed apt, dnf and pacman repositories at `https://pkgs.plenty.is` (Package repositories, below), and pushes the AUR (`takt-bin`) and Homebrew (`crmne/homebrew-tap`) recipes from `packaging/arch/` and `packaging/homebrew/`. Each destination publishes only when its repository variable is `true`: `PUBLISH_HOSTED`, `PUBLISH_AUR`, `PUBLISH_HOMEBREW`.
 
+## Bundled MXC
+
+The **MXC packages** workflow checks unsigned builds without publishing on a manual run or a change to the adapter on main. The release workflow reuses it and runs `script/release-mxc` for each OS and architecture
+using the locked crates.io dependencies in `integrations/mxc`. Linux uses
+musl and Windows statically links the C runtime. The Windows build also
+includes a small probe for the headless sandbox. Signing jobs sign the
+Windows helpers and notarize the macOS helpers before embedding them in
+Takt, then sign the outer programs as usual.
+
+`script/release-build VERSION OUTPUT HELPERS OS/ARCH ...` reads each
+adapter from `HELPERS/OS_ARCH/`. A missing adapter stops the tagged build.
+Local Go-only package trials may omit the helpers. Verify the unpacked
+release with `takt doctor --mxc` under a clean worker account without a
+`TAKT_MXC` override.
+
 ## Package repositories
 
 Machines install Takt from their package manager, from the signed repositories at `https://pkgs.plenty.is`, which Takt shares with the other apps published there under the name `plenty`: apt at `/apt`, dnf at `/rpm` and pacman at `/arch`, signed with the OpenPGP key `B0B95BF2B3E883399AD408210F7B5D50F63E25E8`. The `apt`, `dnf` and `pacman` sections of `native-packages.yaml` configure them: native-packages publishes straight into the R2 bucket `pkgs` behind the site (one folder per repository), under a lock, keeping the newest 5 versions of each package, so a worker whose coordinator lags behind the newest release can still get the coordinator's version. Alpine packages are attached to the release only.

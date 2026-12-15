@@ -20,6 +20,7 @@ overrides:
     depends:
     - docker.io | docker-ce
     - git
+    - bubblewrap
     recommends:
     - systemd
     - docker-buildx | docker-buildx-plugin
@@ -28,6 +29,7 @@ overrides:
     depends:
     - (moby-engine or docker-ce or docker)
     - git
+    - bubblewrap
     recommends:
     - systemd
     - (docker-buildx or docker-buildx-plugin)
@@ -37,11 +39,13 @@ overrides:
     - docker
     - docker-buildx
     - git
+    - bubblewrap
   apk:
     depends:
     - docker
     - docker-cli-buildx
     - git
+    - bubblewrap
 name: takt
 contents:
 - src: "@PAYLOAD@/takt"

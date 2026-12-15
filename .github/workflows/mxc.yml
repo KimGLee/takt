@@ -1,0 +1,53 @@
+name: MXC packages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths: [integrations/mxc/**, internal/worker/mxc*, script/release-build, script/release-mxc, script/with-mxc, .github/workflows/mxc.yml]
+  push:
+    branches: [main]
+    paths: [integrations/mxc/**, internal/worker/mxc*, script/release-build, script/release-mxc, script/with-mxc, .github/workflows/mxc.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  adapters:
+    strategy:
+      matrix:
+        include:
+          - {os: linux, arch: amd64, runner: ubuntu-24.04}
+          - {os: linux, arch: arm64, runner: ubuntu-24.04-arm}
+          - {os: darwin, arch: amd64, runner: macos-latest}
+          - {os: darwin, arch: arm64, runner: macos-latest}
+          - {os: windows, arch: amd64, runner: windows-latest}
+          - {os: windows, arch: arm64, runner: windows-latest}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned Rust toolchain
+        working-directory: integrations/mxc
+        run: rustup show active-toolchain
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-generation: takt-mxc-v1
+      - name: Build MXC without signing credentials
+        shell: bash
+        run: script/release-mxc helper ${{ matrix.os }}/${{ matrix.arch }}
+      - uses: actions/setup-go@v7
+        if: github.ref_type != 'tag'
+        with:
+          go-version-file: go.mod
+      - name: Check the unsigned package without publishing
+        if: github.ref_type != 'tag'
+        shell: bash
+        run: |
+          mkdir -p helpers
+          cp -R helper "helpers/${{ matrix.os }}_${{ matrix.arch }}"
+          script/release-build 0.0.0 dist helpers ${{ matrix.os }}/${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mxc-${{ matrix.os }}_${{ matrix.arch }}
+          path: helper/
+          if-no-files-found: error

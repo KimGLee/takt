@@ -40,8 +40,12 @@ jobs:
             exit 1
           fi
 
-  build:
+  adapters:
     needs: release-source
+    uses: ./.github/workflows/mxc.yml
+
+  build:
+    needs: adapters
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,26 +58,23 @@ jobs:
       - name: Let Chromium sandbox itself
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: go test ./...
-      - name: Build every OS and architecture
-        run: script/release-build "${GITHUB_REF_NAME#v}" dist
-      # Linux needs no signing: archive it here. Windows and macOS are
-      # signed in their own jobs before they are archived.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mxc-linux_*
+          path: helpers
+      - name: Build Linux with the matching adapters
+        run: |
+          cd helpers
+          mv mxc-linux_amd64 linux_amd64
+          mv mxc-linux_arm64 linux_arm64
+          cd ..
+          script/release-build "${GITHUB_REF_NAME#v}" dist helpers linux/amd64 linux/arm64
       - name: Linux archives
         run: script/release-archive dist/takt_*_linux_*/
       - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: dist/*.tar.gz
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-unsigned
-          path: dist/takt_*_windows_*/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
-          name: darwin-unsigned
-          path: dist/takt_*_darwin_*/
           if-no-files-found: error
 
   windows:
@@ -96,8 +97,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: windows-unsigned
-          path: dist
+          pattern: mxc-windows_*
+          path: helpers
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
@@ -114,6 +119,16 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign the embedded Windows helpers
+        if: vars.AZURE_SIGNING_PROFILE != ''
+        shell: pwsh
+        run: native-packages sign-windows (Get-ChildItem helpers -Recurse -Filter *.exe).FullName
+      - name: Build Windows with the matching adapters
+        shell: bash
+        run: |
+          mv helpers/mxc-windows_amd64 helpers/windows_amd64
+          mv helpers/mxc-windows_arm64 helpers/windows_arm64
+          script/release-build "${GITHUB_REF_NAME#v}" dist helpers windows/amd64 windows/arm64
       # Signed before anything packs them, so the zip and the MSI both carry
       # signed programs: takt.exe and the windowed takt-worker.exe the
       # worker's Scheduled Task runs.
@@ -160,13 +175,25 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: darwin-unsigned
-          path: unsigned
+          pattern: mxc-darwin_*
+          path: helpers
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
       - name: Install native-packages
         run: gem install native-packages --version 0.16.1 --no-document
+      - name: Sign and notarize the helpers before embedding
+        run: |
+          mkdir -p adapters
+          for arch in amd64 arm64; do
+            chmod +x "helpers/mxc-darwin_$arch/takt-mxc"
+            native-packages notarize-macos "helpers/mxc-darwin_$arch" --output "adapters/darwin_$arch"
+          done
+          script/release-build "${GITHUB_REF_NAME#v}" unsigned adapters darwin/amd64 darwin/arm64
       # A command-line program is notarized as a directory: native-packages
       # signs a copy and submits it through a ZIP. A bare executable can't
       # carry a stapled ticket; Gatekeeper looks it up online.
