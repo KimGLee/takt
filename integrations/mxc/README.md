@@ -1,14 +1,19 @@
 # Optional MXC sandbox
 
 Takt stays in Go. Build the adapter separately in a trusted checkout of MXC
-with the v1 SDK. From that checkout, with TAKT_SOURCE set to the Takt repository,
+with the v1 SDK. From the Cargo workspace containing mxc-sdk, with TAKT_SOURCE set to the Takt repository,
 run the following commands.
 
 ```sh
-cp "$TAKT_SOURCE/integrations/mxc/takt_mxc.rs" mxc-sdk/examples/
+cp "$TAKT_SOURCE"/integrations/mxc/takt_mxc*.rs mxc-sdk/examples/
 cargo build --locked --release -p mxc-sdk --example takt_mxc
 target/release/examples/takt_mxc --probe
 ```
+
+On Windows add `--example takt_mxc_check` to the build command. Install
+`takt_mxc_check.exe` beside `takt_mxc.exe`. The probe runs a separate
+executable without the host SDK's desktop dependencies in the headless
+container. Run the probe again after installation.
 
 Install the executable outside any job checkout. Set the worker service's
 `TAKT_MXC` to its absolute path and restart the worker. Keep the executable
@@ -28,6 +33,11 @@ on timeout.
 This is experimental. The probe checks specific operations. It cannot certify
 every platform's isolation. The policy asks MXC to deny network access and
 allows platform tools and the job's Git objects to be read. Use preinstalled
-tools and offline dependencies. Linux checkout, cancellation, Git and systemd
-memory tests run with TAKT_MXC configured in the worker test environment.
-macOS and Windows still require native runtime validation before rollout.
+tools and stage offline dependencies in the checkout. The adapter has been
+tested on Linux, a Mac mini and a Windows 11 guest. A particular toolchain
+may require additional files or services.
+
+With `TAKT_MXC` set in the test environment, run
+`go test ./internal/worker -run '^TestMXC' -count=1` from Takt to exercise
+a shipped checkout with uncommitted changes. Linux also checks process
+cleanup, exit status and the systemd memory limit.

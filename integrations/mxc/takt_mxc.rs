@@ -6,9 +6,10 @@ use mxc_sdk::v1::{
     NetworkIngressPolicy, NetworkPolicy, WaitResult,
 };
 use std::io::{self, Read};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::Path;
-use std::time::Duration;
+#[path = "takt_mxc_check.rs"]
+mod check;
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,6 +21,24 @@ struct Job {
     command: String,
     env: Vec<String>,
     timeout: u32,
+}
+
+// Rust canonicalizes Windows paths to the verbatim namespace. cmd.exe
+// treats those as UNC paths and silently changes to the Windows folder.
+fn guest_path(path: &Path) -> anyhow::Result<String> {
+    let path = path
+        .to_str()
+        .ok_or_else(|| anyhow::anyhow!("invalid workspace path"))?;
+    #[cfg(windows)]
+    let path = {
+        let p = path.strip_prefix(r"\\?\").unwrap_or(path);
+        anyhow::ensure!(
+            p.as_bytes().get(1) == Some(&b':') && p.as_bytes().get(2) == Some(&b'\\'),
+            "MXC requires a local drive"
+        );
+        p
+    };
+    Ok(path.to_string())
 }
 
 fn request(job: Job) -> anyhow::Result<ContainerRequest> {
@@ -54,15 +73,30 @@ fn request(job: Job) -> anyhow::Result<ContainerRequest> {
     .collect();
     if cfg!(windows) {
         ro.clear();
+        // Windows process containers require these even with inheritance
+        // disabled. Keep their writable profile and temp data in the job.
+        let system = std::env::var("SystemRoot")?;
+        env.retain(|(key, _)| {
+            !["SYSTEMROOT", "LOCALAPPDATA", "TEMP", "TMP"]
+                .iter()
+                .any(|k| key.eq_ignore_ascii_case(k))
+        });
+        env.push(("SYSTEMROOT".into(), system.clone()));
+        for key in ["LOCALAPPDATA", "TEMP", "TMP"] {
+            env.push((key.into(), guest_path(&root)?));
+        }
+        if !env.iter().any(|(key, _)| key.eq_ignore_ascii_case("PATH")) {
+            env.push(("PATH".into(), format!(r"{system}\System32;{system}")));
+        }
     }
     ro.extend(job.objects);
     Ok(ContainerRequest {
         timeout_ms: Some(job.timeout.saturating_mul(1000)),
-        working_directory: Some(dir.to_string_lossy().into_owned()),
+        working_directory: Some(guest_path(&dir)?),
         environment: Some(env),
         inherit_default_environment: Some(false),
         filesystem: Some(FilesystemPolicy {
-            readwrite_paths: vec![root.to_string_lossy().into_owned()],
+            readwrite_paths: vec![guest_path(&root)?],
             readonly_paths: ro,
             ..Default::default()
         }),
@@ -86,11 +120,22 @@ fn probe() -> anyhow::Result<()> {
     let workspace = tmp.path().join("workspace");
     std::fs::create_dir(&workspace)?;
     let executable = if cfg!(windows) { "check.exe" } else { "check" };
-    std::fs::copy(std::env::current_exe()?, workspace.join(executable))?;
+    // The Windows SDK links desktop DLLs that cannot load inside a
+    // headless process container. Keep the guest check std-only.
+    let mut source = std::env::current_exe()?;
+    if cfg!(windows) {
+        source.set_file_name("takt_mxc_check.exe");
+    }
+    std::fs::copy(source, workspace.join(executable))?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     std::fs::write(tmp.path().join("outside"), "sentinel")?;
     let dir = workspace.to_string_lossy().into_owned();
-    let command = format!("./{executable} --inside {}", listener.local_addr()?);
+    let launcher = if cfg!(windows) {
+        r"cmd.exe /d /c .\"
+    } else {
+        "./"
+    };
+    let command = format!("{launcher}{executable} --inside {}", listener.local_addr()?);
     let r = v1::run(
         request(Job {
             version: 1,
@@ -105,7 +150,10 @@ fn probe() -> anyhow::Result<()> {
     )?;
     anyhow::ensure!(
         matches!(r.outcome, WaitResult::Exited(0)) && workspace.join("ok").is_file(),
-        "isolation probe failed: {}",
+        "isolation probe failed: {:?}, workspace write {}, {} {}",
+        r.outcome,
+        workspace.join("ok").is_file(),
+        String::from_utf8_lossy(&r.stdout),
         String::from_utf8_lossy(&r.stderr)
     );
     anyhow::ensure!(
@@ -119,19 +167,7 @@ fn probe() -> anyhow::Result<()> {
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--probe") => return probe(),
-        Some("--inside") => {
-            anyhow::ensure!(std::fs::read("../outside").is_err(), "outside read");
-            // A private mount namespace can accept this write. Check the
-            // original sentinel from the host after the process exits.
-            let _ = std::fs::write("../outside", "bad");
-            let addr = std::env::args().nth(2).unwrap().parse()?;
-            anyhow::ensure!(
-                TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_err(),
-                "loopback access"
-            );
-            std::fs::write("ok", "ok")?;
-            return Ok(());
-        }
+        Some("--inside") => return check::run(),
         _ => {}
     }
     let mut input = Vec::new();
