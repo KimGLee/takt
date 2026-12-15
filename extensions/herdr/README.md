@@ -1,0 +1,64 @@
+# Takt for Herdr
+
+The [user guide](../../docs/_agents/herdr-panels.md) covers installation
+and controls. The terminal and desktop clients share the presentation
+model emitted by `takt panel --json VIEW`. The desktop mod runs that
+command on the selected space's machine. The TUI plugin starts
+`takt panel VIEW` in a pane on the Herdr TUI host.
+
+## Check the panels
+
+Run `go test -race ./extensions/herdr` and
+`node --experimental-vm-modules --test extensions/herdr/desktop/main.test.mjs`.
+For desktop checks use a separate
+Herdr profile with an isolated home, Core server and synthetic accounts.
+Use `herdr-app check` on a copy of `desktop/mods/takt`, since the app
+generates editor files. Then open the mod in the test window. The static
+check covers only the initial render.
+
+For a gallery preview, use this layout in the isolated app profile. Use
+a local test space with Takt on PATH. The `demo` prop uses synthetic data
+with all account actions disabled.
+
+```json
+{
+  "id": "root",
+  "type": "row",
+  "titlebar": "none",
+  "background": "border",
+  "gap": 10,
+  "padding": [12, 12],
+  "children": [
+    { "id": "accounts", "type": "block", "content": { "mod": "takt", "props": { "view": "accounts", "demo": true } } },
+    { "id": "agents", "type": "block", "content": { "mod": "takt", "props": { "view": "agents", "demo": true } } },
+    { "id": "fleet", "type": "block", "content": { "mod": "takt", "props": { "view": "fleet", "demo": true } } }
+  ]
+}
+```
+
+Check light and dark appearances and try narrower panes. Use
+`herdr-app shot preview.png` in that test profile. Check the image for
+notices and real data before packaging it. Test account changes separately
+with synthetic profiles on two Core machines. Confirm that a switch on a
+remote space affects only its host, and cancel a change by selecting a
+different machine. In the TUI test each pane, switching, confirmation,
+offline state, install, upgrade and removal.
+
+## Prepare marketplace directories
+
+```sh
+extensions/herdr/package.sh path/to/preview.png path/to/new-directory
+```
+
+This stages `desktop/` with the recipe, preview and mod, and `tui/`
+with the manifest and user guide. It refuses to overwrite an existing
+output directory. Review each directory separately.
+
+Publishing is manual and requires maintainer approval. Adding a discovery
+topic to a public repository can list it automatically. After approval,
+use the staged desktop folder for the
+[Herdr gallery](https://herdr.dev/gallery/?type=mods) with the
+`herdr-mod` topic. The [TUI marketplace](https://herdr.dev/tui/plugins/)
+uses the `herdr-plugin` topic and can discover the manifest in its
+subdirectory. Keep the two topics off public repositories until the
+corresponding listings are approved.
