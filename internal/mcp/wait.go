@@ -58,6 +58,9 @@ func finishedAnswer(ctx context.Context, client *coord.Client, j model.Job) map[
 		"usage_summary": j.UsageSummary(),
 		"log_tail":      jobTail(logs, 60, 60),
 	}
+	if execution := j.Execution(); execution != "" {
+		out["execution"] = execution
+	}
 	if j.Reason != "" {
 		out["reason"] = j.Reason
 	}

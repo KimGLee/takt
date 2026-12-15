@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -95,4 +96,23 @@ func (c *Coordinator) failedRunArtifacts(ctx context.Context, m model.Machine, j
 		hints = append(hints, fmt.Sprintf("the log names screenshots Takt couldn't bring back (%s): run it again with --artifact '%s/*'", missing[0], path.Dir(missing[0])))
 	}
 	return data, wanted, hints
+}
+
+// logTail is the last n bytes of the log at path, "" when there is none.
+func logTail(path string, n int64) string {
+	if path == "" {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > n {
+		if _, err := f.Seek(st.Size()-n, io.SeekStart); err != nil {
+			return ""
+		}
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, n))
+	return string(b)
 }

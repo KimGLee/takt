@@ -32,3 +32,32 @@ func (n Needs) RequiresWindowsVM(declared bool) bool {
 func (j Job) WindowsJob() bool {
 	return !j.Here && j.Container == nil && j.Needs.Windows()
 }
+
+// Execution describes the selected environment using the recorded attempt.
+// Do not guess from today's machine settings or from the command output.
+func (j Job) Execution() string {
+	switch {
+	case j.Machine == "":
+		return "" // never placed
+	case j.Here:
+		return "local checkout"
+	case j.Container != nil:
+		label := "container"
+		if j.Container.Source != "" {
+			label += " from " + j.Container.Source
+		}
+		if j.VM != "" {
+			label += " in " + j.VM
+		}
+		return label
+	case j.VM != "":
+		return j.VM
+	case j.SnapshotRef == "":
+		return ""
+	case j.Needs.Mac():
+		return "native macOS"
+	case j.Needs.Windows():
+		return "native Windows"
+	}
+	return ""
+}

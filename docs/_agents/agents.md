@@ -13,7 +13,7 @@ Installing Takt teaches the coding agents it finds on that machine. Each gets a 
 | :--- | :--- |
 | "Add rate limiting and run the tests." | Writes the code, runs `takt run --name "api: tests" -- go test ./...`, waits, and reads the result line. |
 | "Run the iOS tests." | Asks for `--feature xcode`. Takt picks a Mac with Xcode on the host or in a VM, waking it if it sleeps. |
-| "Check this on Windows." | Asks for `--feature windows` and gets a fresh Windows 11 VM. |
+| "Check this on Windows." | Asks for `--feature windows`. Takt chooses an eligible Windows host or a fresh VM. Project Windows setup requires a VM. |
 | "Start the dev server and tell me when it's up." | Runs it `--here --detach`, then `takt logs <id> --until 'Listening'`. |
 | "Run lint and tests in parallel." | Puts both in one `--group`, so a lint failure stops the tests. |
 
@@ -106,7 +106,7 @@ A project's jobs run on any machine only when it has an image: a `.devcontainer/
 - **Supersede.** A newer job with the same `--supersede` key cancels the older one, queued or running.
 - **Sizing feedback.** The result line says what the job used against what it asked, with a hint when it asked for far too much. Leave the size out and Takt sizes the job from its history. `--cores` only tells the job's tools how many workers to start (`TAKT_CORES`): on Linux a job runs on every core.
 - **Artifacts.** `--artifact <path, glob or folder>` copies files back to the working directory when the job ends, passed or failed. A failed job also brings back up to 10 screenshots its log names under `tmp/screenshots/` or `tmp/capybara/`.
-- **Failure hints.** When a failed job's log shows what it lacked, the result says how to run it again. A darwin job missing `XCTest` or `xcodebuild` gets `--feature xcode`.
+- **Execution environment.** The CLI, `takt wait --json` and MCP results identify the selected environment after placement. For example, `execution` can say `container from .devcontainer/devcontainer.json` or `native macOS`. Read the original error in that context. Fix project dependencies in the image. Ask the owner about missing host tools or VM downloads before changing the machine.
 - **Scripts that use Takt themselves.** A `takt run` inside a Takt job (a project's `bin/ci` that sends its steps to Takt) runs in that job, under its limits, unless it asks for something that job may lack.
 
 A `--here` job that starts containers runs its work in Docker's processes: its result says so, and the run sizes nothing. On Linux those containers still count toward its memory cap. See [containers a `--here` job starts](/safety/#containers-a---here-job-starts).

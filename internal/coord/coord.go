@@ -1421,15 +1421,7 @@ func (c *Coordinator) completeJobExecution(ctx context.Context, j model.Job, m m
 	if failReason == "" {
 		failReason = fmt.Sprintf("exit %d", res.ExitCode)
 	}
-	tail := logTail(j.LogPath, failLogTailBytes)
-	hints := failHints(j, tail)
-	if m.OS == "darwin" && j.Container == nil && j.VM == "" && res.ExitCode == 127 && len(hints) == 0 {
-		if tool := missingCommand(tail); tool != "" {
-			hints = append(hints, fmt.Sprintf("%s could not find %s. Ask the user to check the worker PATH or install the tool on that Mac, then retry", m.Name, tool))
-		}
-	}
-	artifacts, wanted, shotHints := c.failedRunArtifacts(ctx, m, j, tail, logFile)
-	hints = append(hints, shotHints...)
+	artifacts, wanted, hints := c.failedRunArtifacts(ctx, m, j, logTail(j.LogPath, 64<<10), logFile)
 	if len(hints) > 0 || len(wanted) > len(j.Artifacts) {
 		if latest, ok, _ := c.store.GetJob(j.ID); ok {
 			latest.FailHints = hints

@@ -951,12 +951,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 		fmt.Fprintf(os.Stderr, "takt: %s %s on %s in %.1fs (%s)\n",
 			done.ID, done.State, done.Where(), ranSeconds(done), detail)
 	}
-	if done.SizingHint != "" {
-		fmt.Fprintf(os.Stderr, "takt: hint: %s\n", done.SizingHint)
-	}
-	for _, h := range done.FailHints {
-		fmt.Fprintf(os.Stderr, "takt: hint: %s\n", h)
-	}
+	printResultNotes(os.Stderr, done)
 	if done.State != model.StateDone {
 		if done.ExitCode != 0 {
 			os.Exit(done.ExitCode)
@@ -1072,7 +1067,7 @@ func runWait(stateDir string, args []string) {
 	}
 	deliverArtifacts(stateDir, j)
 	if *asJSON {
-		printJSON(waitResult{Job: j, Outcome: jobOutcome(j)})
+		printJSON(waitResult{Job: j, Outcome: jobOutcome(j), Execution: j.Execution()})
 		os.Exit(jobExit(j))
 	}
 	if usage := j.UsageSummary(); usage != "" {
@@ -1081,19 +1076,27 @@ func runWait(stateDir string, args []string) {
 		fmt.Printf("%s %s on %s exit=%d duration=%.1fs peak_mem=%dMB %s\n",
 			j.ID, j.State, j.Where(), j.ExitCode, ranSeconds(j), j.PeakMemMB, j.Reason)
 	}
+	printResultNotes(os.Stdout, j)
+	os.Exit(jobExit(j))
+}
+
+func printResultNotes(w io.Writer, j model.Job) {
+	if execution := j.Execution(); execution != "" {
+		fmt.Fprintf(w, "takt: %s on %s\n", execution, j.Machine)
+	}
 	if j.SizingHint != "" {
-		fmt.Printf("takt: hint: %s\n", j.SizingHint)
+		fmt.Fprintf(w, "takt: hint: %s\n", j.SizingHint)
 	}
 	for _, h := range j.FailHints {
-		fmt.Printf("takt: hint: %s\n", h)
+		fmt.Fprintf(w, "takt: hint: %s\n", h)
 	}
-	os.Exit(jobExit(j))
 }
 
 // waitResult is takt wait --json: the job, and how it ended in a word.
 type waitResult struct {
 	model.Job
-	Outcome string `json:"outcome"`
+	Outcome   string `json:"outcome"`
+	Execution string `json:"execution,omitempty"`
 }
 
 // jobOutcome says how j ended, for scripts: passed, failed (its command

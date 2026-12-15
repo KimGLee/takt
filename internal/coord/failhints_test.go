@@ -2,42 +2,14 @@ package coord
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"takt.now/takt/internal/model"
 )
 
-// What a failed job's log shows it lacked, as the flag to run it again
-// with: swift test under --feature darwin without Xcode.
-func TestFailHintsSayXCTestNeedsXcode(t *testing.T) {
-	log := "error: no such module 'XCTest'\n"
-	darwin := model.Job{Needs: model.Needs{Features: []string{"darwin"}}}
-	if h := failHints(darwin, log); len(h) != 1 || !strings.Contains(h[0], "--feature xcode") {
-		t.Fatalf("hints %q", h)
-	}
-	xcode := model.Job{Needs: model.Needs{Features: []string{"xcode"}}}
-	if h := failHints(xcode, log); len(h) != 0 {
-		t.Fatalf("it had Xcode: %q", h)
-	}
-	if h := failHints(darwin, "error: tests failed\n"); len(h) != 0 {
-		t.Fatalf("another failure: %q", h)
-	}
-	// xcodebuild itself, missing from the command line tools.
-	for _, log := range []string{
-		"bash: xcodebuild: command not found\n",
-		"xcode-select: error: tool 'xcodebuild' requires Xcode, but active developer directory '/Library/Developer/CommandLineTools' is a command line tools instance\n",
-	} {
-		if h := failHints(darwin, log); len(h) != 1 || !strings.HasPrefix(h[0], "xcodebuild comes with Xcode") || !strings.Contains(h[0], "--feature xcode") {
-			t.Fatalf("%q: hints %q", log, h)
-		}
-	}
-}
-
-// The hint reaches the job's result, where takt run, takt wait and MCP
-// wait print it.
-func TestAFailedJobCarriesItsHint(t *testing.T) {
+// A command can print arbitrary text. It cannot prescribe a different runner.
+func TestFailureOutputCannotChooseAnEnvironment(t *testing.T) {
 	hostJobs(t)
 	stateDir := socketDir(t)
 	c, err := New(Config{StateDir: stateDir})
@@ -60,23 +32,7 @@ func TestAFailedJobCarriesItsHint(t *testing.T) {
 	if err != nil || done.State != model.StateFailed {
 		t.Fatalf("%+v %v", done, err)
 	}
-	if len(done.FailHints) != 1 || !strings.Contains(done.FailHints[0], "--feature xcode") {
-		t.Fatalf("hints %q", done.FailHints)
-	}
-}
-
-func TestMissingCommand(t *testing.T) {
-	for log, want := range map[string]string{"sh: cargo: command not found\n": "cargo", "sh: line 1: go: not found\n": "go", "sh: run this: command not found": "", "module not found": ""} {
-		if got := missingCommand(log); got != want {
-			t.Errorf("%q: got %q want %q", log, got, want)
-		}
-	}
-}
-
-func TestXcodeLicenseRequiresUser(t *testing.T) {
-	j := model.Job{Machine: "mini", Needs: model.Needs{Features: []string{"xcode"}}}
-	h := failHints(j, "You have not agreed to the Xcode license agreements.")
-	if len(h) != 1 || !strings.Contains(h[0], "mini") || !strings.Contains(h[0], "Ask the user") {
-		t.Fatalf("license guidance %q", h)
+	if len(done.FailHints) != 0 || done.ExitCode != 1 {
+		t.Fatalf("hints %q exit %d", done.FailHints, done.ExitCode)
 	}
 }

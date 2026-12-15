@@ -69,4 +69,7 @@ func TestRunAnswersWhatTheCLIPrints(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("an ended job", finishedAnswer(ctx, client, ended), `"job_id":"`+j.ID, `"state":"cancelled"`, `"exit_code"`)
+	ended.Machine, ended.State, ended.Reason = "box", model.StateFailed, "prepare failed (exit 127)"
+	ended.Container = &model.Container{Source: ".devcontainer/devcontainer.json", Image: "SECRETISH"}
+	check("failed prepare", finishedAnswer(ctx, client, ended), `"execution":"container from .devcontainer/devcontainer.json"`, `"reason":"prepare failed (exit 127)"`)
 }
