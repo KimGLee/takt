@@ -113,7 +113,7 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
 - **Fleet** groups running jobs under their machines in Herdr desktop.
   The queue sits alongside them above 980 px and below them otherwise.
   Job details wrap when space runs out and start on a new line at 640 px
-  or narrower. Colors match the dashboard priorities. The charts show recent
+  or narrower. Colors follow the active Herdr theme. The charts show recent
   CPU, memory, GPU, disk and network readings where available. The segmented bars show job usage where measured
   and reservations otherwise. Choose **Compact** to hide resource details.
   Select **Stats** to expand a machine or a job to see its details.

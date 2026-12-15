@@ -41,12 +41,23 @@ function meter(m, tint, slim, t) {
     .child(label(m.hint || "").text_right().w(slim ? 46 : 62));
 }
 
-// dashboard.html theme tokens, kept separate from Herdr's Accounts theme.
+// Use the current Herdr palette on every render, including custom themes.
 function dashboardTheme(t) {
-  const [surface, raised, track, border, foreground, muted, green, amber, ...priorities] = t.dark
-    ? ["#0f1114","#16191e","#1c2027","#272c35","#eef0f4","#8b92a0","#4ade80","#fbbf24","#ff6233","#60a5fa","#2dd4bf","#5f6673"]
-    : ["#ffffff","#f9f9fb","#f1f2f5","#e5e7ec","#111214","#656a74","#15803d","#b45309","#ff4d1a","#2563eb","#0d9488","#a3a8b1"];
-  return { ...t, surface, raised, track, border, foreground, muted, green, amber, priorities, accent: priorities[0] };
+  return { ...t, green: t.done, amber: t.blocked, track: t.border,
+    priorities: [t.ansi1, t.accent, t.ansi6, t.muted] };
+}
+
+// Priority fills can be either light or dark in the same theme.
+function badgeInk(fill, t) {
+  const luminance = color => {
+    const channels = color.slice(1,7).match(/../g).map(pair => parseInt(pair,16) / 255)
+      .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+    return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2] + .05;
+  };
+  const bg = luminance(fill);
+  const contrast = color => Math.max(bg / luminance(color), luminance(color) / bg);
+  return [t.foreground,t.surface,t.accent_foreground,t.background].reduce(
+    (best,color) => contrast(color) > contrast(best) ? color : best);
 }
 const priorityColor = (p, t) => t.priorities[Number(p?.slice(1))] || t.muted;
 const memory = n => n >= 1024 ? (n/1024).toFixed(n%1024 ? 1 : 0) + "G" : n + "M";
@@ -55,7 +66,7 @@ const memory = n => n >= 1024 ? (n/1024).toFixed(n%1024 ? 1 : 0) + "G" : n + "M"
 function jobCard(j, width, t) {
   const color = priorityColor(j.priority, t);
   const main = h_flex().flex_grow(1).flex_basis(width <= 640 ? "100%" : 280).min_w(0).items_baseline().gap(8)
-    .child(div().flex_none().rounded(3).px(4).bg(color).text_color(t.surface).text_size(11).font_semibold().child(j.priority))
+    .child(div().flex_none().rounded(3).px(4).bg(color).text_color(badgeInk(color, t)).text_size(11).font_semibold().child(j.priority))
     .child(label(j.title).font_semibold())
     .when(!!j.who, el => el.child(label(j.who).text_size(12).text_color(t.muted)));
   const meta = h_flex().max_w("100%").min_w(0).items_baseline().gap(12).text_size(11).text_color(t.muted)
@@ -99,8 +110,8 @@ function strip(stats, width, t) {
       for (const [a,b] of samples) {
         const height = n => Math.max(0, Math.min(24, Math.round(24*n/scale)));
         chart.child(v_flex().w(1).flex_none()
-          .child(div().h(Math.min(height(b), 24-height(a))).bg(t.priorities[1]))
-          .child(div().h(height(a)).bg(t.priorities[0])));
+          .child(div().h(Math.min(height(b), 24-height(a))).bg(t.ansi3))
+          .child(div().h(height(a)).bg(t.accent)));
       }
       line.child(h_flex().flex_1().min_w(0).gap(6).items_center().text_size(11)
         .child(div().text_color(t.muted).child(m.name))

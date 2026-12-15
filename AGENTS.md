@@ -145,8 +145,9 @@ and link.
 ## Herdr panels
 
 - The web dashboard in `internal/coord/dashboard.html` is the source of truth
-  for Fleet. Match its information hierarchy, terminology, colors, job row
-  wrapping and queue placement at equivalent widths. Review both surfaces
+  for Fleet. Match its information hierarchy, terminology, job row
+  wrapping and queue placement at equivalent widths. Use the active Herdr theme for Fleet
+  colors, including charts and priorities. Review both surfaces
   together when either changes.
 - Omarchy's Agents panel (`shell/plugins/agents/Panel.qml`) is the source of
   truth for Accounts. Follow its visual hierarchy, meters, model markers

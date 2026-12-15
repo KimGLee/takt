@@ -36,7 +36,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source, { context });
+  const mod = new SourceTextModule(source + "\nexport { dashboardTheme, badgeInk };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -47,7 +47,7 @@ async function setup(props = {}, checking = false) {
   view.reset(host.name, view.view);
   view.fetchData(cx);
   await Promise.all(tasks);
-  return { view, cx, commands, host, timers, tasks };
+  return { view, cx, commands, host, timers, tasks, helpers: mod.namespace };
 }
 
 test("view props reach the chosen remote host and demo controls cannot act", async () => {
@@ -175,4 +175,17 @@ test("event actions require a supported coordinator and a current retryable even
   view.eventAction(event,"retry",cx);
   assert.deepEqual([...view.pending.args], ["panel","retry","13"]);
   assert.equal(commands.length,1);
+});
+
+test("Fleet follows Herdr theme changes and picks contrasting badge text", async () => {
+  const {helpers} = await setup();
+  const theme = {surface:"#181818", foreground:"#eeeeee", background:"#101010", accent_foreground:"#ffffff",
+    accent:"#ccbbaa", ansi1:"#110022", ansi6:"#aaddcc", muted:"#888888", border:"#242424", done:"#00ff88", blocked:"#ffcc00"};
+  const t = helpers.dashboardTheme(theme);
+  assert.deepEqual([...t.priorities], [theme.ansi1,theme.accent,theme.ansi6,theme.muted]);
+  assert.equal(t.green,theme.done);
+  assert.equal(t.amber,theme.blocked);
+  assert.equal(helpers.badgeInk(t.ansi1,t),theme.accent_foreground);
+  assert.equal(helpers.badgeInk(t.accent,t),theme.background);
+  assert.equal(helpers.dashboardTheme({...theme,accent:"#000000"}).priorities[1],"#000000");
 });
