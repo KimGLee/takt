@@ -47,6 +47,8 @@ var ReconnectGrace = 15 * time.Second
 
 type Config struct {
 	StateDir string
+	// RegistryFreeBytes overrides the disk probe before startup collection (test hook).
+	RegistryFreeBytes func(string) (uint64, bool)
 	// ReapInterval is how often each worker is swept for job processes the
 	// coordinator no longer runs. Zero means ReapInterval outside tests and
 	// off inside them (so a test never stops this machine's real jobs);
@@ -181,7 +183,7 @@ func New(cfg Config) (*Coordinator, error) {
 	} else {
 		fmt.Fprintf(os.Stderr, "takt: no certificate for worker links: %v\n", err)
 	}
-	c.setUpRegistry(cfg.StateDir)
+	c.setUpRegistry(cfg)
 	return c, nil
 }
 

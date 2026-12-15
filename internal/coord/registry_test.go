@@ -17,7 +17,7 @@ import (
 
 func TestTheRegistryTakesWorkerTokensOnTheLinkPort(t *testing.T) {
 	state := t.TempDir()
-	c, err := New(Config{StateDir: state})
+	c, err := New(Config{StateDir: state, RegistryFreeBytes: func(string) (uint64, bool) { return 1 << 40, true }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,6 @@ func TestTheRegistryTakesWorkerTokensOnTheLinkPort(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c.registry.FreeBytes = func(string) (uint64, bool) { return 1 << 40, true }
 	urls := []string{"https://127.0.0.1:" + serveLink(t, c)}
 	token := func(machine string) string {
 		tok, _ := c.tokens.mint()

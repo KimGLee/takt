@@ -29,15 +29,16 @@ func registryDir(stateDir string) string {
 	return filepath.Join(stateDir, "registry")
 }
 
-func (c *Coordinator) setUpRegistry(stateDir string) {
-	dir := registryDir(stateDir)
+func (c *Coordinator) setUpRegistry(cfg Config) {
+	dir := registryDir(cfg.StateDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "takt: no image registry (%v); workers build images themselves\n", err)
 		return
 	}
 	c.registry = &registry.Server{
-		Dir:  dir,
-		Auth: c.registryAuth,
+		Dir:       dir,
+		FreeBytes: cfg.RegistryFreeBytes,
+		Auth:      c.registryAuth,
 		OnUse: func(machine, repo, tag string, pushed bool) {
 			_ = c.store.RecordImageUse(repo, tag, machine, pushed, time.Now())
 		},
