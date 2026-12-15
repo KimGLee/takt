@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	panel "takt.now/takt/extensions/herdr"
+	"takt.now/takt/internal/coord"
 )
 
 func runPanel(stateDir string, args []string) {
@@ -16,6 +19,15 @@ func runPanel(stateDir string, args []string) {
 		view = fs.Arg(0)
 	}
 	switch view {
+	case "up", "down", "retry", "dismiss":
+		if *json || *demo || fs.NArg() != 2 {
+			fatal(usageErr("panel", "choose a machine to move or an event number"))
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := coord.NewClient(stateDir).PanelAction(ctx, view, fs.Arg(1)); err != nil {
+			fatal(err)
+		}
 	case "install", "uninstall":
 		if *json || *demo || fs.NArg() > 2 || (fs.NArg() == 2 && fs.Arg(1) != "desktop" && fs.Arg(1) != "tui") {
 			fatal(usageErr("panel", "choose desktop or tui, or omit the target for both"))

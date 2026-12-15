@@ -846,13 +846,15 @@ Global options:
 
 Open a terminal panel or manage Herdr extensions for this user.
 
-The panel opens on Accounts by default. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.
+The terminal panel opens on Accounts by default. Change machine order and retry or dismiss machine events on the coordinator. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.
 
 ```text
 Usage:
   takt panel [--demo] [--json] [accounts|fleet]
   takt panel install [desktop|tui]
   takt panel uninstall [desktop|tui]
+  takt panel up|down MACHINE
+  takt panel retry|dismiss EVENT
 
 Output:
   --json              Print JSON instead, which is stable to parse

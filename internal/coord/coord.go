@@ -1865,6 +1865,7 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 	}
 	return model.StatusSummary{
 		CoordinatorVersion: model.BuildVersion,
+		PanelActions:       true,
 		Draining:           draining,
 		AgentsTaught:       agentsTaught(),
 		CoordinatorGitFix:  coordinatorGitFix(),
@@ -2030,6 +2031,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 	})))
 	// Machines asking to join through the installer: list them, and approve
 	// or deny one by its code (takt approve, takt deny).
+	mux.HandleFunc("POST /panel-action", withVersion(admin(c.panelAction)))
 	mux.HandleFunc("GET /pairs", withVersion(admin(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.PendingPairs(), nil)
 	})))

@@ -128,3 +128,38 @@ func TestTheMachineOrderIsKeptOnTheCoordinator(t *testing.T) {
 		t.Fatalf("stored order after removing ultrabook: %v", stored)
 	}
 }
+
+func TestPanelAdministrationIsLocalAndRespectsGroups(t *testing.T) {
+	c, err := New(Config{StateDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for _, m := range []model.Machine{{Name: "one", Online: true}, {Name: "two", Online: true}, {Name: "away", OfflineSince: time.Now()}} {
+		if err := c.store.UpsertMachine(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remote := http.NewServeMux()
+	c.addRoutes(remote, true)
+	post := func(handler http.Handler, action, target string, want int) {
+		t.Helper()
+		body, _ := json.Marshal(panelAction{action, target})
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("POST", "/panel-action", strings.NewReader(string(body))))
+		if w.Code != want {
+			t.Fatalf("%s %s: %d %s", action, target, w.Code, w.Body.String())
+		}
+	}
+	for _, a := range []string{"up", "down", "retry", "dismiss"} {
+		post(remote, a, "two", 403)
+	}
+	post(c.routes(), "down", "two", 409)
+	post(c.routes(), "retry", "bad", 400)
+	post(c.routes(), "other", "two", 400)
+	post(c.routes(), "up", "two", 204)
+	st, err := c.Status()
+	if err != nil || !st.PanelActions || len(st.Order) < 2 || st.Order[0] != "two" {
+		t.Fatal(st.Order, err)
+	}
+}
