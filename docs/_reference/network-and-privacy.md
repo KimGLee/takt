@@ -79,6 +79,17 @@ Run `takt herdr setup --sync` on each client that should follow the fleet. On Wi
 
 The client needs a route to the coordinator. A phone client that connects directly to SSH needs its own route to the target.
 
+### Moving conversations from Herdr TUI
+
+Run the migration on the machine that holds the conversations, with both `herdr` and `hc` installed. Herdr Core starts new terminals. It cannot take over a running TUI process, copy scrollback or restore unsaved shell state.
+
+1. Run `takt herdr migrate` to preview. Add `--session NAME` for a named TUI session.
+2. Run `takt herdr migrate --save move.json` before closing agents. Keep this private file outside your repository. It contains paths, terminal names and conversation IDs. Review the entries, remove any you want to leave behind and fill in missing `resume` values with the agent's exact conversation UUID. A project can have several conversations.
+3. Finish active turns and exit the old agents normally. Leave the TUI server running. Check `takt herdr migrate --apply move.json --dry-run` and run `takt herdr migrate --apply move.json` when ready. Occupied source panes are skipped. A retry skips live terminals already created by this helper.
+4. Open the new tabs in the desktop app or run `hc attach NAME`. From another machine use `hc attach MACHINE/NAME`. Check the conversation and respond to any trust prompts before retiring the old workspace.
+
+Takt assigns desktop space and tab labels so agents and shells from one tab appear together. The app chooses the display names for new tabs. The helper starts fresh shells and resumes Claude Code and Codex through `takt agent` with their normal permissions. A shared Codex server may still own the conversation, so migration uses the normal `codex resume` command. It never runs arbitrary commands from the previous pane.
+
 ## To the internet
 
 | Connection | When | Where | Turn off or change |

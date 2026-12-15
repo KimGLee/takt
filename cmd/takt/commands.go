@@ -326,7 +326,16 @@ var commands = []*command{
 		name: "herdr", group: "Machines",
 		summary: "Set up Herdr Core to start agents with Takt",
 		about:   "Start protected agents and sync SSH targets with Herdr Core.",
-		usage:   []string{"takt herdr setup [--templates DIR] [--sync]", "takt herdr sync", "takt herdr unsync"},
+		usage:   []string{"takt herdr setup [--templates DIR] [--sync]", "takt herdr sync", "takt herdr unsync", "takt herdr migrate [options]"},
+	},
+	{
+		name:    "herdr migrate",
+		summary: "Move Herdr TUI conversations into Herdr Core",
+		about:   "Preview or save a local TUI session, then reopen its conversations in kept desktop tabs.",
+		details: "Review the private JSON plan and supply any missing resume UUIDs. Exit the original agents before applying. Takt leaves active programs alone and opens fresh shells. Terminal history and permission overrides stay behind.",
+		usage:   []string{"takt herdr migrate [--session NAME] [--dry-run | --save FILE]", "takt herdr migrate --apply FILE [--dry-run]"},
+		flags:   func(fs *flag.FlagSet) { defineMigrateFlags(fs) },
+		options: []optionGroup{{"Migration", []string{"session NAME", "dry-run", "save FILE", "apply FILE"}}},
 	},
 	{
 		name:    "herdr sync",

@@ -56,6 +56,10 @@ func syncHerdr(stateDir string, apply, clear bool) error {
 }
 
 func runHerdr(stateDir string, args []string) {
+	if len(args) > 0 && args[0] == "migrate" {
+		migrateHerdr(args[1:])
+		return
+	}
 	home := userHome()
 	if len(args) == 1 && (args[0] == "sync" || args[0] == "unsync") {
 		clear := args[0] == "unsync"
@@ -79,7 +83,7 @@ func runHerdr(stateDir string, args []string) {
 		return
 	}
 	if len(args) == 0 || args[0] != "setup" {
-		fatal(usageErr("herdr", "use setup, sync or unsync"))
+		fatal(usageErr("herdr", "use setup, migrate, sync or unsync"))
 	}
 	fs := newFlags("herdr setup")
 	dir, syncFleet := defineHerdrSetupFlags(fs)
@@ -167,4 +171,67 @@ func herdrCheck(home, stateDir string) check {
 		}
 	}
 	return c
+}
+
+type migrateOptions struct {
+	session, save, apply *string
+	dry                  *bool
+}
+
+func defineMigrateFlags(fs *flag.FlagSet) migrateOptions {
+	return migrateOptions{
+		session: fs.String("session", "", "Read this named Herdr TUI session"),
+		save:    fs.String("save", "", "Write a private migration plan without starting anything"),
+		apply:   fs.String("apply", "", "Start the terminals in a reviewed plan"),
+		dry:     fs.Bool("dry-run", false, "Preview only (the default)"),
+	}
+}
+
+func migrateHerdr(args []string) {
+	fs := newFlags("herdr migrate")
+	o := defineMigrateFlags(fs)
+	parseFlags("herdr migrate", fs, args)
+	noArgs("herdr migrate", fs.Args())
+	ctx := context.Background()
+	if *o.apply != "" {
+		if *o.save != "" || *o.session != "" {
+			fatal(usageErr("herdr migrate", "use --apply separately from --save and --session"))
+		}
+		plan, err := herdr.Load(*o.apply)
+		if err != nil {
+			fatal(err)
+		}
+		if *o.dry {
+			plan.Preview(os.Stdout)
+			return
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			fatal(err)
+		}
+		if err := plan.Apply(ctx, exe, os.Stdout); err != nil {
+			fatal(err)
+		}
+		return
+	}
+	if *o.save != "" && *o.dry {
+		fatal(usageErr("herdr migrate", "use --save or --dry-run"))
+	}
+	plan, err := herdr.Inspect(ctx, *o.session, os.Stdout)
+	if err != nil {
+		fatal(err)
+	}
+	plan.Preview(os.Stdout)
+	if len(plan.Panes) == 0 {
+		fmt.Println("No supported TUI panes found.")
+		return
+	}
+	if *o.save != "" {
+		if err := plan.Save(*o.save); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Review %s and fill in missing resume IDs. Exit the original agents, leave the TUI open, then run takt herdr migrate --apply %q.\n", *o.save, *o.save)
+	} else {
+		fmt.Println("Preview only. Save a plan with takt herdr migrate --save FILE.")
+	}
 }

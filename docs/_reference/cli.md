@@ -319,11 +319,36 @@ Usage:
   takt herdr setup [--templates DIR] [--sync]
   takt herdr sync
   takt herdr unsync
+  takt herdr migrate [options]
 
 Commands:
-  takt herdr sync    Refresh Herdr Core machines once
-  takt herdr unsync  Stop fleet sync
-  takt herdr setup   Install Herdr Core templates and agent session hooks
+  takt herdr migrate  Move Herdr TUI conversations into Herdr Core
+  takt herdr sync     Refresh Herdr Core machines once
+  takt herdr unsync   Stop fleet sync
+  takt herdr setup    Install Herdr Core templates and agent session hooks
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt herdr migrate
+
+Preview or save a local TUI session, then reopen its conversations in kept desktop tabs.
+
+Review the private JSON plan and supply any missing resume UUIDs. Exit the original agents before applying. Takt leaves active programs alone and opens fresh shells. Terminal history and permission overrides stay behind.
+
+```text
+Usage:
+  takt herdr migrate [--session NAME] [--dry-run | --save FILE]
+  takt herdr migrate --apply FILE [--dry-run]
+
+Migration:
+  --session NAME      Read this named Herdr TUI session
+  --dry-run           Preview only (the default)
+  --save FILE         Write a private migration plan without starting
+                      anything
+  --apply FILE        Start the terminals in a reviewed plan
 
 Global options:
   -h, --help          Print this help

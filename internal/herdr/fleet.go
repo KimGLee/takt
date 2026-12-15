@@ -81,7 +81,7 @@ func invoke(ctx context.Context, args ...string) ([]byte, error) {
 		if json.Unmarshal(data, &reply) == nil && reply.Error.Message != "" {
 			return nil, errors.New(reply.Error.Message)
 		}
-		return nil, fmt.Errorf("hc machine %s: %w", args[1], err)
+		return nil, fmt.Errorf("hc %s: %w", args[0], err)
 	}
 	return data, nil
 }
