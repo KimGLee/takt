@@ -239,7 +239,13 @@ func TestSnapshotsShipFromAnotherMachineAsBundles(t *testing.T) {
 	git("add", "-A")
 	git("commit", "-qm", "one")
 	first := git("rev-parse", "HEAD")
-	id := gitship.RepoID(repo)
+	// Use Git's top level for both checkouts, as ShipProject does.
+	// macOS temporary paths can begin with either /var or /private/var.
+	root, err := gitship.RepoRoot(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := gitship.RepoID(root)
 	bare := filepath.Join(c.stateDir, "repos", id+".git")
 	has := func(ref, sha string) {
 		t.Helper()
