@@ -304,6 +304,9 @@ func fleet(st model.StatusSummary, now time.Time) snapshot {
 			state = m.MachineState()
 		}
 		r := row{Group: model.MachineGroup(state), Host: machinePanelFor(*m), Kind: "machine", Cores: m.Cores, TotalMB: m.MemTotalMB, Title: clean(m.Name), Subtitle: join(m.OS, m.Arch, count(m.RunningJobs, "job")), Badge: clean(state), Highlight: state == model.StateReady}
+		if !m.Online && !m.AsleepSince.IsZero() {
+			r.At = m.AsleepSince.UnixMilli()
+		}
 		if m.AutoSleep {
 			r.Hint = "Auto-sleep"
 		}

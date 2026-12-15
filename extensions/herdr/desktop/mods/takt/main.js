@@ -129,7 +129,7 @@ function allocation(key, total, jobs, h, width, compact, t) {
 
 function strip(stats, width, t) {
   const box = v_flex().flex_none().p(7).gap(8).rounded(7).border_1().border_color(t.border);
-  const columns = width <= 640 ? (width < 300 ? 1 : 2) : Math.floor((width-48)/174);
+  const columns = width <= 640 ? (width < 300 ? 1 : 2) : Math.floor((width-48)/190);
   for (let i = 0; i < stats.length; i += columns) {
     const line = h_flex().gap(6).items_center();
     for (const m of stats.slice(i, i + columns)) {
@@ -143,6 +143,7 @@ function strip(stats, width, t) {
           .child(div().h(height(a)).bg("#66a8f3")));
       }
       line.child(h_flex().flex_1().min_w(0).gap(6).items_center().text_size(11)
+        .when(width > 640 && m !== stats[i], el => el.pl(10).border_l(1).border_color(t.border))
         .child(v_flex().flex_none().text_color(t.muted).text_size(7).children([...m.name].map(letter => div().h(7).child(letter))))
         .child(samples.length ? chart : div().h(1).w(39).bg(t.border))
         .child(v_flex().min_w(0).flex_1()
@@ -199,7 +200,11 @@ function lane(panel, machine, jobs, compact, width, t) {
     .child(div().size(8).rounded(4).bg(machine.highlight ? t.green : h?.readiness?.length ? t.amber : t.muted))
     .child(label(title).font_semibold().text_size(15))
     .when(!compact && !!h?.os, el => el.child(label(h.os).text_color(t.muted).text_size(12)))
-    .when(!machine.highlight, el => el.child(label(machine.badge).text_color(t.muted).text_size(12)));
+    .when(!h?.online, el => el.child(label("offline").rounded(4).px(6).bg(t.raised).text_color(t.amber).text_size(11)));
+  if (!machine.highlight && machine.badge !== "offline") {
+    const since = machine.at ? " since " + new Date(machine.at).toTimeString().slice(0,5) : "";
+    header.child(label(machine.badge + since).rounded(4).px(6).bg(t.raised).text_color(t.muted).text_size(11));
+  }
   if (compact && h?.online) header.child(label(jobs.length ? jobs.length + (jobs.length === 1 ? " job" : " jobs") : "Idle").text_color(t.muted));
   if (h?.can_wake && !panel.demo) header.child(button("wake-"+machine.title, "Wake", cx =>
     panel.machineAction(machine, "Wake", ["wake", machine.title], cx), t));
@@ -230,7 +235,7 @@ function lane(panel, machine, jobs, compact, width, t) {
   for (const item of machine.host?.readiness || []) block.child(div().text_color(t.amber).text_size(12).child(item));
   if (!compact) {
     if (machine.stats?.length) {
-      block.child(strip(machine.stats, width, t).when(width > 640, el => el.child(label(panel.drawers.has(machine.title) ? "Hide stats" : "Stats").text_right().text_size(11).text_color(t.muted))).id("stats-"+machine.title).cursor_pointer().on_click((_,cx) => {
+      block.child(strip(machine.stats, width, t).tooltip(panel.drawers.has(machine.title) ? "Hide stats" : "Show stats").id("stats-"+machine.title).cursor_pointer().on_click((_,cx) => {
         if (panel.drawers.has(machine.title)) panel.drawers.delete(machine.title);
         else panel.drawers.add(machine.title);
         cx.notify();
@@ -527,10 +532,17 @@ export default class Takt extends View {
     }).child(label((this.logOpen ? "▾ " : "▸ ") + "Event log").font_semibold())
       .child(label(matches.length + " " + (this.filter === "all" ? "recent" : this.filter) + " of the last " + jobs + (jobs === 1 ? " job" : " jobs")).flex_1().text_right().text_size(11).text_color(t.muted)));
     if (!this.logOpen) return box;
-    box.child(Input.new(this.search).h(32).flex_none().px(8).rounded(6).bg(t.background).text_color(t.foreground))
-      .child(h_flex().flex_wrap().gap(4).children(["All","Done","Failed","Cancelled"].map(name =>
+    const wide = this.width > 640;
+    const filters = wide ? h_flex().justify_between().items_center() : v_flex();
+    const search = Input.new(this.search).h(30).flex_none().px(8).rounded(6)
+      .border_1().border_color(t.border).bg(t.surface).text_color(t.foreground);
+    if (wide) search.w(250);
+    filters.gap(6).child(search).child(h_flex().flex_wrap().gap(4)
+      .children(["All","Done","Failed","Cancelled"].map(name =>
         button("filter-"+name, name, cx => { this.filter = name.toLowerCase(); cx.notify(); }, t)
-          .when(this.filter === name.toLowerCase(), el => el.bg(t.raised).text_color(t.accent)))));
+          .border_1().border_color(t.border).text_size(11)
+          .when(this.filter === name.toLowerCase(), el => el.bg(t.raised).text_color(t.amber)))));
+    box.child(filters);
     if (!matches.length) box.child(label("No matching jobs").text_color(t.muted));
     for (const j of matches) {
       const time = new Date(j.at).toTimeString().slice(0,8);
@@ -653,7 +665,8 @@ export default class Takt extends View {
       this.fetchData(cx);
     }
     const t = palette(), slim = this.width < 300;
-    const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : 16);
+    const wideFleet = this.width > 980 && this.view === "fleet";
+    const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : wideFleet ? 28 : 16);
     if (this.pending) content.child(this.confirmation(t));
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);
     if (!this.pending && message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
@@ -664,7 +677,7 @@ export default class Takt extends View {
     return v_flex().id("takt").size_full().min_h(0).overflow_hidden().bg(t.surface)
       .text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { this.width = s.width; cx.notify(); })
-      .child(h_flex().flex_none().pt(8).px(slim ? 8 : 14).gap(2).items_center()
+      .child(h_flex().flex_none().pt(wideFleet ? 16 : 8).px(slim ? 8 : wideFleet ? 26 : 14).gap(2).items_center()
         .when(this.docked, el => el.child(div().mr(6).tooltip("Takt").child(image("mods/takt/mark-" + (t.dark ? "dark" : "light") + ".svg").size(24))))
         .children(views.map(view =>
         button(view, view[0].toUpperCase() + view.slice(1), cx => {
@@ -676,7 +689,7 @@ export default class Takt extends View {
           .when(this.view !== view, e => e.text_color(t.muted))))
         .when(this.width >= 330 && this.view === "fleet" && !!this.data && !this.pending,
           el => el.child(this.controls(t)))
-        .when(this.view === "fleet", el => el.pb(8).border_b(1).border_color(t.border)))
+        .when(this.view === "fleet", el => el.pb(wideFleet ? 16 : 8).border_b(1).border_color(t.border)))
       .child(div().flex_1().min_h(0).relative().mt(9).child(content))
       .when(this.view === "accounts", root => root.child(h_flex().flex_none().px(15).h(37).items_center().gap(6).border_t(1).border_color(t.border).text_size(12)
         .child(label(this.notice || this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))

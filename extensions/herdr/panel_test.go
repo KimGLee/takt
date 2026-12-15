@@ -305,6 +305,9 @@ func TestDashboardDetails(t *testing.T) {
 		t.Fatal(s, err)
 	}
 	m := model.MachineStatus{Machine: model.Machine{AsleepSince: now}}
+	if got := fleet(model.StatusSummary{Machines: []model.MachineStatus{m}}, now); got.Rows[0].At != now.UnixMilli() {
+		t.Fatal("missing sleep time")
+	}
 	if !machinePanelFor(m).CanWake {
 		t.Fatal("missing wake action")
 	}
