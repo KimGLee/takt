@@ -296,3 +296,11 @@ func TestExecutionPolicyShipment(t *testing.T) {
 		}
 	}
 }
+
+func TestShipReportsUnreachableCoordinatorBeforeMissingSandbox(t *testing.T) {
+	j := model.Job{WorkDir: t.TempDir(), Command: "true"}
+	err := NewClient(t.TempDir()).Ship(t.Context(), &j)
+	if !Unreachable(err) || !strings.Contains(err.Error(), "coordinator capabilities") || j.SnapshotRef != "" {
+		t.Fatalf("ship: %v, ref=%q", err, j.SnapshotRef)
+	}
+}

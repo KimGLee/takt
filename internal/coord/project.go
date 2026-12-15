@@ -17,6 +17,20 @@ import (
 	"takt.now/takt/internal/secrets"
 )
 
+// Ship checks the fleet before inspecting the project. A failed probe
+// must not look like a fleet without an MXC worker or an image.
+func (cl *Client) Ship(ctx context.Context, j *model.Job) error {
+	machines, err := cl.Machines(ctx)
+	if err != nil {
+		return fmt.Errorf("cannot check coordinator capabilities: %w", err)
+	}
+	sealed, err := ShipProject(ctx, cl, machines, j)
+	if err == nil {
+		j.SealedSecrets = sealed
+	}
+	return err
+}
+
 // ShipProject ships a clean checkout for the selected OS or project image.
 // Local execution requires an explicit request. A shipment failure must
 // never change the selected environment.

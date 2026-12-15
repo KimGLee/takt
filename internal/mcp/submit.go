@@ -201,14 +201,12 @@ func submitJob(ctx context.Context, client *coord.Client, in SubmitInput, reques
 		notes = append(notes, hint)
 	}
 	if !job.Here {
-		machines, _ := client.Machines(ctx)
 		shipCtx, shipped := coord.WithNotes(ctx)
-		sealed, err := coord.ShipProject(shipCtx, client, machines, &job)
+		err := client.Ship(shipCtx, &job)
 		notes = appendNew(notes, shipped.Lines()...)
 		if err != nil {
 			return model.Job{}, notes, err
 		}
-		job.SealedSecrets = sealed
 	}
 	// A --here job gets the session's display, bus and compositor (the MCP
 	// server runs in the agent's session and has them).

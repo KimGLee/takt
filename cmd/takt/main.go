@@ -863,12 +863,9 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 		fmt.Fprintln(os.Stderr, "takt: "+hint)
 	}
 	if !jobReq.Here {
-		machines, _ := client.Machines(context.Background())
-		sealed, shipErr := coord.ShipProject(context.Background(), client, machines, &jobReq)
-		if shipErr != nil {
-			fatal(shipErr)
+		if err := client.Ship(context.Background(), &jobReq); err != nil {
+			fatal(err)
 		}
-		jobReq.SealedSecrets = sealed
 	}
 	// A --here job Takt's worker here can't run (a Windows service account
 	// in the person's folder) is refused now, not lost on the worker.
