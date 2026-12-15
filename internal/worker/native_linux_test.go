@@ -31,7 +31,7 @@ func TestLinuxShippedCheckout(t *testing.T) {
 			}
 			if mode == "sandbox" {
 				req.Features = []string{"linux-sandbox", "mxc"}
-				if os.Getenv("TAKT_MXC") == "" {
+				if !mxcConfigured() {
 					if res := RunExec(t.Context(), req, &out); !strings.Contains(res.InfraError, "TAKT_MXC") {
 						t.Fatal(res)
 					}
@@ -52,7 +52,7 @@ func TestLinuxShippedCheckout(t *testing.T) {
 }
 
 func TestMXCStopsChildrenAndPreservesExit(t *testing.T) {
-	if os.Getenv("TAKT_MXC") == "" {
+	if !mxcConfigured() {
 		t.Skip("requires real MXC helper")
 	}
 	t.Setenv("TAKT_CACHE_DIR", t.TempDir())
@@ -85,7 +85,7 @@ func TestMXCStopsChildrenAndPreservesExit(t *testing.T) {
 }
 
 func TestMXCMemoryScope(t *testing.T) {
-	if os.Getenv("TAKT_MXC") == "" || !systemdScopes() {
+	if !mxcConfigured() || !systemdScopes() {
 		t.Skip("requires MXC and systemd scopes")
 	}
 	t.Setenv("TAKT_CACHE_DIR", t.TempDir())

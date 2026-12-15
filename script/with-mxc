@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Stage only the current target's helper for go:embed. An existing stage
+# belongs to another build, so fail without touching it.
+set -euo pipefail
+src=${1:?directory with the target adapter}
+shift
+stage=internal/worker/mxcbin
+mkdir "$stage"
+trap 'rm -f "$stage/takt-mxc" "$stage/takt_mxc_check.exe"; rmdir "$stage"' EXIT
+if [[ ${GOOS:-$(go env GOOS)} == windows ]]; then
+  test -s "$src/takt_mxc_check.exe"
+  cp "$src/takt_mxc_check.exe" "$stage/"
+  cp "$src/takt-mxc.exe" "$stage/takt-mxc"
+else
+  cp "$src/takt-mxc" "$stage/takt-mxc"
+fi
+test -s "$stage/takt-mxc"
+GOFLAGS="${GOFLAGS:-} -tags=takt_mxc" "$@"

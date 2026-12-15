@@ -195,7 +195,7 @@ func nativeMacEnabled() bool {
 
 // A VM-enabled Mac may also offer MXC without offering bare host jobs.
 func macSandboxEnabled() bool {
-	if !nativeMacSupported() || os.Getenv("TAKT_MXC") == "" {
+	if !nativeMacSupported() || !mxcConfigured() {
 		return false
 	}
 	setting := readCapabilities().MacOSVMs

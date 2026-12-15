@@ -35,7 +35,7 @@ var static struct {
 func computeStaticProbe() staticProbe {
 	features := probeFeatures()
 	if runtime.GOOS != "darwin" || slices.Contains(features, "macos") {
-		if _, err := mxcHelper(context.Background()); err == nil {
+		if err := ProbeMXC(context.Background()); err == nil {
 			features = append(features, "mxc")
 			if runtime.GOOS == "linux" {
 				features = append(features, "linux-sandbox")

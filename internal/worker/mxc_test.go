@@ -2,7 +2,6 @@ package worker
 
 import (
 	"bytes"
-	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -11,7 +10,7 @@ import (
 // Run against an actual SDK installation. Exercise checkout, the platform's
 // process supervisor and the helper protocol together.
 func TestMXCShippedJob(t *testing.T) {
-	if os.Getenv("TAKT_MXC") == "" {
+	if !mxcConfigured() {
 		t.Skip("set TAKT_MXC to the adapter")
 	}
 	t.Setenv("TAKT_CACHE_DIR", t.TempDir())

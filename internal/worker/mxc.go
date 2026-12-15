@@ -4,20 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 )
 
-// The worker owner supplies an absolute path. Never resolve a helper from
-// the checkout or a job's PATH. Probe again at dispatch after placement.
+// ProbeMXC runs the same check as the worker under the caller's account.
+func ProbeMXC(ctx context.Context) error {
+	_, err := mxcHelper(ctx)
+	return err
+}
+
+// Never resolve a helper from the checkout or a job's PATH.
+// Probe again at dispatch after placement.
 func mxcHelper(ctx context.Context) (string, error) {
-	path := os.Getenv("TAKT_MXC")
-	if !filepath.IsAbs(path) {
-		return "", fmt.Errorf("MXC requires an absolute TAKT_MXC helper path on this worker")
+	path, err := adapterPath()
+	if err != nil {
+		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
