@@ -1,0 +1,390 @@
+package accounts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"takt.now/takt/internal/filelock"
+)
+
+const freshness = 5 * time.Minute
+
+// Only short display fields can reach a remote client. Values elsewhere in
+// provider output, including authentication errors, stay out of both cache
+// and UI. Never treat missing limits as an unused account.
+var label = regexp.MustCompile(`^[\pL\pN ._+()/-]{1,48}$`)
+
+func display(v string) string {
+	if label.MatchString(v) {
+		return v
+	}
+	return ""
+}
+
+func stamp(t time.Time) string {
+	if t.IsZero() || t.Year() > 9999 || t.Year() < 1970 {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func unix(seconds int64) string {
+	if seconds <= 0 {
+		return ""
+	}
+	return stamp(time.Unix(seconds, 0))
+}
+
+func instant(value string) time.Time {
+	t, _ := time.Parse(time.RFC3339, value)
+	return t
+}
+
+func (u *Usage) clean() bool {
+	if len(u.Windows) == 0 || len(u.Windows) > 32 {
+		return false
+	}
+	u.Plan = display(u.Plan)
+	for i, w := range u.Windows {
+		if display(w.Name) == "" || w.Used < 0 || w.Used > 100 {
+			return false
+		}
+		if w.Reset != "" {
+			u.Windows[i].Reset = stamp(instant(w.Reset))
+			if u.Windows[i].Reset == "" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (u Usage) fresh(now time.Time) bool {
+	age := now.Sub(instant(u.Updated))
+	if age < 0 || age >= freshness || len(u.Windows) == 0 {
+		return false
+	}
+	for _, w := range u.Windows {
+		if w.Reset != "" && !instant(w.Reset).After(now) {
+			return false
+		}
+	}
+	return true
+}
+
+type cache struct {
+	Usage
+	Checked string `json:"checked"`
+	Failed  bool   `json:"failed,omitempty"`
+}
+
+func (s store) cachePath(a agent, id string) string {
+	return filepath.Join(s.dir(a), "usage-"+id+".json")
+}
+
+func (s store) cached(a agent, id string) cache {
+	var c cache
+	if read(s.cachePath(a, id), &c) != nil {
+		return cache{}
+	}
+	if !c.clean() {
+		c.Usage = Usage{}
+	}
+	c.Updated = stamp(instant(c.Updated))
+	c.Checked = stamp(instant(c.Checked))
+	return c
+}
+
+// Each refresh is bounded independently of a provider's response. Launches
+// never wait for another process' probe. Refresh and switch use different
+// locks so selecting an account doesn't wait for a slow network.
+func (s store) collect(ctx context.Context, a agent, p profile, force bool) Account {
+	c := s.cached(a, p.ID)
+	now := time.Now()
+	if p.ID == "primary" {
+		if x, ok := s.omarchyUsage(a); ok && instant(x.Updated).After(instant(c.Updated)) {
+			c = x
+		}
+	}
+	canProbe := a.id == "codex" || a.id == "agy"
+	age := now.Sub(instant(c.Checked))
+	if canProbe && (force || age < 0 || age >= freshness) {
+		path := s.cachePath(a, p.ID)
+		if os.MkdirAll(s.dir(a), 0700) == nil {
+			if unlock, ok := filelock.TryLock(path + ".lock"); ok {
+				defer unlock()
+				if newer := s.cached(a, p.ID); instant(newer.Checked).After(instant(c.Checked)) {
+					c = newer
+				}
+				if force || time.Since(instant(c.Checked)) >= freshness {
+					v, err := s.probe(ctx, a, p)
+					now = time.Now()
+					c.Checked = stamp(now)
+					c.Failed = err != nil || !v.clean()
+					if !c.Failed {
+						v.Updated = c.Checked
+						c.Usage = v
+					}
+					if ctx.Err() == nil {
+						_ = s.saveUsage(a, p, c)
+					}
+				}
+			}
+		}
+	}
+	acct := c.account(p.ID, p.ID, now)
+	if len(acct.Windows) == 0 {
+		switch a.id {
+		case "claude":
+			acct.Warning = "Waiting for Claude status line usage or Omarchy."
+		case "codex":
+			acct.Warning = "Usage unavailable. Check Codex sign-in and app-server."
+		case "agy":
+			acct.Warning = "Usage unavailable. Check agy login and agy usage --json."
+		default:
+			acct.Warning = "No usage record. Connect Omarchy or takt accounts record."
+		}
+	}
+	return acct
+}
+
+func (c cache) account(id, name string, now time.Time) Account {
+	if c.Windows == nil {
+		c.Windows = []Window{}
+	}
+	acct := Account{ID: id, Name: name, Usage: c.Usage, Stale: c.Failed || !c.fresh(now)}
+	if acct.Stale {
+		acct.Warning = "Showing the last known limits."
+	}
+	if len(c.Windows) == 0 {
+		acct.Warning = "Waiting for usage."
+	}
+	return acct
+}
+
+// A provider may have been removed or replaced while its probe ran. Don't
+// save a result for a different profile or replace newer status line data.
+func (s store) saveUsage(a agent, p profile, c cache) error {
+	dir := s.dir(a)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	unlock, err := filelock.Lock(filepath.Join(dir, ".lock"))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	r, err := s.load(a)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(r.Profiles, p) {
+		return errors.New("profile changed during refresh")
+	}
+	if instant(s.cached(a, p.ID).Updated).After(instant(c.Checked)) {
+		return nil
+	}
+	return write(s.cachePath(a, p.ID), c)
+}
+
+// choose uses only fresh, unambiguous exhaustion and never crosses providers.
+// A model-specific cap alone does not mean the whole account is exhausted.
+func (v Provider) choose() string {
+	exhausted := false
+	for _, a := range v.Accounts {
+		if a.ID == v.Active && !a.Stale {
+			for _, w := range a.Windows {
+				if w.Used >= 100 && w.Reset != "" && general(w.Name) {
+					exhausted = true
+				}
+			}
+		}
+	}
+	if !v.Auto || !exhausted {
+		return v.Active
+	}
+	for _, a := range v.Accounts {
+		if a.ID == v.Active || a.Stale || len(a.Windows) == 0 {
+			continue
+		}
+		ready := false
+		for _, w := range a.Windows {
+			if w.Used >= 100 {
+				ready = false
+				break
+			}
+			if w.Reset != "" && general(w.Name) {
+				ready = true
+			}
+		}
+		if ready {
+			return a.ID
+		}
+	}
+	return v.Active
+}
+
+func general(name string) bool {
+	switch name {
+	case "Session", "Weekly", "Daily", "Monthly", "Spend limit":
+		return true
+	}
+	return false
+}
+
+func (s store) inspect(ctx context.Context, a agent, r registry, force bool) (Provider, error) {
+	v := Provider{ID: a.id, Name: a.name, Active: r.Active, Auto: r.Auto, Switchable: len(r.Profiles) > 1, AutoSupported: len(r.Profiles) > 1,
+		Impact: "New Takt launches only. Running sessions keep their profile.", Accounts: make([]Account, len(r.Profiles))}
+	var group sync.WaitGroup
+	// Do not start a fleet of CLI processes for a long list of profiles.
+	slots := make(chan struct{}, 2)
+	for i, p := range r.Profiles {
+		group.Go(func() {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+				v.Accounts[i] = s.collect(ctx, a, p, force)
+			case <-ctx.Done():
+				v.Accounts[i] = s.cached(a, p.ID).account(p.ID, p.ID, time.Now())
+			}
+		})
+	}
+	group.Wait()
+	if next := v.choose(); next != v.Active && ctx.Err() == nil {
+		err := s.edit(a, func(current *registry) error {
+			if current.Auto && current.Active == v.Active && slices.Equal(current.Profiles, r.Profiles) {
+				current.Active = next
+			}
+			v.Active = current.Active
+			return nil
+		})
+		if err != nil {
+			return v, err
+		}
+	}
+	return v, nil
+}
+
+func (s store) present(a agent) bool {
+	for _, path := range []string{filepath.Join(s.dir(a), "profiles.json"), s.cachePath(a, "primary"), s.homeFor(a, profile{})} {
+		if _, err := os.Stat(path); err == nil {
+			return true
+		}
+	}
+	if x, ok := s.omarchyUsage(a); ok && len(x.Windows) > 0 {
+		return true
+	}
+	bin := a.id
+	if bin == "cursor" {
+		bin = "agent"
+	}
+	_, err := exec.LookPath(bin)
+	return err == nil
+}
+
+// List also runs the opt-in automatic switch policy while a panel is open.
+// The common path reads a local cache without starting an agent or a job.
+func List(ctx context.Context, refresh bool) (Snapshot, error) {
+	s, err := open()
+	if err != nil {
+		return Snapshot{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	views := make([]Provider, len(agents))
+	failures := make([]error, len(agents))
+	var group sync.WaitGroup
+	for i, a := range agents {
+		group.Go(func() {
+			if view, ok := s.omarchy(a); ok {
+				views[i] = view
+				return
+			}
+			if !s.present(a) {
+				return
+			}
+			r, err := s.load(a)
+			if err != nil {
+				failures[i] = err
+				return
+			}
+			views[i], failures[i] = s.inspect(ctx, a, r, refresh)
+		})
+	}
+	group.Wait()
+	snap := Snapshot{Providers: []Provider{}}
+	for i, v := range views {
+		if failures[i] != nil {
+			return Snapshot{}, fmt.Errorf("%s: %w", agents[i].name, failures[i])
+		}
+		if v.ID != "" {
+			snap.Providers = append(snap.Providers, v)
+		}
+	}
+	return snap, nil
+}
+
+func (s store) profile(a agent, id string) (profile, error) {
+	r, err := s.load(a)
+	if err != nil {
+		return profile{}, err
+	}
+	if id == "" {
+		id = s.profileID(a)
+	}
+	i := r.index(id)
+	if i < 0 {
+		return profile{}, errors.New("unregistered account profile")
+	}
+	return r.Profiles[i], nil
+}
+
+// Record accepts a normalized sample from a local adapter, or Claude Code's
+// official statusLine event. Only the meter fields are persisted.
+func Record(providerID, id string, b []byte) (Usage, error) {
+	a, err := provider(providerID)
+	if err != nil {
+		return Usage{}, err
+	}
+	s, err := open()
+	if err != nil {
+		return Usage{}, err
+	}
+	p, err := s.profile(a, id)
+	if err != nil {
+		return Usage{}, err
+	}
+	u, err := decodeSample(a, b)
+	if err != nil {
+		return Usage{}, err
+	}
+	if len(u.Windows) == 0 && a.id == "claude" {
+		return Usage{}, nil
+	}
+	if !u.clean() {
+		return Usage{}, errors.New("invalid usage sample")
+	}
+	u.Updated = stamp(time.Now())
+	return u, s.saveUsage(a, p, cache{Usage: u, Checked: u.Updated})
+}
+
+func (u Usage) String() string {
+	var meters []string
+	for _, w := range u.Windows {
+		line := fmt.Sprintf("%s %.0f%%", w.Name, w.Used)
+		if w.Reset != "" {
+			line += " (resets " + w.Reset + ")"
+		}
+		meters = append(meters, line)
+	}
+	return strings.Join(meters, "  ")
+}

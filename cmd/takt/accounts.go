@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"takt.now/takt/internal/accounts"
+)
+
+func runAccounts(args []string) {
+	action := "list"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		action, args = args[0], args[1:]
+	}
+	switch action {
+	case "list", "refresh":
+		fs := newFlags("accounts")
+		asJSON := defineJSONFlag(fs)
+		parseFlags("accounts", fs, args)
+		noArgs("accounts", fs.Args())
+		snapshot, err := accounts.List(context.Background(), action == "refresh")
+		if err != nil {
+			fatal(err)
+		}
+		if *asJSON {
+			printJSON(snapshot)
+			return
+		}
+		if len(snapshot.Providers) == 0 {
+			fmt.Println("No agent profiles found on this machine.")
+		}
+		for _, p := range snapshot.Providers {
+			fmt.Print(p.Name)
+			if p.Auto {
+				fmt.Print(" (automatic switching on)")
+			}
+			fmt.Println()
+			for _, a := range p.Accounts {
+				prefix := " "
+				if p.Active == a.ID {
+					prefix = "*"
+				}
+				fmt.Printf(" %s %s", prefix, a.ID)
+				if a.Name != a.ID {
+					fmt.Print(" ", a.Name)
+				}
+				if a.Plan != "" {
+					fmt.Print(" ", a.Plan)
+				}
+				if len(a.Windows) > 0 {
+					fmt.Print("  ", a.Usage.String())
+				}
+				if a.Warning != "" {
+					fmt.Print("  ", a.Warning)
+				}
+				fmt.Println()
+			}
+			if p.Switchable {
+				fmt.Println("   " + p.Impact)
+			}
+		}
+	case "add":
+		if len(args) < 2 {
+			fatal(usageErr("accounts", "give the provider and new account name"))
+		}
+		fs := newFlags("accounts")
+		home := fs.String("home", "", "Use an existing agent profile directory")
+		bin := fs.String("bin", "", "Use an account-specific launcher")
+		parseFlags("accounts", fs, args[2:])
+		noArgs("accounts", fs.Args())
+		dir, err := accounts.Add(args[0], args[1], *home, *bin)
+		if err != nil {
+			fatal(err)
+		}
+		if dir != "" {
+			fmt.Println("Profile directory", dir)
+		}
+		fmt.Printf("Select with takt accounts use %s %s, then sign in through the agent.\n", args[0], args[1])
+	case "remove", "order", "use", "auto":
+		if len(args) < 2 {
+			fatal(usageErr("accounts", "give the provider and account name or setting"))
+		}
+		if err := accounts.Change(action, args[0], args[1:]); err != nil {
+			fatal(err)
+		}
+		if action == "remove" {
+			fmt.Println("Removed the account from Takt. Its files are unchanged.")
+		}
+	case "record":
+		if len(args) < 1 || len(args) > 2 {
+			fatal(usageErr("accounts", "give a provider and optionally an account name"))
+		}
+		id := ""
+		if len(args) == 2 {
+			id = args[1]
+		}
+		data, err := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
+		if err != nil || len(data) > 1<<20 {
+			fatal(usageErr("accounts", "expected a usage record of at most 1 MiB"))
+		}
+		usage, err := accounts.Record(args[0], id, data)
+		if err != nil {
+			fatal(err)
+		}
+		if len(usage.Windows) > 0 {
+			fmt.Println(usage.String())
+		}
+	default:
+		fatal(usageErr("accounts", "choose list, refresh, add, remove, use, auto, order or record"))
+	}
+}

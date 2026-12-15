@@ -3,9 +3,9 @@ name: Agent sessions
 on:
   push:
     branches: [main]
-    paths: [internal/protect/**, internal/darwinproc/**, internal/winjob/**, internal/scratch/**, cmd/takt/protect.go, cmd/takt/hook.go, go.mod, go.sum, .github/workflows/agent-sessions.yml]
+    paths: [internal/accounts/**, internal/protect/**, internal/darwinproc/**, internal/winjob/**, internal/scratch/**, cmd/takt/protect.go, cmd/takt/hook.go, go.mod, go.sum, .github/workflows/agent-sessions.yml]
   pull_request:
-    paths: [internal/protect/**, internal/darwinproc/**, internal/winjob/**, internal/scratch/**, cmd/takt/protect.go, cmd/takt/hook.go, go.mod, go.sum, .github/workflows/agent-sessions.yml]
+    paths: [internal/accounts/**, internal/protect/**, internal/darwinproc/**, internal/winjob/**, internal/scratch/**, cmd/takt/protect.go, cmd/takt/hook.go, go.mod, go.sum, .github/workflows/agent-sessions.yml]
   workflow_dispatch:
 
 permissions:
@@ -25,4 +25,4 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Exercise process limits and scratch cleanup
-        run: go test -v ./internal/protect ./internal/scratch
+        run: go test -v ./internal/protect ./internal/scratch ./internal/accounts

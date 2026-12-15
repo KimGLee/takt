@@ -1,0 +1,187 @@
+package accounts
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Consume Omarchy's display records, never its credential store. If Omarchy
+// already manages several logins, it stays the sole owner of their selection.
+type usageRecord struct {
+	ID, Label, Plan, TierLabel string
+	Limits                     []struct {
+		Title, Label string
+		Percent      *float64
+		ResetsAt     string
+	}
+	Active, Stale, LimitsStale bool
+	FetchedAt, LimitsFetchedAt int64
+	Accounts                   []usageRecord
+}
+
+func (r usageRecord) meter() cache {
+	c := cache{Failed: r.Stale || r.LimitsStale}
+	fetched := max(r.FetchedAt, r.LimitsFetchedAt)
+	if fetched > 0 {
+		c.Updated = stamp(time.UnixMilli(fetched))
+		c.Checked = c.Updated
+	}
+	c.Plan = r.Plan
+	if c.Plan == "" {
+		c.Plan = r.TierLabel
+	}
+	for _, limit := range r.Limits {
+		if limit.Percent == nil {
+			continue
+		}
+		name := limit.Title
+		if name == "" {
+			name = limit.Label
+		}
+		c.Windows = append(c.Windows, Window{name, *limit.Percent * 100, limit.ResetsAt})
+	}
+	if !c.clean() {
+		return cache{}
+	}
+	return c
+}
+
+func (s store) omarchyUsage(a agent) (cache, bool) {
+	var r usageRecord
+	if read(filepath.Join(s.state, "usage", a.id+".json"), &r) != nil || len(r.Accounts) > 1 {
+		return cache{}, false
+	}
+	return r.meter(), true
+}
+
+type omarchyRegistry struct {
+	Active, Seated string
+	Accounts       []struct {
+		ID, Label, Plan, Home string
+		Primary               bool
+	}
+}
+
+func (s store) omarchyProfiles(a agent) (omarchyRegistry, bool) {
+	var reg omarchyRegistry
+	if a.id != "claude" && a.id != "codex" && a.id != "grok" {
+		return reg, false
+	}
+	if read(filepath.Join(s.state, "accounts", a.id+".json"), &reg) != nil || len(reg.Accounts) < 2 {
+		return reg, false
+	}
+	active := false
+	for _, p := range reg.Accounts {
+		if !validID.MatchString(p.ID) || p.ID == "next" {
+			return reg, false
+		}
+		if p.ID == reg.Active {
+			active = true
+		}
+		if p.Primary && reg.Seated == "" {
+			reg.Seated = p.ID
+		}
+	}
+	return reg, active
+}
+
+// Herdr can start a binary directly, skipping Omarchy's PATH dispatcher.
+// Pin the same home as omarchy-agent-account-home. Claude's seated account
+// uses the implicit default so it still reads ~/.claude.json. Omarchy can
+// defer seating a different login while a running session needs its files.
+func (s store) applyOmarchy(a agent, r omarchyRegistry) (string, error) {
+	pin := "OMARCHY_AGENT_" + strings.ToUpper(a.id) + "_HOME"
+	dir, pinned := os.LookupEnv(pin)
+	if explicit := os.Getenv(a.env); explicit != "" {
+		dir, pinned = explicit, true
+	}
+	if dir == s.homeFor(a, profile{}) {
+		dir = ""
+	}
+	for _, p := range r.Accounts {
+		home := p.Home
+		if p.Primary {
+			home = ""
+		}
+		if a.id == "claude" {
+			if p.ID == r.Seated {
+				home = ""
+			} else if p.Primary {
+				home = filepath.Join(s.state, "accounts", "claude", ".primary")
+			}
+		}
+		if pinned && dir != home || !pinned && p.ID != r.Active {
+			continue
+		}
+		if home != "" {
+			if info, err := os.Stat(home); !filepath.IsAbs(home) || err != nil || !info.IsDir() {
+				return "", errors.New("missing Omarchy account directory, check omarchy agent account list")
+			}
+			if err := os.Setenv(a.env, home); err != nil {
+				return "", err
+			}
+		} else if !p.Primary && !(a.id == "claude" && p.ID == r.Seated) {
+			return "", errors.New("missing Omarchy account home")
+		}
+		return p.ID, os.Setenv(pin, home)
+	}
+	// Explicit, unregistered homes are the caller's choice.
+	return "", nil
+}
+
+func (s store) omarchy(a agent) (Provider, bool) {
+	reg, ok := s.omarchyProfiles(a)
+	if !ok {
+		return Provider{}, false
+	}
+	var record usageRecord
+	_ = read(filepath.Join(s.state, "usage", a.id+".json"), &record)
+	_, err := exec.LookPath("omarchy-agent-account-use")
+	view := Provider{ID: a.id, Name: a.name, Active: reg.Active, Switchable: err == nil, Impact: "Changes the Omarchy default for new sessions."}
+	if a.id == "claude" {
+		view.Impact = "Omarchy may switch running Claude sessions on their next message."
+	}
+	for _, profile := range reg.Accounts {
+		name := display(profile.Label)
+		if name == "" {
+			name = profile.ID
+		}
+		var c cache
+		for _, x := range record.Accounts {
+			if x.ID == profile.ID {
+				c = x.meter()
+				break
+			}
+		}
+		if c.Plan == "" {
+			c.Plan = display(profile.Plan)
+		}
+		view.Accounts = append(view.Accounts, c.account(profile.ID, name, time.Now()))
+	}
+	return view, true
+}
+
+func (v Provider) switchTo(home, id string) error {
+	for _, account := range v.Accounts {
+		if account.ID != id {
+			continue
+		}
+		if v.Active == id {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "omarchy-agent-account-use", v.ID, id)
+		cmd.Dir = home
+		if !filepath.IsAbs(cmd.Path) || cmd.Run() != nil {
+			return errors.New("Omarchy could not confirm the switch, check omarchy agent account list before retrying")
+		}
+		return nil
+	}
+	return errors.New("unknown Omarchy account")
+}
