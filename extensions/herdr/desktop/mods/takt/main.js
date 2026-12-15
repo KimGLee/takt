@@ -105,12 +105,28 @@ export default class Takt extends View {
     if (auto ? typeof r.auto !== "boolean" : !r.switch || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account)) return;
     const mode = r.auto ? "off" : "on";
     this.pending = {
-      token: this.token, host: this.host, impact: r.impact,
+      token: this.token, host: this.host, impact: r.impact, expires: Date.now() + 30000,
       title: auto ? "Turn " + r.title + " auto switch " + mode + "?"
         : "Switch " + r.title + " to " + (r.subtitle || r.account) + "?",
       args: auto ? ["accounts", "auto", r.provider, mode] : ["accounts", "use", r.provider, r.account]
     };
+    this.watchConfirmation(this.pending, cx);
     cx.notify();
+  }
+
+  // A split in another space stops rendering. Check the target during
+  // confirmation only, so returning to that split cannot revive a prompt.
+  watchConfirmation(action, cx) {
+    cx.timer.after(200, cx => {
+      if (this.pending !== action) return;
+      if (target() !== action.host || Date.now() >= action.expires) {
+        this.pending = null;
+        this.due = 0;
+        cx.notify();
+      } else {
+        this.watchConfirmation(action, cx);
+      }
+    });
   }
 
   confirmation(t) {
@@ -124,7 +140,7 @@ export default class Takt extends View {
         .child(button("confirm", "Confirm", cx => {
           if (this.pending !== action) return;
           this.pending = null;
-          this.fetchData(cx, action);
+          if (Date.now() < action.expires) this.fetchData(cx, action);
           cx.notify();
         }, t).text_color(t.accent).bg(t.background)));
   }
