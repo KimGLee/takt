@@ -53,7 +53,7 @@ Over MCP, `run` takes `job` instead of `command`: `{"job": "test", "work_dir": "
 | Key | Description |
 | :--- | :--- |
 | `image` | The image Linux jobs run in: an image name, a Dockerfile path, or `.devcontainer`. Leave it out to detect `.devcontainer/`, then a root `Dockerfile`. A devcontainer's compose services start beside the job as sidecars. A job's output says in one line when a built image is ready (`takt: image ready (all 9 steps cached, 0.4s)`); a failed build prints its whole log. |
-| `prepare` | A command run before each job, inside its image or macOS VM. A failure fails the job. |
+| `prepare` | A command run before each job, in the same environment as the job. A failure fails the job. |
 | `secrets` | Secrets every job gets. See [Secrets](#secrets). |
 | `windows` | What the project's Windows jobs need. See [Windows jobs](#windows-jobs). |
 | `with` | Other local git repositories every job builds against, one or a list, relative to `takt.yml`'s folder or absolute. See [Build against another local repository](#build-against-another-local-repository). |

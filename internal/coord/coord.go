@@ -1078,6 +1078,7 @@ func (c *Coordinator) runJob(j model.Job, m model.Machine) {
 	}
 	memOrigin, memAsked := memCapOrigin(j, capMem, history)
 	req := worker.ExecRequest{
+		NativeMac:     m.OS == "darwin" && m.HasFeature("macos-native") && j.VM == "" && j.SnapshotRef != "" && j.Container == nil && RunsOnMac(j.Needs.Features),
 		JobID:         j.ID,
 		SentAt:        time.Now(),
 		Attempt:       j.Attempt(),
@@ -2085,6 +2086,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			AutoSleep   *bool `json:"auto_sleep"`
 			Interactive *bool `json:"interactive"`
 			WindowsVMs  *bool `json:"windows_vms"`
+			MacNative   *bool `json:"macos_native"`
 			MacOSVMs    *bool `json:"macos_vms"`
 			LinuxVM     *bool `json:"linux_vm"`
 			// The values beside the switches; 0 is Takt's own again.
@@ -2099,6 +2101,10 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, err.Error(), 400)
+			return
+		}
+		if in.MacNative != nil && in.MacOSVMs != nil {
+			http.Error(w, "choose one macOS execution mode", http.StatusBadRequest)
 			return
 		}
 		if in.Submit != nil && remote {
@@ -2125,7 +2131,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		if (in.InteractiveKeepCores != nil || in.InteractiveKeepMemMB != nil) && err == nil {
 			err = c.SetInteractiveKeep(r.PathValue("name"), in.InteractiveKeepCores, in.InteractiveKeepMemMB, from)
 		}
-		for key, on := range map[string]*bool{"windows_vms": in.WindowsVMs, "macos_vms": in.MacOSVMs, "linux_vm": in.LinuxVM} {
+		for key, on := range map[string]*bool{"windows_vms": in.WindowsVMs, "macos_native": in.MacNative, "macos_vms": in.MacOSVMs, "linux_vm": in.LinuxVM} {
 			if on != nil && err == nil {
 				err = c.SetCapabilityFrom(r.PathValue("name"), key, *on, from)
 			}

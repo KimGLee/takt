@@ -328,7 +328,7 @@ func runMachineSetup(args []string) {
 		return
 	}
 	if runtime.GOOS == "darwin" && !*perUser {
-		fmt.Println("takt: setting Takt up for you on this Mac (per user), so macOS VMs run from your login; takt setup --whole-machine runs it from boot instead, for Linux container jobs only")
+		fmt.Println("takt: setting Takt up for you on this Mac (per user), so trusted macOS jobs can run directly as you; takt setup --whole-machine runs it from boot instead, for Linux container jobs only")
 	}
 	ensureCommandLineTools(os.Stdout, hasTTY())
 	exe, _ := os.Executable()
@@ -1405,6 +1405,10 @@ func runMachineSet(stateDir string, args []string) {
 	}
 	set := false
 	for flagName, v := range vals {
+		if flagName == "--macos" && v == "native" {
+			set = true
+			continue
+		}
 		if v != "" && v != "on" && v != "off" {
 			fatal(usageErr("machine set", flagName+" takes on or off"))
 		}
@@ -1474,6 +1478,9 @@ func runMachineSet(stateDir string, args []string) {
 	for _, c := range caps {
 		if c.v == "" {
 			continue
+		}
+		if c.flag == "--macos" && c.v == "native" {
+			c.key, c.label, c.v = "macos_native", "native macOS jobs", "on"
 		}
 		if err := coord.NewClient(stateDir).SetCapability(context.Background(), name, c.key, c.v == "on"); err != nil {
 			fatal(machineErr(name, err))

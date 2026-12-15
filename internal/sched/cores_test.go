@@ -168,3 +168,20 @@ func TestAMacRunsContainerJobsInItsLinuxVM(t *testing.T) {
 		t.Fatal("a macOS job landed before the macOS image is here")
 	}
 }
+
+func TestNativeMacRouting(t *testing.T) {
+	m := model.Machine{Name: "mini", OS: "darwin", Online: true, Cores: 10, MemTotalMB: 16384, MemAvailMB: 12000, NativeMemMeasured: true, Features: []string{"darwin", "macos", "macos-native", "xcode"}}
+	j := model.Job{SnapshotRef: "snap", Needs: model.Needs{Features: []string{"xcode"}, Cores: 1, MemMB: 512}}
+	if !RunsKind(m, j, j.Needs) || !MachineFitsNow(m, Usage{MacJobs: 2}, j, j.Needs, time.Now()) || VMKind(m, j) != "" || !nativeMeasuredJob(m, j) {
+		t.Fatalf("native placement: %s", explainRefusal(m, Usage{}, j, j.Needs, time.Now()))
+	}
+	if (Usage{}).place(m, j, j.Needs, 1).MacJobs != 0 {
+		t.Fatal("native job reserved a VM slot")
+	}
+	for _, features := range [][]string{nil, {"ios-simulator"}, {"linux"}} {
+		j.Needs.Features = features
+		if RunsKind(m, j, j.Needs) || MachineFitsStatic(m, j, j.Needs, time.Now()) {
+			t.Fatalf("accepted %v", features)
+		}
+	}
+}

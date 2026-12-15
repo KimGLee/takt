@@ -12,7 +12,7 @@ import (
 func TestMacFirstRunNotes(t *testing.T) {
 	notes := macFirstRunNotes("studio", false)
 	text := strings.Join(notes, "\n")
-	for _, want := range []string{"answer Allow", "can run in the background", "at your login", "about 3 GB", "about 27 GB", "about 71 GB", "takt machine set studio --macos off"} {
+	for _, want := range []string{"answer Allow", "can run in the background", "at your login", "about 3 GB", "about 98 GB", "run as you", "takt machine set studio --macos on"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}

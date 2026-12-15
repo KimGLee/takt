@@ -178,8 +178,9 @@ type Machine struct {
 	// itself (QEMU on the Windows Hypervisor Platform): nil from a worker
 	// too old to say, or a machine that isn't Windows.
 	WindowsVMHost *HostCheck `json:"windows_vm_host,omitempty"`
-	MacOSVMs      *bool      `json:"macos_vms,omitempty"` // a Mac runs macOS jobs in VMs (nil: never set, on)
-	LinuxVM       *bool      `json:"linux_vm,omitempty"`  // a Mac or Windows machine runs container jobs in its Linux VM (nil: never set, on for a Mac, off for Windows)
+	MacNative     bool       `json:"macos_native,omitempty"` // explicitly selected native mode
+	MacOSVMs      *bool      `json:"macos_vms,omitempty"`    // nil uses the worker default, false disables macOS jobs
+	LinuxVM       *bool      `json:"linux_vm,omitempty"`     // a Mac or Windows machine runs container jobs in its Linux VM (nil: never set, on for a Mac, off for Windows)
 	// LinuxVMHost is what a Windows machine lacks to run its Linux VM (a
 	// WSL 2 distro): nil from a worker too old to say, or a machine that
 	// isn't Windows.
@@ -692,8 +693,13 @@ func IdleWords(d time.Duration) string {
 // does it get the Windows image and run Windows jobs. Off unless turned on.
 func (m Machine) WindowsVMsOn() bool { return m.WindowsVMs != nil && *m.WindowsVMs }
 
-// MacOSVMsOn says whether a Mac runs macOS jobs in VMs. On unless turned off.
-func (m Machine) MacOSVMsOn() bool { return m.MacOSVMs == nil || *m.MacOSVMs }
+// MacOSVMsOn says whether a Mac runs macOS jobs in VMs. Legacy workers default to VMs.
+func (m Machine) MacOSVMsOn() bool {
+	if m.MacOSVMs != nil {
+		return *m.MacOSVMs
+	}
+	return !m.MacNative && !m.HasFeature("macos-native")
+}
 
 // LinuxVMOn says whether m runs container jobs in its Linux VM: a Mac
 // unless turned off, a Windows machine (in WSL 2) only once turned on.

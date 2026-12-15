@@ -180,6 +180,7 @@ func (s *Store) RenameMachine(from, to string) error {
 	cur.AutoSleep, cur.Interactive, cur.PausedSince = old.AutoSleep, old.Interactive, old.PausedSince
 	cur.AutoSleepAfterSec, cur.InteractiveKeepCores, cur.InteractiveKeepMemMB = old.AutoSleepAfterSec, old.InteractiveKeepCores, old.InteractiveKeepMemMB
 	cur.WindowsVMs, cur.MacOSVMs, cur.LinuxVM = old.WindowsVMs, old.MacOSVMs, old.LinuxVM
+	cur.MacNative = old.MacNative
 	cur.SubmitOff = old.SubmitOff
 	return s.UpsertMachine(cur)
 }

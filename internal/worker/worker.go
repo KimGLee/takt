@@ -20,6 +20,7 @@ import (
 
 // ExecRequest is passed to `takt worker exec` as JSON on stdin or in-process.
 type ExecRequest struct {
+	NativeMac     bool     `json:"native_mac,omitempty"`
 	JobID         string   `json:"job_id"`
 	Attempt       int      `json:"attempt,omitempty"`
 	Features      []string `json:"features,omitempty"`       // what the job asked for (picks a macOS VM image)
@@ -206,10 +207,10 @@ func Probe(name string, freshPower bool) model.Machine {
 	m.Readiness = append(append(readiness(m), vmDiskNotes(m.VMDisks)...), updateNotes()...)
 	// Offer each GPU capability only where jobs can use it: CUDA on Linux
 	// only through Docker's NVIDIA runtime (a card can move to a machine
-	// without one), Metal only inside the Mac's macOS VMs.
+	// without one), Metal for Mac jobs.
 	if len(gpus) > 0 {
 		if runtime.GOOS == "darwin" {
-			if m.HasFeature("macos-vm") {
+			if m.HasFeature("macos-vm") || m.HasFeature("macos-native") {
 				gpus[0].Caps = []string{"metal"}
 			}
 		} else {
@@ -291,6 +292,9 @@ func runExec(ctx context.Context, req ExecRequest, wrappedOut io.Writer) ExecRes
 			return runContainerJob(ctx, req, wrappedOut)
 		}
 		if runtime.GOOS == "darwin" {
+			if req.NativeMac {
+				return runNativeMacJob(ctx, req, wrappedOut)
+			}
 			return runMacJob(ctx, req, wrappedOut)
 		}
 		if runtime.GOOS == "windows" {

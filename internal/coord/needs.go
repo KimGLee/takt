@@ -90,6 +90,9 @@ func refuseNeverRuns(machines []model.Machine, j model.Job) string {
 		if len(m.Features) == 0 {
 			return "" // not probed yet: it may run anything
 		}
+		if m.HasFeature("macos-native") && j.Container == nil && RunsOnMac(j.Needs.Features) {
+			return ""
+		}
 		why := neverRunsOn(m)
 		if why == "" {
 			return ""

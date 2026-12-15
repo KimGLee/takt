@@ -76,7 +76,7 @@ type fleetFeature struct {
 
 var fleetFeatures = []fleetFeature{
 	{"linux", "Linux host", "no Linux machine"},
-	{"darwin", "a macOS job, in a fresh macOS VM", "no Mac with Apple silicon"},
+	{"darwin", "a macOS job, native or in a VM", "no Mac with Apple silicon"},
 	{"xcode", "macOS with Xcode", "no Mac with Apple silicon"},
 	{"ios-simulator", "macOS with the iOS simulator", "no Mac with Apple silicon"},
 	{"windows", "a Windows job, natively or in a fresh Windows VM", "no Windows machine, and no x86_64 machine to run Windows VMs (Linux with KVM, or Windows)"},
@@ -92,7 +92,7 @@ var fleetFeatures = []fleetFeature{
 	{"vulkan", "Vulkan", "no machine has a GPU with Vulkan"},
 	{"opengl", "OpenGL", "no machine has a GPU with OpenGL"},
 	{"rocm", "AMD ROCm", "no machine has an AMD GPU that ROCm supports"},
-	{"metal", "Apple Metal, in a macOS VM", "no Mac with Apple silicon"},
+	{"metal", "Apple Metal on macOS", "no Mac with Apple silicon"},
 }
 
 // settingFlags are the per-machine settings an agent may change, by their

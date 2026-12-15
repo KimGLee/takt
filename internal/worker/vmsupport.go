@@ -57,5 +57,5 @@ func vmsUnsupportedItem() (model.ReadyItem, bool) {
 	if why == "" {
 		return model.ReadyItem{}, false
 	}
-	return model.ReadyItem{What: model.VMsUnsupportedWhat, Detail: why + ", so it runs no container or macOS jobs, only --here jobs", Info: true}, true
+	return model.ReadyItem{What: model.VMsUnsupportedWhat, Detail: why + ", so it runs no container jobs or macOS VMs", Info: true}, true
 }

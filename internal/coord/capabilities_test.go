@@ -335,3 +335,27 @@ func TestCapabilityFromTheDashboardAndTheMachineItself(t *testing.T) {
 		t.Fatalf("gpubox turning off the laptop's Windows VMs: %v", err)
 	}
 }
+
+func TestMacModesPreserveIsolation(t *testing.T) {
+	old := model.Machine{OS: "darwin", Features: []string{"macos-vm"}}
+	if !preserveMacVMs(&old) || old.MacOSVMs == nil || !*old.MacOSVMs {
+		t.Fatal("lost existing VM isolation")
+	}
+
+	m := model.Machine{OS: "darwin", Features: []string{"darwin", "macos-native", "macos-native-supported", "xcode"}}
+	if m.MacOSVMsOn() || workerCapabilities(m).MacOSVMs != nil {
+		t.Fatal("new Mac requested a VM download")
+	}
+	for _, on := range []bool{false, true} {
+		cur := m
+		setCapability(&cur, "macos_vms", on)
+		maskCapabilities(&cur)
+		if cur.HasFeature("macos-native") || cur.HasFeature("xcode") || *workerCapabilities(cur).MacOSVMs != on {
+			t.Fatal("stale native probe survived mode change")
+		}
+		setCapability(&cur, "macos_native", true)
+		if !workerCapabilities(cur).NativeMac || cur.MacOSVMsOn() {
+			t.Fatal("native mode didn't reach worker")
+		}
+	}
+}

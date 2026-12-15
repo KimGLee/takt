@@ -1670,7 +1670,7 @@ function notUsedTag(m) {
 const overcommitNote = 'More reserved than it has: Takt lets jobs share cores while the CPU is less than 85% busy';
 const capNotes = {
   windows_vms: [`Windows jobs in fresh VMs (on a Windows machine, those of projects with takt.yml windows). It keeps a 25 GB Windows image; turning this off deletes it`, `Turn on to run Windows jobs here, each in a fresh VM; it first gets the 25 GB Windows image`],
-  macos_vms: [`macOS jobs, each in a fresh VM`, `Takt sends this Mac no macOS jobs and downloads no macOS images`],
+  macos_vms: [`macOS jobs, each in a fresh VM`, `No macOS VM downloads. Native mode runs jobs as the logged-in user. Turning VMs off disables macOS jobs.`],
   linux_vm: [`Container jobs run in one Linux VM that starts when a job needs it (WSL 2 on Windows) and stops when idle`, `Takt sends this machine no container jobs`],
 };
 // An idle time in words: "10 minutes", "1 hour".

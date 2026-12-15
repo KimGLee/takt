@@ -167,7 +167,7 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 		keepMem:     fs.String("interactive-mem", "", "How much memory Interactive mode keeps free, such as 8G, from 1G to all but 1G (default: 4G)"),
 		submit:      fs.String("submit", "", "Let commands on it send jobs to other machines. On by default. Off: they run jobs only on that machine (takt run --here), still read status and wait on their own jobs, and can't cancel others' jobs or sleep and wake other machines. Changed on the coordinator's machine only"),
 		windows:     fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
-		macos:       fs.String("macos", "", "Run macOS jobs there in VMs (a Mac). On by default"),
+		macos:       fs.String("macos", "", "Run macOS jobs directly as the login user (native, default on new Macs), in VMs (on), or disable them (off)"),
 		linuxVM:     fs.String("linux-vm", "", "Run container jobs in its Linux VM (a Mac, on by default; Windows, off by default)"),
 	}
 }
@@ -396,7 +396,7 @@ var commands = []*command{
 		options: []optionGroup{
 			{"How Takt uses it", []string{"jobs on|off", "auto-sleep on|off", "auto-sleep-after TIME", "interactive on|off", "interactive-cores N", "interactive-mem SIZE"}},
 			{"What it may ask of the fleet", []string{"submit on|off"}},
-			{"What it runs in VMs", []string{"windows on|off", "macos on|off", "linux-vm on|off"}},
+			{"What it runs in VMs", []string{"windows on|off", "macos native|on|off", "linux-vm on|off"}},
 		},
 	},
 	{

@@ -17,7 +17,7 @@ import (
 // What a machine runs besides containers is a setting of its own, like
 // auto-sleep: Windows VMs (off unless someone turns them on: the image is
 // 25 GB and a build takes an hour), on a Mac macOS VMs and the Linux VM
-// its container jobs run in (both on unless turned off), and on Windows
+// its container jobs run in (only Linux on for new Macs), and on Windows
 // that Linux VM as a WSL 2 distro (off unless turned on). The coordinator
 // decides with it: a machine with a capability off is offered no such jobs
 // whatever its worker advertises, and isn't handed the Windows image. Its
@@ -31,6 +31,8 @@ func capabilityLabel(key string) string {
 	switch key {
 	case "windows_vms":
 		return "Windows VMs"
+	case "macos_native":
+		return "native macOS jobs"
 	case "macos_vms":
 		return "macOS VMs"
 	case "linux_vm":
@@ -45,6 +47,10 @@ func setCapability(m *model.Machine, key string, on bool) {
 		m.WindowsVMs = &on
 	case "macos_vms":
 		m.MacOSVMs = &on
+		m.MacNative = false
+	case "macos_native":
+		m.MacNative = true
+		m.MacOSVMs = nil
 	case "linux_vm":
 		m.LinuxVM = &on
 	}
@@ -68,13 +74,17 @@ func (c *Coordinator) SetCapabilityFrom(name, key string, on bool, from string) 
 	if m.EphemeralJob != "" {
 		return fmt.Errorf("%s is a Windows job's own VM; it has no settings", name)
 	}
-	if why := m.CapabilityWhyNot(key); on && why != "" {
+	if key == "macos_native" {
+		if !on || m.OS != "darwin" || !m.HasFeature("macos-native-supported") {
+			return fmt.Errorf("native macOS jobs require a current per-user Mac worker")
+		}
+	} else if why := m.CapabilityWhyNot(key); on && why != "" {
 		if fix := m.CapabilityFix(key); fix != "" {
 			return fmt.Errorf("%s can't run %s yet: %s. Do this once on it: %s", name, label, why, fix)
 		}
 		return fmt.Errorf("%s can't run %s: %s", name, label, why)
 	}
-	changed := m.CapabilityOn(key) != on
+	changed := m.CapabilityOn(key) != on || key == "macos_vms" && m.MacOSVMs == nil
 	if changed {
 		state := "off"
 		if on {
@@ -109,6 +119,9 @@ func maskCapabilities(m *model.Machine) bool {
 	}
 	if m.OS == "windows" && !m.WindowsVMsOn() {
 		drop = append(drop, "windows-vm") // its Windows jobs still run natively
+	}
+	if m.OS == "darwin" && m.MacOSVMs != nil {
+		drop = append(drop, "macos-native", "macos", "xcode", "ios-simulator")
 	}
 	if m.OS == "darwin" && !m.MacOSVMsOn() {
 		drop = append(drop, "macos-vm", "macos-vm-xcode")
@@ -180,18 +193,26 @@ func settleCapabilities(m *model.Machine) bool {
 	return decided
 }
 
-// migrateCapabilities masks, when the coordinator starts, what each
-// machine's settings turn off. It decides nothing: a stored probe may be
-// stale or another build's, so a machine from before the settings is
-// decided by its first fresh probe (settleCapabilities), and nothing is
-// sent to it until then.
+// Preserve the isolation of an existing VM worker even if it loses its
+// local capabilities cache during an upgrade.
+func preserveMacVMs(m *model.Machine) bool {
+	if m.OS != "darwin" || m.MacNative || m.MacOSVMs != nil || !m.HasFeature("macos-vm") {
+		return false
+	}
+	on := true
+	m.MacOSVMs = &on
+	return true
+}
+
+// On startup, keep existing VM settings and mask disabled capabilities.
 func (c *Coordinator) migrateCapabilities() {
 	ms, err := c.store.ListMachines()
 	if err != nil {
 		return
 	}
 	for _, m := range ms {
-		if m.WindowsVMs != nil && maskCapabilities(&m) {
+		keepMac := preserveMacVMs(&m)
+		if m.WindowsVMs != nil && maskCapabilities(&m) || keepMac {
 			_ = c.store.UpsertMachine(m)
 		}
 	}
@@ -223,7 +244,14 @@ var CapabilitiesApplyTimeout = 2 * time.Minute
 // Windows VMs go only once decided: a worker never hears an off nobody chose.
 func workerCapabilities(m model.Machine) worker.Capabilities {
 	mac, lin := m.MacOSVMsOn(), m.LinuxVMOn()
-	return worker.Capabilities{WindowsVMs: m.WindowsVMs, MacOSVMs: &mac, LinuxVM: &lin}
+	caps := worker.Capabilities{WindowsVMs: m.WindowsVMs, MacOSVMs: &mac, LinuxVM: &lin}
+	// Avoid sending a legacy VM default before the first probe. A new
+	// worker defaults to native, older workers retain their own setting.
+	if m.MacOSVMs == nil && (m.OS == "darwin" || m.OS == "") {
+		caps.MacOSVMs = nil
+		caps.NativeMac = m.MacNative
+	}
+	return caps
 }
 
 // applyCapabilities tells name's worker its settings, at once after a

@@ -91,7 +91,7 @@ func (u Usage) place(m model.Machine, j model.Job, n model.Needs, cores int) Usa
 	}
 	u.GPUMemMB += n.GPUMemMB
 	u.Jobs++
-	if m.OS == "darwin" && isMacVMJob(j) {
+	if m.OS == "darwin" && !nativeMac(m) && isMacVMJob(j) {
 		u.MacJobs++
 	}
 	if InWindowsVM(m, j) {
@@ -216,7 +216,7 @@ func nativeMeasuredJob(m model.Machine, j model.Job) bool {
 	if !m.NativeMemMeasured || j.Container != nil {
 		return false
 	}
-	return m.OS == "darwin" && j.Here || NativeWindows(m) && !InWindowsVM(m, j)
+	return m.OS == "darwin" && (j.Here || nativeMac(m) && j.VM == "") || NativeWindows(m) && !InWindowsVM(m, j)
 }
 
 func nativeMemoryReady(m model.Machine, u Usage, j model.Job) bool {
@@ -319,7 +319,7 @@ func refuseStatic(m model.Machine, j model.Job, n model.Needs, now time.Time) Re
 	switch {
 	case vmJob && !asksForMac(n):
 		return Refusal{State: "a Mac runs only macOS jobs and container jobs (in its Linux VM)"}
-	case vmJob && !m.HasFeature("macos-vm"):
+	case vmJob && !nativeMac(m) && !m.HasFeature("macos-vm"):
 		return Refusal{State: "its macOS image is still downloading", Busy: true}
 	case IsWindowsVMJob(j) && !m.HasFeature("windows-vm") && !NativeWindows(m) && WindowsImageWhy(m) != "":
 		return Refusal{State: WindowsImageWhy(m), Busy: true}
@@ -404,7 +404,7 @@ func refuseFeatures(m model.Machine, j model.Job, n model.Needs) Refusal {
 		if req == WindowsNative {
 			continue // a placement rule, not a feature (windowsPlacementRefusal)
 		}
-		if takesOnlyMacJobs(m) && macVMFeatures[req] {
+		if takesOnlyMacJobs(m) && !nativeMac(m) && macVMFeatures[req] {
 			if (req == "xcode" || req == "ios-simulator") && !m.HasFeature("macos-vm-xcode") {
 				return Refusal{State: "its Xcode image is still downloading", Busy: true}
 			}
@@ -446,7 +446,7 @@ func refuseNow(m model.Machine, u Usage, j model.Job, n model.Needs) Refusal {
 	if !j.Here && m.DiskFull(paths.MinFreePercent) {
 		return Refusal{State: DiskFullState, Busy: true}
 	}
-	if takesOnlyMacJobs(m) && isMacVMJob(j) && u.MacJobs >= MaxMacVMs {
+	if takesOnlyMacJobs(m) && !nativeMac(m) && isMacVMJob(j) && u.MacJobs >= MaxMacVMs {
 		return Refusal{State: "runs two macOS VMs already, the most Apple allows", Busy: true}
 	}
 	if InWindowsVM(m, j) && u.WinJobs >= MaxWindowsVMs {
@@ -626,7 +626,7 @@ func RunsKind(m model.Machine, j model.Job, n model.Needs) bool {
 		return false // a Windows job's VM runs its own job only
 	case WaitsForVMs(m) && !j.Here:
 		return false
-	case takesOnlyMacJobs(m) && !j.Here && j.Container == nil && (!asksForMac(n) || !m.HasFeature("macos-vm")):
+	case takesOnlyMacJobs(m) && !j.Here && j.Container == nil && (!asksForMac(n) || (!nativeMac(m) && !m.HasFeature("macos-vm"))):
 		return false // host work stays off a Mac; macOS jobs need its macOS image
 	case !FeaturesFit(m, j, n):
 		return false
@@ -650,7 +650,7 @@ func RunsKind(m model.Machine, j model.Job, n model.Needs) bool {
 // stays stock (no Homebrew, Docker or Xcode), so it takes no jobs until its
 // macOS image or its Linux VM is there.
 func WaitsForVMs(m model.Machine) bool {
-	return m.OS == "darwin" && !m.HasFeature("macos-vm") && m.Docker == nil
+	return m.OS == "darwin" && !nativeMac(m) && !m.HasFeature("macos-vm") && m.Docker == nil
 }
 
 // MacVMsNotReady says why a Mac whose VMs aren't ready yet (WaitsForVMs)
@@ -687,11 +687,13 @@ func MacVMsNotReady(m model.Machine, j model.Job) string {
 // VM (the image has Xcode and its simulators), not on its stock host.
 var macVMFeatures = map[string]bool{"darwin": true, "macos": true, "xcode": true, "ios-simulator": true, "metal": true}
 
-// takesOnlyMacJobs says whether m is a Mac that runs jobs only in VMs:
-// macOS jobs each in a fresh macOS VM, container jobs in its Linux VM that
-// starts on demand. Nothing runs on its stock host.
+func nativeMac(m model.Machine) bool {
+	return m.OS == "darwin" && m.MacOSVMs == nil && m.HasFeature("macos-native")
+}
+
+// Macs accept shipped macOS jobs and Linux containers.
 func takesOnlyMacJobs(m model.Machine) bool {
-	return m.OS == "darwin" && (m.HasFeature("macos-vm") || m.Docker != nil)
+	return m.OS == "darwin" && (nativeMac(m) || m.HasFeature("macos-vm") || m.Docker != nil)
 }
 
 // isMacVMJob says whether j would run in a macOS VM on a Mac (not in its

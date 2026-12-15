@@ -519,7 +519,10 @@ What it runs in VMs:
   --windows on|off    Run Windows jobs there in VMs (x86_64 Linux with KVM,
                       or Windows). Off by default. Off deletes its Windows
                       image
-  --macos on|off      Run macOS jobs there in VMs (a Mac). On by default
+  --macos native|on|off
+                      Run macOS jobs directly as the login user (native,
+                      default on new Macs), in VMs (on), or disable them
+                      (off)
   --linux-vm on|off   Run container jobs in its Linux VM (a Mac, on by
                       default; Windows, off by default)
 

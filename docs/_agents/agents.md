@@ -12,7 +12,7 @@ Installing Takt teaches the coding agents it finds on that machine. Each gets a 
 | You ask | The agent |
 | :--- | :--- |
 | "Add rate limiting and run the tests." | Writes the code, runs `takt run --name "api: tests" -- go test ./...`, waits, and reads the result line. |
-| "Run the iOS tests." | Asks for `--feature xcode`. Takt starts a fresh macOS VM on a Mac that has room, waking it if it sleeps. |
+| "Run the iOS tests." | Asks for `--feature xcode`. Takt picks a Mac with Xcode on the host or in a VM, waking it if it sleeps. |
 | "Check this on Windows." | Asks for `--feature windows` and gets a fresh Windows 11 VM. |
 | "Start the dev server and tell me when it's up." | Runs it `--here --detach`, then `takt logs <id> --until 'Listening'`. |
 | "Run lint and tests in parallel." | Puts both in one `--group`, so a lint failure stops the tests. |

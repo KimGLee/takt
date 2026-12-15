@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 	"takt.now/takt/internal/model"
+	"takt.now/takt/internal/paths"
 	"takt.now/takt/internal/systemdrun"
 )
 
@@ -132,6 +133,20 @@ func probeFeatures() []string {
 	if unix.Access("/dev/kvm", unix.W_OK) == nil {
 		feats = append(feats, "kvm")
 	}
+	if nativeMacSupported() {
+		feats = append(feats, "macos-native-supported")
+	}
+	if nativeMacEnabled() {
+		feats = append(feats, "macos-native", "macos")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if path, err := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "xcodebuild").Output(); err == nil && strings.Contains(string(path), "/Contents/Developer/") {
+			feats = append(feats, "xcode")
+			if devices, err := exec.CommandContext(ctx, "/usr/bin/xcrun", "simctl", "list", "devices", "available").Output(); err == nil && strings.Contains(string(devices), "-- iOS ") {
+				feats = append(feats, "ios-simulator")
+			}
+		}
+	}
 	if macOSVMsOn() && macVMReady() {
 		feats = append(feats, "macos-vm") // macOS jobs run in fresh Tart VMs here
 	}
@@ -144,6 +159,15 @@ func probeFeatures() []string {
 		feats = append(feats, "windows", "windows-vm", model.WindowsSetupFeature)
 	}
 	return feats
+}
+
+func nativeMacSupported() bool {
+	_, system := paths.SystemInstall()
+	return runtime.GOOS == "darwin" && !system && os.Geteuid() != 0
+}
+
+func nativeMacEnabled() bool {
+	return nativeMacSupported() && readCapabilities().MacOSVMs == nil
 }
 
 func hasSystemdUser() bool {
@@ -646,4 +670,28 @@ func cpuUsecAt(dir string) int64 {
 		}
 	}
 	return 0
+}
+
+// A VM request never falls back to running as the logged-in user.
+func runNativeMacJob(ctx context.Context, req ExecRequest, out io.Writer) ExecResult {
+	if !nativeMacEnabled() {
+		return ExecResult{ExitCode: 1, InfraError: "native macOS jobs are disabled on this worker"}
+	}
+	start := time.Now()
+	if why := tidyBeforeJob(out); why != "" {
+		return ExecResult{ExitCode: 1, InfraError: why}
+	}
+	root, repo, _, err := checkoutJob("", req, req.RemoteGitURL, true, out)
+	if err != nil {
+		return ExecResult{ExitCode: 1, InfraError: "git checkout: " + err.Error()}
+	}
+	req.WorkDir = repo
+	if sub := filepath.Clean(req.WorkSubdir); filepath.IsLocal(sub) {
+		req.WorkDir = filepath.Join(repo, sub)
+	}
+	req.Env = append(req.Env, withEnv(req, root, hostJoin)...)
+	run := time.Now()
+	res := Exec(ctx, req, out)
+	res.CheckoutSec, res.RunSec = run.Sub(start).Seconds(), time.Since(run).Seconds()
+	return res
 }

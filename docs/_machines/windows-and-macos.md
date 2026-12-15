@@ -2,32 +2,38 @@
 layout: default
 title: Run Windows and macOS jobs
 nav_order: 2
-description: "Every job runs in a fresh box that fits it: containers, macOS VMs, Windows VMs, a Linux VM on a Mac, WSL2 on Windows, and GPUs by capability."
+description: "Where jobs run on your machines, containers, macOS VMs, Windows VMs, a Linux VM on a Mac, WSL2 on Windows, and GPUs by capability."
 ---
 
 # Run Windows and macOS jobs
 
-A job says what it needs. Takt runs it in the box that fits and throws the box away afterwards:
+Each job says what it needs. Takt picks a machine that has it.
 
 | Job needs | Runs in | Where |
 | :--- | :--- | :--- |
 | nothing special | the project's container image (`.devcontainer/` or `Dockerfile`) | any Linux machine; a Mac's Linux VM; a Windows machine's WSL2 distro |
-| `darwin`, `xcode`, `ios-simulator` | a fresh macOS VM ([Tart](https://tart.run)) | a Mac with Apple silicon, at most two at a time |
+| `darwin`, `xcode`, `ios-simulator` | a separate checkout on the Mac or a fresh [Tart](https://tart.run) VM | a Mac with the requested tools |
 | `windows` | a fresh Windows 11 VM, or a joined Windows machine | an x86_64 Linux machine with KVM, or a Windows machine with QEMU |
 
-A machine that runs a job natively comes before one that would run it in a VM: a Linux machine's own Docker before a Mac's Linux VM or a Windows machine's WSL2, a Windows machine before a Windows VM. A job never waits for a native machine, and when it runs in a VM anyway its log says why. One machine builds a project's image and pushes it to the coordinator's registry; the others pull it. Package and build caches persist per project on each machine. Nothing a project needs is installed on any host.
+A machine that runs a job natively comes before one that would run it in a VM: a Linux machine's own Docker before a Mac's Linux VM or a Windows machine's WSL2, a Windows machine before a Windows VM. A job never waits for a native machine, and when it runs in a VM anyway its log says why. One machine builds a project's image and pushes it to the coordinator's registry; the others pull it. Package and build caches persist per project on each machine. Native jobs use the tools already installed on the host.
 
 What a machine runs besides containers is a setting in its ⋯ menu on the dashboard, or:
 
 ```sh
 takt machine set build-box --windows on    # Windows VMs (off by default)
-takt machine set mac-mini --macos off      # macOS VMs (on by default on a Mac)
+takt machine set mac-mini --macos native   # run as the login user
+takt machine set mac-mini --macos on       # fresh macOS VMs
+takt machine set mac-mini --macos off      # disable shipped macOS jobs
 takt machine set laptop --linux-vm on      # the Linux VM for containers (on for a Mac, off for Windows)
 ```
 
 ## macOS
 
-A Mac runs the worker and Tart, nothing else. Each macOS job gets a fresh VM, deleted afterwards, so your Mac stays as you left it. Apple's licence allows two macOS VMs per Mac, and Takt keeps to it.
+New per-user installs run macOS jobs directly. Takt checks out the submitted snapshot in a separate directory and runs the command and any prepare step as the logged-in user. The job can access that user's files and change the machine. Only run code you trust. Use `--here` when you need the original checkout.
+
+Native jobs use the Mac's selected Xcode and available simulator devices. Takt skips the macOS and Xcode VM images. It keeps existing VM settings on upgrade. Use `--macos native` to switch an existing Mac. Switching modes leaves downloaded images on disk.
+
+For isolation, enable macOS VMs on each eligible Mac with Apple silicon. Takt downloads about 98 GB of images and runs at most two VMs per Mac. Each job gets a fresh VM, deleted afterwards. A failed VM job never falls back to native execution.
 
 A VM that doesn't boot within 5 minutes is replaced once by a fresh one, and the job's log says so. Only a second failure loses the job.
 

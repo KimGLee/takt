@@ -28,7 +28,7 @@ func VMKind(m model.Machine, j model.Job) string {
 		return VMWindows
 	case InDockerVM(m, j):
 		return VMLinux
-	case m.OS == "darwin" && j.Container == nil && j.SnapshotRef != "":
+	case m.OS == "darwin" && !nativeMac(m) && j.Container == nil && j.SnapshotRef != "":
 		return VMMacOS // a shipped job on a Mac runs in a fresh macOS VM
 	}
 	return ""

@@ -73,7 +73,7 @@ jekyll_vitepress:
     description: >-
       Documentation for Takt, a single-binary Go job scheduler for coding agents
       across your own Linux, macOS and Windows machines. Jobs run in the
-      project's container image or a fresh macOS or Windows VM, with memory
+      project's container, natively or in a VM, with memory
       caps, learned sizing, priorities, auto-sleep and wake, and an MCP server.
     full: true
     details: >-

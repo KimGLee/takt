@@ -2,8 +2,8 @@ package worker
 
 func nativeJobsUsage() (map[string]int, map[string]float64, bool) {
 	attempts, ok := nativeAttempts(func(req ExecRequest) bool {
-		// Shipped snapshots on macOS run in VMs.
-		return req.Container == nil && (req.SnapshotRef == "" || req.RepoID == "")
+		// Native jobs include shipped snapshots and in-place commands.
+		return req.Container == nil && (req.NativeMac || req.SnapshotRef == "" || req.RepoID == "")
 	})
 	if !ok || len(attempts) == 0 {
 		return nil, nil, ok

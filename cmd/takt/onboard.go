@@ -589,7 +589,7 @@ func (w *wizard) dryRun(role string, perUser, whole bool) {
 	w.say("This machine's name in the fleet would be %s.", name)
 	system := wouldBeSystem(perUser, whole)
 	if runtime.GOOS == "darwin" && !system && !perUser && !whole {
-		w.say("On a Mac Takt runs for you, from your login, so it runs macOS VMs. --whole-machine runs it from boot instead, for Linux container jobs only.")
+		w.say("On a Mac Takt runs for you, from your login, so trusted macOS jobs can run directly as you. --whole-machine runs it from boot instead, for Linux container jobs only.")
 	}
 	w.say("")
 	w.plan(system, role).print(w.say, true)

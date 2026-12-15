@@ -18,12 +18,11 @@ import (
 	"takt.now/takt/internal/worker"
 )
 
-// macFeatures are needs only a macOS VM meets: jobs asking for them run in
-// a fresh macOS VM, never in the project's container.
+// macFeatures select a native Mac or a macOS VM outside the project container.
 var macFeatures = map[string]bool{"darwin": true, "macos": true, "xcode": true, "ios-simulator": true, "metal": true}
 
-// RunsInMacVM reports whether a job's needs send it to a macOS VM.
-func RunsInMacVM(features []string) bool {
+// RunsOnMac reports whether a job's needs send it to a Mac.
+func RunsOnMac(features []string) bool {
 	for _, f := range features {
 		if macFeatures[f] {
 			return true
@@ -98,7 +97,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	}
 
 	var spec *model.Container
-	if !RunsInMacVM(j.Needs.Features) && !windows {
+	if !RunsOnMac(j.Needs.Features) && !windows {
 		image, dockerfile := "", ""
 		if cfg != nil {
 			image, dockerfile = cfg.Image, cfg.Dockerfile
@@ -176,7 +175,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 		spec.ImageHash = container.ImageHash(repoRoot, spec)
 		j.Container = spec
 	}
-	// [prepare] runs before the job, in its container or macOS VM. It is
+	// [prepare] runs before the job, in its container or on macOS. It is
 	// a POSIX shell command, which a Windows VM's cmd.exe wouldn't run.
 	if cfg != nil && j.PrepareCmd == "" && !windows {
 		j.PrepareCmd = cfg.Prepare.Command

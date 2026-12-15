@@ -26,10 +26,10 @@ func TestCapabilitiesAreKeptAndRead(t *testing.T) {
 	oldKick := kickWindowsImage
 	kickWindowsImage = func() { kicks++ }
 	defer func() { kickWindowsImage = oldKick }()
-	if !macOSVMsOn() || !linuxVMOn() {
-		t.Fatal("defaults: a Mac's VMs on")
+	if macOSVMsOn() || !linuxVMOn() {
+		t.Fatal("defaults: only the Linux VM on")
 	}
-	if got := len(macImages()); got != 3 {
+	if got := len(macImages()); got != 1 {
 		t.Fatalf("a Mac keeps %d images by default", got)
 	}
 	on, off := true, false
@@ -223,5 +223,26 @@ func TestWindowsHostToolsOnlyOnceAskedFor(t *testing.T) {
 	}
 	if items := windowsReadiness(); len(items) != 1 || items[0].Fix != "sudo apt install libvirt-clients" {
 		t.Fatalf("turned on: %v", items)
+	}
+}
+
+func TestNativeMacSettingsRoundTrip(t *testing.T) {
+	t.Setenv("TAKT_CACHE_DIR", t.TempDir())
+	if err := os.WriteFile(capabilitiesPath(), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if c := readCapabilities(); c.MacOSVMs == nil || *c.MacOSVMs {
+		t.Fatal("corrupt setting must disable shipped Mac jobs")
+	}
+	for _, on := range []bool{true, false} {
+		if err := writeCapabilities(Capabilities{MacOSVMs: &on}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := applyCapabilityArgs(Capabilities{NativeMac: true}.Args()); err != nil {
+			t.Fatal(err)
+		}
+		if readCapabilities().MacOSVMs != nil || macOSVMsWanted() {
+			t.Fatal("native mode didn't clear VM setting")
+		}
 	}
 }

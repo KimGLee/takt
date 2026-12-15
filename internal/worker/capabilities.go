@@ -18,9 +18,10 @@ import (
 // connects and when someone changes one; the worker keeps them in a file,
 // since the probe, the image keepers and the image build run in processes
 // of their own. nil is not decided yet: the machine does what it did before
-// the settings (see windowsVMsOn); a Mac runs its VMs, and a Windows
+// the settings (see windowsVMsOn); a Mac runs macOS jobs directly, and a Windows
 // machine runs no Linux VM (WSL 2) until someone turns it on.
 type Capabilities struct {
+	NativeMac  bool  `json:"-"` // reset a previous setting to native
 	WindowsVMs *bool `json:"windows_vms,omitempty"`
 	MacOSVMs   *bool `json:"macos_vms,omitempty"`
 	LinuxVM    *bool `json:"linux_vm,omitempty"`
@@ -29,6 +30,9 @@ type Capabilities struct {
 // Args are caps as `takt worker capabilities` takes them.
 func (c Capabilities) Args() []string {
 	var out []string
+	if c.NativeMac {
+		out = append(out, "macos_vms=native")
+	}
 	for _, kv := range []struct {
 		key string
 		on  *bool
@@ -55,8 +59,11 @@ func capabilitiesPath() string { return filepath.Join(paths.CacheDir(), "capabil
 
 func readCapabilities() Capabilities {
 	var c Capabilities
-	if raw, err := os.ReadFile(capabilitiesPath()); err == nil {
-		_ = json.Unmarshal(raw, &c)
+	raw, err := os.ReadFile(capabilitiesPath())
+	if !os.IsNotExist(err) && (err != nil || json.Unmarshal(raw, &c) != nil) {
+		// An unreadable setting must never move a VM job into the login account.
+		off := false
+		return Capabilities{MacOSVMs: &off}
 	}
 	return c
 }
@@ -103,7 +110,7 @@ func windowsVMsAsked() bool {
 	return c.WindowsVMs != nil && *c.WindowsVMs
 }
 
-// macOSVMsOn says whether this Mac runs macOS jobs in VMs: on unless turned off.
+// macOSVMsOn says whether this Mac runs macOS jobs in VMs: only when enabled.
 func macOSVMsOn() bool {
 	return macOSVMsWanted() && macOSVMsBlocked() == "" && vmsUnsupported() == ""
 }
@@ -112,7 +119,7 @@ func macOSVMsOn() bool {
 // may still be unable to run: macOSVMsBlocked).
 func macOSVMsWanted() bool {
 	c := readCapabilities()
-	return c.MacOSVMs == nil || *c.MacOSVMs
+	return c.MacOSVMs != nil && *c.MacOSVMs
 }
 
 // linuxVMOn says whether this machine runs container jobs in its Linux VM:
@@ -158,6 +165,10 @@ func ApplyCapabilities(caps Capabilities) []string {
 func applyCapabilityArgs(args []string) ([]string, error) {
 	caps := readCapabilities()
 	for _, a := range args {
+		if a == "macos_vms=native" {
+			caps.MacOSVMs = nil
+			continue
+		}
 		key, val, ok := strings.Cut(a, "=")
 		if !ok || (val != "on" && val != "off") {
 			return nil, fmt.Errorf("%q: want windows_vms, macos_vms or linux_vm =on|off", a)
