@@ -295,3 +295,21 @@ func TestHideAccountsWithoutUsage(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestDashboardDetails(t *testing.T) {
+	now := time.Now()
+	j := model.Job{ID: "one", State: model.StateFailed, Kind: "Test", Project: "app", StartedAt: now.Add(-121 * time.Second), EndedAt: now, Command: "private-field", Env: []string{"private-field"}, SecretNames: []string{"private-field"}}
+	s := fleet(model.StatusSummary{Recent: []model.Job{j}, Pairs: []model.PairPending{{Code: "private-field"}}, P90SubmitSec: 123}, now)
+	b, err := json.Marshal(s)
+	if err != nil || strings.Contains(string(b), "private-field") || s.PendingPairs != 1 || len(s.Log) != 1 || s.Log[0].Hint != "failed · 2m01s" || s.Wait != "wait p50 0s · p90 2m03s" {
+		t.Fatal(s, err)
+	}
+	m := model.MachineStatus{Machine: model.Machine{AsleepSince: now}}
+	if !machinePanelFor(m).CanWake {
+		t.Fatal("missing wake action")
+	}
+	m.LidClosed = true
+	if machinePanelFor(m).CanWake {
+		t.Fatal("offered wake with lid closed")
+	}
+}

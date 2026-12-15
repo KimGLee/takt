@@ -38,8 +38,8 @@ same Takt fleet and secret handling as jobs submitted in an ordinary terminal.
 Takt does not copy machine lists, manage SSH access or move conversations.
 The optional [Herdr panel]({{ '/herdr-panels/' | relative_url }}) uses the existing Herdr connection.
 The client can see account labels and limits, host metrics, scratch paths during cleanup,
-project names and fleet activity. A client with command access can request
-an account change or scratch cleanup on that host. Herdr permissions still govern that access.
+project names, requesters, machine events and fleet activity. A client with command access can request
+an account change, scratch cleanup or fleet changes on that host. Ordering and event actions use the coordinator’s local client API. Herdr permissions still govern that access.
 
 ## Agent accounts
 

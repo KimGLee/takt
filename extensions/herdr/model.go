@@ -17,22 +17,38 @@ import (
 )
 
 type snapshot struct {
-	Wait    string `json:"wait,omitempty"`
-	View    string `json:"view"`
-	Summary string `json:"summary"`
-	Rows    []row  `json:"rows"`
-	Empty   string `json:"empty,omitempty"`
-	Demo    bool   `json:"demo,omitempty"`
+	Admin        bool   `json:"admin,omitempty"`
+	PanelActions bool   `json:"panel_actions,omitempty"`
+	Log          []row  `json:"log,omitempty"`
+	Taught       bool   `json:"taught,omitempty"`
+	PendingPairs int    `json:"pending_pairs,omitempty"`
+	Draining     bool   `json:"draining,omitempty"`
+	GitFix       string `json:"git_fix,omitempty"`
+	Wait         string `json:"wait,omitempty"`
+	View         string `json:"view"`
+	Summary      string `json:"summary"`
+	Rows         []row  `json:"rows"`
+	Empty        string `json:"empty,omitempty"`
+	Demo         bool   `json:"demo,omitempty"`
 }
 
 type row struct {
-	Kind     string  `json:"kind,omitempty"`
-	Machine  string  `json:"machine,omitempty"`
-	Priority string  `json:"priority,omitempty"`
-	CPU      float64 `json:"cpu,omitempty"`
-	Memory   int     `json:"memory,omitempty"`
-	Cores    int     `json:"cores,omitempty"`
-	TotalMB  int     `json:"total_mb,omitempty"`
+	Retryable   bool          `json:"retryable,omitempty"`
+	Group       int           `json:"group,omitempty"`
+	Who         string        `json:"who,omitempty"`
+	MeasuredCPU bool          `json:"measured_cpu,omitempty"`
+	MeasuredMem bool          `json:"measured_mem,omitempty"`
+	ID          string        `json:"id,omitempty"`
+	At          int64         `json:"at,omitempty"`
+	Host        *machinePanel `json:"host,omitempty"`
+	Facts       []string      `json:"facts,omitempty"`
+	Kind        string        `json:"kind,omitempty"`
+	Machine     string        `json:"machine,omitempty"`
+	Priority    string        `json:"priority,omitempty"`
+	CPU         float64       `json:"cpu,omitempty"`
+	Memory      int           `json:"memory,omitempty"`
+	Cores       int           `json:"cores,omitempty"`
+	TotalMB     int           `json:"total_mb,omitempty"`
 
 	Title     string  `json:"title"`
 	Subtitle  string  `json:"subtitle,omitempty"`
@@ -102,11 +118,15 @@ func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, erro
 		if demo {
 			return sampleFleet(now), nil
 		}
-		st, err := coord.NewClient(stateDir).Status(ctx)
+		client := coord.NewClient(stateDir)
+		st, err := client.Status(ctx)
 		if err != nil {
 			return snapshot{}, fmt.Errorf("coordinator unavailable, check takt status")
 		}
-		return fleet(st, now), nil
+		s := fleet(st, now)
+		s.Admin = !client.Remote()
+		s.PanelActions = s.Admin && st.PanelActions
+		return s, nil
 	}
 	if view == "accounts" {
 		var a accounts.Snapshot
@@ -253,7 +273,8 @@ func fleet(st model.StatusSummary, now time.Time) snapshot {
 	if st.Draining {
 		s.Summary = "Draining · " + s.Summary
 	}
-	s.Wait = fmt.Sprintf("wait p50 %.0fs · p90 %.0fs", st.MedianSubmitSec, st.P90SubmitSec)
+	s.Wait = "wait p50 " + fleetDuration(time.Duration(st.MedianSubmitSec*1e9)) + " · p90 " + fleetDuration(time.Duration(st.P90SubmitSec*1e9))
+	s.dashboard(st, now)
 	hosts := make(map[string]*model.MachineStatus)
 	for i := range st.Machines {
 		m := &st.Machines[i]
@@ -262,7 +283,7 @@ func fleet(st model.StatusSummary, now time.Time) snapshot {
 		if state == "" {
 			state = m.MachineState()
 		}
-		r := row{Kind: "machine", Cores: m.Cores, TotalMB: m.MemTotalMB, Title: clean(m.Name), Subtitle: join(m.OS, m.Arch, count(m.RunningJobs, "job")), Badge: clean(state), Highlight: state == model.StateReady}
+		r := row{Group: model.MachineGroup(state), Host: machinePanelFor(*m), Kind: "machine", Cores: m.Cores, TotalMB: m.MemTotalMB, Title: clean(m.Name), Subtitle: join(m.OS, m.Arch, count(m.RunningJobs, "job")), Badge: clean(state), Highlight: state == model.StateReady}
 		if m.AutoSleep {
 			r.Hint = "Auto-sleep"
 		}
@@ -308,15 +329,28 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 		name = j.ID
 	}
 	r := row{Kind: "job", Machine: clean(j.Machine), Priority: j.Priority.String(), Title: clean(name), Subtitle: join(j.Project, j.Machine, j.VM), Badge: clean(string(j.State)), Highlight: j.State == model.StateRunning}
+	r.ID = clean(j.ID)
+	r.Who = join(j.RequestedBy, j.Project, j.VM)
+	r.Warning = clean(j.WaitReason)
+	if m != nil && m.JobsMemPSI[j.ID] >= 1 {
+		r.Warning = join(r.Warning, fmt.Sprintf("waiting for memory %.0f%%", m.JobsMemPSI[j.ID]))
+	}
+	r.Facts = []string{join(j.Project, j.Machine, j.VM), join(j.RequestedBy, j.ID)}
+	if j.PeakMemMB > 0 {
+		r.Facts = append(r.Facts, fmt.Sprintf("Peak memory · %d MB", j.PeakMemMB))
+	}
+	if j.State.Terminal() {
+		r.Facts = append(r.Facts, fmt.Sprintf("Exit code · %d", j.ExitCode))
+	}
 	if j.State == model.StateQueued {
 		r.Kind = "queue"
 		r.Warning = clean(j.WaitReason)
 		if !j.CreatedAt.IsZero() {
-			r.Hint = "wait " + duration(now.Sub(j.CreatedAt))
+			r.Hint = "wait " + fleetDuration(now.Sub(j.CreatedAt))
 		}
 	}
 	if j.State == model.StateRunning && !j.StartedAt.IsZero() {
-		r.Hint = duration(now.Sub(j.StartedAt))
+		r.Hint = fleetDuration(now.Sub(j.StartedAt))
 	}
 	if j.AttachedTo == "" {
 		r.CPU = float64(max(1, j.Needs.Cores))
@@ -339,10 +373,12 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 		}
 		if m != nil && r.Kind == "job" {
 			if v, ok := m.JobsCPUCores[j.ID]; ok {
+				r.MeasuredCPU = true
 				r.CPU = v
 				cpu = "used"
 			}
 			if v, ok := m.JobsMemMB[j.ID]; ok {
+				r.MeasuredMem = true
 				r.Memory = v
 				mem = "used"
 			}

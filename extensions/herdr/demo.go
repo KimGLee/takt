@@ -32,10 +32,11 @@ func sampleFleet(now time.Time) snapshot {
 			{Machine: model.Machine{Name: "mini", AutoSleep: true, Load1: 2.4, Online: true, OS: "darwin", Arch: "arm64", Cores: 10, CPUUsePct: 41, MemTotalMB: 16384, MemAvailMB: 9152}, RunningJobs: 1},
 			{Machine: model.Machine{Name: "notebook", OS: "windows", Arch: "amd64", State: "asleep"}},
 		},
+		Recent: []model.Job{{ID: "build-17", Kind: "Package app", Project: "studio", Machine: "mini", State: model.StateFailed, ExitCode: 1, StartedAt: now.Add(-15 * time.Minute), EndedAt: now.Add(-12 * time.Minute)}},
 		Running: []model.Job{
-			{Kind: "Unit tests", Priority: model.PriorityShip, Needs: model.Needs{Cores: 8, MemMB: 12288}, Project: "journal", Machine: "atlas", State: model.StateRunning, StartedAt: now.Add(-4 * time.Minute)},
-			{Kind: "Xcode build", Priority: model.PriorityCheck, Needs: model.Needs{Cores: 6, MemMB: 4096}, Project: "studio", Machine: "mini", State: model.StateRunning, StartedAt: now.Add(-2 * time.Minute)},
+			{ID: "test-18", Kind: "Unit tests", Priority: model.PriorityShip, Needs: model.Needs{Cores: 8, MemMB: 12288}, Project: "journal", Machine: "atlas", State: model.StateRunning, StartedAt: now.Add(-4 * time.Minute)},
+			{ID: "build-19", Kind: "Xcode build", Priority: model.PriorityCheck, Needs: model.Needs{Cores: 6, MemMB: 4096}, Project: "studio", Machine: "mini", State: model.StateRunning, StartedAt: now.Add(-2 * time.Minute)},
 		},
-		Queued: []model.Job{{Kind: "Integration tests", Priority: model.PriorityExplore, CreatedAt: now.Add(-3 * time.Minute), Needs: model.Needs{Cores: 8, MemMB: 16384}, Project: "engine", State: model.StateQueued, WaitReason: "Waiting for a free GPU"}},
+		Queued: []model.Job{{ID: "test-20", Kind: "Integration tests", Priority: model.PriorityExplore, CreatedAt: now.Add(-3 * time.Minute), Needs: model.Needs{Cores: 8, MemMB: 16384}, Project: "engine", State: model.StateQueued, WaitReason: "Waiting for a free GPU"}},
 	}, now)
 }

@@ -50,9 +50,14 @@ move to another host, an outstanding switch confirmation is discarded.
 
 ### Keep one panel across tabs
 
-A split belongs to one tab. For a shared dock, duplicate the main layout in
-Herdr and add this block after the workspace in the root row’s `children` array
-in your personal layout.
+A split belongs to one tab. To keep the panel visible across tabs, use
+**Duplicate layout** in Herdr on the layout you use. This carries over
+your saved sizes, visibility and options. Herdr switches to the copy and
+keeps the original available. The copy no longer gets automatic layout
+updates. If you already have a personal layout, you can edit it directly.
+
+For a layout with a row at its root, add this block after the workspace
+in that row’s `children` array. Check for an existing Takt block first.
 
 ```json
 {
@@ -111,8 +116,25 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   or narrower. Colors match the dashboard priorities. The charts show recent
   CPU, memory, GPU, disk and network readings where available. The segmented bars show job usage where measured
   and reservations otherwise. Choose **Compact** to hide resource details.
-  The web dashboard remains the place for machine controls. If the
-  coordinator is unavailable, check `takt status` on the agent host.
+  Select **Stats** to expand a machine or a job to see its details.
+  Open **Event log** to search recent jobs and machine events. **Failed**
+  includes lost jobs. If the coordinator is unavailable, check `takt status`
+  on the agent host.
+
+### Manage the fleet from Herdr Desktop
+
+Select **•••** beside a machine to change settings. Review the selected
+host, the target machine and the exact command before confirming. Settings
+use the permissions of the selected host. Some changes require the
+coordinator. Switching hosts cancels an outstanding confirmation.
+
+On a coordinator with panel support, use the arrows to change the order
+within an availability group. The web dashboard and `takt status` use the
+same order. The event log can dismiss machine events and retry those
+marked retryable. These controls are hidden on older coordinators.
+
+Review join requests on the coordinator. Enter the code from the installer
+on the machine you intend to add and check it before approving.
 
 ### Switch accounts
 
@@ -152,11 +174,11 @@ sessions and scratch folders.
 
 The desktop mod runs Takt commands with your permissions through Herdr's
 local or remote command API. It reads a summary for the displayed view
-and requests confirmed account changes or scratch cleanup on the same host. The TUI plugin
+and requests confirmed fleet changes, account changes or scratch cleanup on the same host. The TUI plugin
 runs `takt panel` in a terminal on its server. The panels require no extra
 listening port, SSH keys, password manager or fleet membership changes.
 
-Displayed data includes profile names, limits, job names and host metrics.
+Displayed data includes profile names, limits, job names, requesters, machine events and host metrics.
 Cleanup returns folder paths to the client and displays only counts. Account refreshes can contact configured providers. Account
 tokens and job environment variables stay out of the panel response.
 [Job secrets]({{ '/secrets/' | relative_url }}) still go to the worker selected for that job.

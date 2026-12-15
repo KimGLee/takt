@@ -17,7 +17,7 @@ async function setup(props = {}, checking = false) {
   };
   const imports = {
     "gpui-kit": { View: class {}, div: null, svg: null, image: null },
-    "gpui-base": { h_flex: null, v_flex: null },
+    "gpui-base": { h_flex: null, v_flex: null, InputState: null, Input: null },
     "herdr": {
       checking: () => checking,
       window: () => ({ visible: true }),
@@ -129,4 +129,50 @@ test("shared dock has a mark and palette splits use the native title", async () 
     assert.equal((await setup({ view })).view.docked, false);
   }
   assert.equal((await setup({ view: "fleet", docked: true })).view.docked, true);
+});
+
+test("failed filter includes lost jobs, sorts by time and respects search", async () => {
+  const {view} = await setup();
+  view.data.log = [
+    {badge:"failed", title:"Package", at:1},
+    {badge:"done", title:"Build", at:3},
+    {badge:"lost", title:"Tests", detail:"Studio", at:2}
+  ];
+  assert.deepEqual(view.filteredLog().map(j => j.title), ["Tests", "Package"]);
+  view.search = {value: () => " studio "};
+  assert.deepEqual(view.filteredLog().map(j => j.title), ["Tests"]);
+  view.reset(null,"fleet");
+  assert.equal(view.search,null);
+});
+
+test("fleet changes need confirmation and cannot follow the user to another host", async () => {
+  const {view, host, commands, cx, timers} = await setup();
+  const machine = {kind:"machine",title:"mini"};
+  view.data.rows = [machine];
+  view.machineAction(machine, "Wake", ["wake","mini"], cx);
+  assert.equal(view.pending.host, "remote");
+  assert.equal(commands.length, 1);
+  host.name = null;
+  timers.pop()();
+  assert.equal(view.pending,null);
+  assert.equal(commands.length, 1);
+  const demo = await setup({demo:true});
+  demo.view.data.rows = [machine];
+  demo.view.machineAction(machine,"Wake",["wake","mini"],demo.cx);
+  assert.equal(demo.view.pending,null);
+});
+
+test("event actions require a supported coordinator and a current retryable event", async () => {
+  const {view, cx, commands} = await setup();
+  const event = {id:"13",kind:"event",title:"image",retryable:true};
+  view.data.log = [event];
+  view.eventAction(event,"retry",cx);
+  assert.equal(view.pending,null);
+  view.data.panel_actions = true;
+  view.eventAction({...event},"retry",cx);
+  view.eventAction(event,"remove",cx);
+  assert.equal(view.pending,null);
+  view.eventAction(event,"retry",cx);
+  assert.deepEqual([...view.pending.args], ["panel","retry","13"]);
+  assert.equal(commands.length,1);
 });

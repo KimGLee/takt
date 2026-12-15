@@ -67,6 +67,11 @@ corresponding listings are approved.
 Compare Fleet with `internal/coord/dashboard.html` at the same viewport
 width. Use the Herdr pane width as the viewport. The desktop panel uses
 native controls, compact history graphs and a read-only job summary.
+Herdr has no HTML renderer. The panel polls over Core, uses buttons to
+reorder machines within a group, and asks for the installer code on
+pair requests. The web view uses streaming updates and drag handles.
+Use a separate test coordinator for machine changes and never approve
+a real join request to test the UI.
 Commands, environment variables and secret names stay on the host.
 Compare Accounts with Omarchy's `shell/plugins/agents/Panel.qml`. Takt
 omits profiles without limit readings. The CLI keeps every profile

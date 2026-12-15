@@ -47,7 +47,10 @@ or `takt accounts auto PROVIDER on|off`. Reread the view afterwards.
 Clean scratch runs `takt gc --dry-run --json`, then `takt gc --json` on confirmation.
 Refresh accounts roughly once a minute and other views roughly every
 ten seconds while the window is visible. The optional boolean `demo` prop
-adds `--demo` and disables account actions.
+adds `--demo` and disables actions. Fleet uses the dashboard palette
+and responsive layout. Review the command before applying a host setting,
+deciding a join request, moving a machine or retrying a machine event.
+The coordinator advertises support for ordering and machine event actions.
 
 ## Watch out
 
