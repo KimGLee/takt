@@ -3,6 +3,7 @@ package protect
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"unsafe"
 
@@ -17,6 +18,13 @@ func TestWindowsAgentJob(t *testing.T) {
 	const arg = "-test.run=^TestWindowsAgentJob$"
 	switch os.Getenv("TAKT_GUARD_TEST") {
 	case "launch":
+		name, err := jobName(os.Getpid(), windows.CurrentProcess())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(os.Getenv("TAKT_GUARD_JOB"), []byte(windows.UTF16PtrToString(name)), 0600); err != nil {
+			t.Fatal(err)
+		}
 		os.Setenv("TAKT_GUARD_TEST", "agent")
 		if err := RunAgent("sample", "", "512M", []string{exe, arg}); err != nil {
 			t.Fatal(err)
@@ -43,10 +51,25 @@ func TestWindowsAgentJob(t *testing.T) {
 			t.Fatalf("attach again: %+v %v", r, err)
 		}
 	default:
+		marker := filepath.Join(t.TempDir(), "job")
 		c := exec.Command(exe, arg)
-		c.Env = append(os.Environ(), "TAKT_GUARD_TEST=launch")
+		c.Env = append(os.Environ(), "TAKT_GUARD_TEST=launch", "TAKT_GUARD_JOB="+marker)
 		if out, err := c.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
+		}
+		data, err := os.ReadFile(marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name, err := windows.UTF16PtrFromString(string(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if raw, _, err := openJob.Call(jobObjectQuery, 0, uintptr(unsafe.Pointer(name))); raw != 0 {
+			windows.CloseHandle(windows.Handle(raw))
+			t.Fatal("job handle survived the launcher and its children")
+		} else if err != windows.ERROR_FILE_NOT_FOUND {
+			t.Fatalf("querying the finished job: %v", err)
 		}
 	}
 }

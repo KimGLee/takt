@@ -11,6 +11,8 @@ import (
 	"takt.now/takt/internal/winjob"
 )
 
+const jobObjectQuery = 0x0004
+
 var (
 	kernel32       = windows.NewLazySystemDLL("kernel32.dll")
 	memoryStatus   = kernel32.NewProc("GlobalMemoryStatusEx")
@@ -94,7 +96,6 @@ func sessionJob(pid int) windows.Handle {
 	if err != nil {
 		return 0
 	}
-	const jobObjectQuery = 4
 	raw, _, _ := openJob.Call(jobObjectQuery, 0, uintptr(unsafe.Pointer(name)))
 	if raw == 0 {
 		return 0
@@ -124,7 +125,8 @@ func applyLimit(pid int, limit uint64) error {
 	if uint64(uintptr(limit)) != limit {
 		return fmt.Errorf("memory limit too large for this platform")
 	}
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(pid))
+	const access = windows.PROCESS_QUERY_LIMITED_INFORMATION | windows.PROCESS_SET_QUOTA | windows.PROCESS_TERMINATE | windows.PROCESS_DUP_HANDLE
+	h, err := windows.OpenProcess(access, false, uint32(pid))
 	if err != nil {
 		return err
 	}
@@ -146,6 +148,14 @@ func applyLimit(pid int, limit uint64) error {
 	}
 	if err := windows.AssignProcessToJobObject(job, h); err != nil {
 		return fmt.Errorf("assign agent to capped job: %w", err)
+	}
+	// Membership keeps limits active, but the object loses its name when
+	// its last handle closes. Pin the name for sessions and subsequent
+	// hooks with one non-inheritable, query-only handle in the capped
+	// process. Windows closes that process's copy when it exits.
+	var pin windows.Handle
+	if err := windows.DuplicateHandle(windows.CurrentProcess(), job, h, &pin, jobObjectQuery, false, 0); err != nil {
+		return fmt.Errorf("retain agent job for session queries: %w", err)
 	}
 	return nil
 }
