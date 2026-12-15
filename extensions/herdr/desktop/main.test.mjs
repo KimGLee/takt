@@ -36,7 +36,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source + "\nexport { dashboardTheme, badgeInk };", { context });
+  const mod = new SourceTextModule(source + "\nexport { priorityColor };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -177,15 +177,12 @@ test("event actions require a supported coordinator and a current retryable even
   assert.equal(commands.length,1);
 });
 
-test("Fleet follows Herdr theme changes and picks contrasting badge text", async () => {
+test("job priorities keep the original palette across themes", async () => {
   const {helpers} = await setup();
-  const theme = {surface:"#181818", foreground:"#eeeeee", background:"#101010", accent_foreground:"#ffffff",
-    accent:"#ccbbaa", ansi1:"#110022", ansi6:"#aaddcc", muted:"#888888", border:"#242424", done:"#00ff88", blocked:"#ffcc00"};
-  const t = helpers.dashboardTheme(theme);
-  assert.deepEqual([...t.priorities], [theme.ansi1,theme.accent,theme.ansi6,theme.muted]);
-  assert.equal(t.green,theme.done);
-  assert.equal(t.amber,theme.blocked);
-  assert.equal(helpers.badgeInk(t.ansi1,t),theme.accent_foreground);
-  assert.equal(helpers.badgeInk(t.accent,t),theme.background);
-  assert.equal(helpers.dashboardTheme({...theme,accent:"#000000"}).priorities[1],"#000000");
+  for (const dark of [true,false]) {
+    const theme = {dark, accent:"#ffaa00", muted:"#888888"};
+    assert.deepEqual(["P0","P1","P2","P3"].map(p => helpers.priorityColor(p,theme)),
+      ["#ff6938","#63aafa","#31c9bd","#939aa8"]);
+    assert.equal(helpers.priorityColor("unknown",theme),theme.muted);
+  }
 });

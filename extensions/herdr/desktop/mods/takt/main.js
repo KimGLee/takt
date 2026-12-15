@@ -41,32 +41,15 @@ function meter(m, tint, slim, t) {
     .child(label(m.hint || "").text_right().w(slim ? 46 : 62));
 }
 
-// Use the current Herdr palette on every render, including custom themes.
-function dashboardTheme(t) {
-  return { ...t, green: t.done, amber: t.blocked, track: t.border,
-    priorities: [t.ansi1, t.accent, t.ansi6, t.muted] };
-}
-
-// Priority fills can be either light or dark in the same theme.
-function badgeInk(fill, t) {
-  const luminance = color => {
-    const channels = color.slice(1,7).match(/../g).map(pair => parseInt(pair,16) / 255)
-      .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
-    return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2] + .05;
-  };
-  const bg = luminance(fill);
-  const contrast = color => Math.max(bg / luminance(color), luminance(color) / bg);
-  return [t.foreground,t.surface,t.accent_foreground,t.background].reduce(
-    (best,color) => contrast(color) > contrast(best) ? color : best);
-}
-const priorityColor = (p, t) => t.priorities[Number(p?.slice(1))] || t.muted;
+// Keep job colors consistent across themes and between cards and allocation bars.
+const priorityColor = (p, t) => ({ P0: "#ff6938", P1: "#63aafa", P2: "#31c9bd", P3: "#939aa8" })[p] || t.muted;
 const memory = n => n >= 1024 ? (n/1024).toFixed(n%1024 ? 1 : 0) + "G" : n + "M";
 
 // Follow dashboard.html .jrow. The pane width takes the place of the viewport.
 function jobCard(j, width, t) {
   const color = priorityColor(j.priority, t);
   const main = h_flex().flex_grow(1).flex_basis(width <= 640 ? "100%" : 280).min_w(0).items_baseline().gap(8)
-    .child(div().flex_none().rounded(3).px(4).bg(color).text_color(badgeInk(color, t)).text_size(11).font_semibold().child(j.priority))
+    .child(div().flex_none().rounded(3).px(4).bg(color).text_color("#11151c").text_size(11).font_semibold().child(j.priority))
     .child(label(j.title).font_semibold())
     .when(!!j.who, el => el.child(label(j.who).text_size(12).text_color(t.muted)));
   const meta = h_flex().max_w("100%").min_w(0).items_baseline().gap(12).text_size(11).text_color(t.muted)
@@ -81,7 +64,7 @@ function jobCard(j, width, t) {
 }
 
 function allocation(name, key, total, jobs, t) {
-  const track = h_flex().flex_1().h(10).rounded(4).overflow_hidden().bg(t.track);
+  const track = h_flex().flex_1().h(10).rounded(4).overflow_hidden().bg(t.border);
   let sum = 0;
   for (const j of jobs) {
     const value = Math.max(0, j[key] || 0);
@@ -110,8 +93,8 @@ function strip(stats, width, t) {
       for (const [a,b] of samples) {
         const height = n => Math.max(0, Math.min(24, Math.round(24*n/scale)));
         chart.child(v_flex().w(1).flex_none()
-          .child(div().h(Math.min(height(b), 24-height(a))).bg(t.ansi3))
-          .child(div().h(height(a)).bg(t.accent)));
+          .child(div().h(Math.min(height(b), 24-height(a))).bg("#ff743e"))
+          .child(div().h(height(a)).bg("#66a8f3")));
       }
       line.child(h_flex().flex_1().min_w(0).gap(6).items_center().text_size(11)
         .child(div().text_color(t.muted).child(m.name))
@@ -139,7 +122,7 @@ function lane(panel, machine, jobs, compact, width, t) {
     panel.machineAction(machine, "Wake", ["wake", machine.title], cx), t));
   for (const [active, name, key] of [[h?.auto_sleep,"Auto-sleep","auto-sleep"],[h?.interactive,"Interactive","interactive"]]) {
     if (active) header.child(button(key+"-"+machine.title, name, cx =>
-      panel.machineAction(machine, "Turn " + name + " off", ["machine","set",machine.title,"--"+key,"off"],cx),t).bg(t.track).h(21).text_size(11));
+      panel.machineAction(machine, "Turn " + name + " off", ["machine","set",machine.title,"--"+key,"off"],cx),t).bg(t.border).h(21).text_size(11));
   }
   if (h && !panel.demo) header.child(button("settings-"+machine.title, "•••", cx => {
     panel.openMenu(machine); cx.notify();
@@ -560,7 +543,7 @@ export default class Takt extends View {
       this.reset(host, this.view);
       this.fetchData(cx);
     }
-    const t = this.view === "fleet" ? dashboardTheme(palette()) : palette(), slim = this.width < 300;
+    const t = palette(), slim = this.width < 300;
     const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : 16);
     if (this.pending) content.child(this.confirmation(t));
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);

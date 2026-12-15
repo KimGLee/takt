@@ -146,8 +146,8 @@ and link.
 
 - The web dashboard in `internal/coord/dashboard.html` is the source of truth
   for Fleet. Match its information hierarchy, terminology, job row
-  wrapping and queue placement at equivalent widths. Use the active Herdr theme for Fleet
-  colors, including charts and priorities. Review both surfaces
+  wrapping and queue placement at equivalent widths. Use Herdr’s surfaces, text and borders.
+  Keep Takt’s original priority, chart and status colors. Review both surfaces
   together when either changes.
 - Omarchy's Agents panel (`shell/plugins/agents/Panel.qml`) is the source of
   truth for Accounts. Follow its visual hierarchy, meters, model markers
