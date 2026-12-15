@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"sync"
+	"takt.now/takt/internal/coord"
 	"time"
 
 	"takt.now/takt/internal/scratch"
@@ -31,14 +33,27 @@ func defineGCFlags(fs *flag.FlagSet) gcOptions {
 	}
 }
 
-func runGC(args []string) {
+func runGC(stateDir string, args []string) {
 	fs := newFlags("gc")
 	o := defineGCFlags(fs)
 	parseFlags("gc", fs, args)
 	noArgs("gc", fs.Args())
 	root := scratch.Root(os.Getenv)
 	now := time.Now()
-	swept := scratch.Sweep(root, now, *o.dry)
+	active := sync.OnceValues(func() (map[string]bool, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		st, err := coord.NewClient(stateDir).Status(ctx)
+		if err != nil {
+			return nil, err
+		}
+		jobs := map[string]bool{}
+		for _, j := range append(st.Running, st.Queued...) {
+			jobs[j.ID] = true
+		}
+		return jobs, nil
+	})
+	swept := scratch.SweepWithJobs(root, now, *o.dry, active)
 	var worktrees []scratch.Swept
 	if *o.worktrees {
 		dir, err := os.Getwd()

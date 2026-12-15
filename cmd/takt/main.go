@@ -176,7 +176,7 @@ func main() {
 	case "hook":
 		runHook(args)
 	case "gc":
-		runGC(args)
+		runGC(stateDir, args)
 	case "protect":
 		runProtect(args)
 	case "agent":

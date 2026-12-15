@@ -35,6 +35,7 @@ Takt: this session's scratch folder is /home/you/.cache/takt/scratch/445f92d67f2
 | Where the folders live | `~/.cache/takt/scratch`, or the folder `TAKT_SCRATCH_DIR` names, such as one on a bigger disk |
 | What the agent's commands see | In Claude Code, `TAKT_SCRATCH` and `TMPDIR` point at the folder, so `mktemp` and most tools use it by themselves. In Codex the agent is told the path |
 | When a folder goes | Three days after its session ended, so a session you resume finds its files. Each new session removes the folders past their time, and [`takt gc`](/cli/#takt-gc) does it now |
+| Detached local jobs | Takt keeps a session folder used as a local job’s working directory, `TAKT_SCRATCH` or `TMPDIR` while that job is queued or running. If the coordinator is unavailable, cleanup keeps leased folders until it can check again. |
 | What is never removed | A folder holding a checkout with uncommitted changes, or with commits that are on no remote. `takt gc` names it |
 
 The hook turns away `mkdir`, `git clone`, `git worktree add`, and Claude Code's Write tool when the path would create a new entry under `~/.cache`, `/tmp`, or `/var/tmp`. The agent gets its scratch folder path. Existing entries, such as a browser's or package manager's cache, stay usable.

@@ -132,3 +132,24 @@ func TestSeenAndDir(t *testing.T) {
 		t.Fatal("its folder wasn't found")
 	}
 }
+
+func TestDetachedJobLease(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now()
+	dir, err := Open(root, Session{ID: "ended"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Lease(root, filepath.Join(dir, "checkout"), "job1"); err != nil {
+		t.Fatal(err)
+	}
+	later := now.Add(KeepFor + time.Hour)
+	for _, active := range []ActiveJobs{nil, func() (map[string]bool, error) { return nil, os.ErrDeadlineExceeded }, func() (map[string]bool, error) { return map[string]bool{"job1": true}, nil }} {
+		if got := SweepWithJobs(root, later, false, active); len(got) != 1 || got[0].Removed || got[0].Kept == "" {
+			t.Fatalf("unprotected: %+v", got)
+		}
+	}
+	if got := SweepWithJobs(root, later, false, func() (map[string]bool, error) { return nil, nil }); len(got) != 1 || !got[0].Removed {
+		t.Fatalf("not released: %+v", got)
+	}
+}

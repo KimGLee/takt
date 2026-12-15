@@ -21,6 +21,7 @@ import (
 	"takt.now/takt/internal/gitship"
 	"takt.now/takt/internal/link"
 	"takt.now/takt/internal/model"
+	"takt.now/takt/internal/scratch"
 	"takt.now/takt/internal/worker"
 )
 
@@ -464,6 +465,14 @@ func (c *Client) Submit(ctx context.Context, j model.Job) (model.Job, error) {
 	}
 	var out model.Job
 	err := c.doJSON(ctx, "POST", "/submit", req, &out)
+	if err == nil && j.Here && !out.State.Terminal() {
+		root := scratch.Root(os.Getenv)
+		for _, dir := range []string{j.WorkDir, os.Getenv("TAKT_SCRATCH"), os.Getenv("TMPDIR")} {
+			if e := scratch.Lease(root, dir, out.ID); e != nil {
+				note(ctx, "warning: could not protect scratch for job %s: %v", out.ID, e)
+			}
+		}
+	}
 	return out, err
 }
 

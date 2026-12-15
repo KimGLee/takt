@@ -126,6 +126,10 @@ var alive = processAlive
 // Folders of live or recent sessions aren't mentioned. With dry it removes
 // nothing.
 func Sweep(root string, now time.Time, dry bool) []Swept {
+	return SweepWithJobs(root, now, dry, nil)
+}
+
+func SweepWithJobs(root string, now time.Time, dry bool, active ActiveJobs) []Swept {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil
@@ -148,6 +152,10 @@ func Sweep(root string, now time.Time, dry bool) []Swept {
 			continue
 		}
 		if now.Sub(st.ModTime()) < KeepFor {
+			continue
+		}
+		if why := leaseReason(dir, active); why != "" {
+			out = append(out, Swept{Dir: dir, Kept: why})
 			continue
 		}
 		if why := unsavedWork(dir); why != "" {
