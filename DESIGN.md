@@ -40,7 +40,8 @@ images before shipping. Ask before enabling downloads.
 | Request | Automatic choice | Constraint |
 | :--- | :--- | :--- |
 | Portable project with an image | Linux container, including inside a configured Linux VM | Image or snapshot failure must surface to the caller |
-| macOS, Metal, Xcode or simulator | Offline MXC on an eligible Mac, otherwise a configured macOS VM | Respect disabled machines and existing VM settings |
+| Metal | A ready macOS VM | MXC cannot access the GPU |
+| macOS, Xcode or simulator | Offline MXC on an eligible Mac, otherwise a configured macOS VM | Respect disabled machines and existing VM settings |
 | Windows | Offline MXC on an eligible Windows host, otherwise a configured Windows VM | Explicit VM or project Windows setup requires a VM, explicit native bypasses project VM setup |
 | Portable Git project without an image | Offline Linux MXC sandbox | Refuse if unavailable |
 | Live local dependency | Local worker with resource limits | Runs in the user's environment |

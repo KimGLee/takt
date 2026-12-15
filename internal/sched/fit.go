@@ -397,6 +397,9 @@ var imageFeatures = map[string]bool{"browser": true, "chrome": true}
 // refuseFeatures says which of the features n asks for m lacks. A Mac that
 // runs jobs in VMs meets the macOS ones inside its VM, not on its host.
 func refuseFeatures(m model.Machine, j model.Job, n model.Needs) Refusal {
+	if why := j.LocalMismatch(m.OS); why != "" {
+		return Refusal{State: why}
+	}
 	for _, req := range n.Features {
 		if j.Container != nil && !j.Here && imageFeatures[req] {
 			continue
@@ -407,7 +410,7 @@ func refuseFeatures(m model.Machine, j model.Job, n model.Needs) Refusal {
 		if req == "macos-native" && n.Sandbox() && MacHostJob(m, n) {
 			continue // the host checkout is confined by MXC
 		}
-		if takesOnlyMacJobs(m) && !nativeMac(m) && !n.Sandbox() && model.MacFeature(req) {
+		if !j.Here && takesOnlyMacJobs(m) && !nativeMac(m) && !n.Sandbox() && model.MacFeature(req) {
 			if (req == "xcode" || req == "ios-simulator") && !m.HasFeature("macos-vm-xcode") {
 				return Refusal{State: "its Xcode image is still downloading", Busy: true}
 			}

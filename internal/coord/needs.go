@@ -173,7 +173,7 @@ func resolvePlatform(j *model.Job, machines []model.Machine, windowsSetup bool) 
 	}
 	n := j.Needs
 	guest := n.Windows() && n.RequiresWindowsVM(windowsSetup) || slices.Contains(n.Features, "macos-vm")
-	if !guest {
+	if !guest && !n.Metal() {
 		candidate := *j
 		candidate.Needs.Features = slices.Clone(n.Features)
 		candidate.Isolation = "sandbox"
@@ -181,7 +181,7 @@ func resolvePlatform(j *model.Job, machines []model.Machine, windowsSetup bool) 
 			return err
 		}
 		for _, m := range machines {
-			if j.PinMachine != "" && m.Name != j.PinMachine {
+			if j.PinMachine != "" && !m.HasFeature("on:"+j.PinMachine) {
 				continue
 			}
 			if available, _ := machineRoute(m, candidate); available != nil && !m.NoGit() {
@@ -195,19 +195,28 @@ func resolvePlatform(j *model.Job, machines []model.Machine, windowsSetup bool) 
 	if err := j.ResolveExecution(); err != nil {
 		return err
 	}
-	if guest || len(machines) == 0 {
+	if hasAny(n.Features, "windows-vm", "macos-vm") || len(machines) == 0 {
 		return nil
 	}
 	for _, m := range machines {
+		if j.PinMachine != "" && !m.HasFeature("on:"+j.PinMachine) {
+			continue
+		}
+		if n.Windows() && !m.HasFeature("windows-vm") {
+			continue
+		}
 		if n.Mac() && (!m.HasFeature("macos-vm") || hasAny(n.Features, "xcode", "ios-simulator") && !m.HasFeature("macos-vm-xcode")) {
 			continue // automatic jobs never wait for a missing macOS image
-		}
-		if len(m.Features) == 0 {
-			return nil // still probing
 		}
 		if available, route := machineRoute(m, *j); available != nil || route != nil && route.Soon {
 			return nil
 		}
+	}
+	if n.Windows() && windowsSetup {
+		return errors.New("takt.yml Windows setup requires a ready Windows VM. Check takt capabilities and ask the owner before enabling or downloading a VM")
+	}
+	if n.Metal() {
+		return errors.New("MXC cannot access Metal and no eligible macOS VM is ready. Check takt capabilities and ask the owner before enabling the macOS VM with Xcode (about 71 GB)")
 	}
 	if why := RefuseImpossible(machines, request); why != "" {
 		return errors.New(why)

@@ -37,7 +37,23 @@ func (n Needs) LinuxHost() bool {
 	return slices.Contains(n.Features, "linux-native") || slices.Contains(n.Features, "linux-sandbox")
 }
 
+// The macOS MXC profile does not expose a Metal device.
+func (n Needs) Metal() bool { return slices.Contains(n.Features, "metal") }
+
 func (n Needs) Sandbox() bool { return slices.Contains(n.Features, "mxc") }
+
+// LocalMismatch checks the host OS. A worker can also advertise guest
+// platforms, but --here never enters a guest.
+func (j Job) LocalMismatch(host string) string {
+	if !j.Here || host == "" {
+		return ""
+	}
+	n := j.Needs
+	if n.Windows() && host != "windows" || n.Mac() && host != "darwin" || slices.Contains(n.Features, "linux") && host != "linux" {
+		return "--here runs directly on " + host + ". Drop --here to run on the requested operating system"
+	}
+	return ""
+}
 
 // ResolveExecution turns the policy into ordinary placement constraints.
 // These travel with the job through retries, dedupe and worker dispatch.
@@ -75,6 +91,9 @@ func (j *Job) ResolveExecution() error {
 		}
 	default:
 		return errors.New("isolation must be auto, native, isolated or sandbox")
+	}
+	if n.Sandbox() && n.Metal() {
+		return errors.New("MXC cannot access Metal. Use auto with a configured macOS VM")
 	}
 	if n.Sandbox() && j.Isolation != "sandbox" {
 		return errors.New("use --isolation sandbox to request MXC")

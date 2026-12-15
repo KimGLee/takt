@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -459,6 +460,9 @@ func (c *Client) doJSON(ctx context.Context, method, path string, in, out any) e
 }
 
 func (c *Client) Submit(ctx context.Context, j model.Job) (model.Job, error) {
+	if why := j.LocalMismatch(runtime.GOOS); why != "" {
+		return model.Job{}, errors.New(why)
+	}
 	req := SubmitRequest{
 		Job:           j,
 		SealedSecrets: j.SealedSecrets,

@@ -86,7 +86,7 @@ func TestAnUnshippedCheckoutRequiresHere(t *testing.T) {
 }
 
 func TestAutomaticPlatformNeverSelectsBareHost(t *testing.T) {
-	for _, tc := range []struct{ os, feature, native, vm string }{{"darwin", "xcode", "macos-native", "macos-vm"}, {"windows", "windows", "windows-native", "windows-vm"}} {
+	for _, tc := range []struct{ os, feature, native string }{{"darwin", "xcode", "macos-native"}, {"windows", "windows", "windows-native"}} {
 		for _, sandbox := range []bool{false, true} {
 			for _, setup := range []bool{false, true} {
 				m := model.Machine{OS: tc.os, Online: true, Features: []string{tc.os, tc.native, tc.feature, "git"}}
@@ -95,7 +95,7 @@ func TestAutomaticPlatformNeverSelectsBareHost(t *testing.T) {
 				}
 				j := model.Job{Needs: model.Needs{Features: []string{tc.feature}}}
 				err := resolvePlatform(&j, []model.Machine{m}, setup)
-				if !sandbox && !(setup && tc.os == "windows") {
+				if !sandbox || setup && tc.os == "windows" {
 					if err == nil {
 						t.Fatal("automatic job on a bare host should explain missing isolation")
 					}
@@ -104,12 +104,8 @@ func TestAutomaticPlatformNeverSelectsBareHost(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := tc.vm
-				if sandbox && !(setup && tc.os == "windows") {
-					want = "mxc"
-				}
-				if !slices.Contains(j.Needs.Features, want) {
-					t.Fatalf("%v setup=%v want %s got %+v", m, setup, want, j)
+				if !slices.Contains(j.Needs.Features, "mxc") {
+					t.Fatalf("%v setup=%v want MXC got %+v", m, setup, j)
 				}
 			}
 		}
@@ -136,5 +132,37 @@ func TestMacUsesCheapestReadyBoundary(t *testing.T) {
 	j.Needs.Features = []string{"xcode"}
 	if err := resolvePlatform(&j, []model.Machine{m}, false); err == nil || !strings.Contains(err.Error(), "71 GB") {
 		t.Fatalf("missing Xcode guest: %v", err)
+	}
+}
+
+func TestLocalCheckoutCannotUseGuestFeatures(t *testing.T) {
+	for _, tc := range []struct{ host, feature string }{{"linux", "windows"}, {"darwin", "linux"}, {"windows", "linux"}, {"linux", "darwin"}} {
+		m := model.Machine{Name: "test", OS: tc.host, Online: true, Features: []string{tc.host, tc.feature, "windows-vm"}}
+		j := model.Job{Here: true, Needs: model.Needs{Features: []string{tc.feature, "on:test"}}}
+		if why := RefuseImpossible([]model.Machine{m}, j); !strings.Contains(why, "Drop --here") || sched.RunsKind(m, j, j.Needs) {
+			t.Fatalf("%s on %s: %q", tc.feature, tc.host, why)
+		}
+	}
+}
+
+func TestAutomaticWindowsRequiresReadyGuest(t *testing.T) {
+	m := model.Machine{Name: "linux", OS: "linux", Online: true, Features: []string{"linux", "kvm"}, WindowsVMs: new(true), Readiness: []model.ReadyItem{{What: "Windows image", Detail: "downloading"}}}
+	for _, setup := range []bool{false, true} {
+		j := model.Job{Needs: model.Needs{Features: []string{"windows"}}}
+		err := resolvePlatform(&j, []model.Machine{m}, setup)
+		if err == nil || setup && !strings.Contains(err.Error(), "takt.yml") {
+			t.Fatalf("setup=%v: %v", setup, err)
+		}
+	}
+}
+
+func TestMetalCannotUseMacSandbox(t *testing.T) {
+	m := model.Machine{Name: "mini", OS: "darwin", Arch: "arm64", Online: true, Features: []string{"darwin", "metal", "mxc", "macos-native"}}
+	j := model.Job{Needs: model.Needs{Features: []string{"metal"}}}
+	if available, _ := machineRoute(m, j); available != nil {
+		t.Fatal("MXC-only Mac advertised automatic Metal")
+	}
+	if err := resolvePlatform(&j, []model.Machine{m}, false); err == nil || !strings.Contains(err.Error(), "MXC cannot access Metal") {
+		t.Fatalf("missing Metal VM: %v", err)
 	}
 }

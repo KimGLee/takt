@@ -48,6 +48,7 @@ func TestResolveExecution(t *testing.T) {
 		}
 	}
 	for _, j := range []Job{
+		{Isolation: "sandbox", Needs: Needs{Features: []string{"metal"}}},
 		{Isolation: "unknown"}, {Here: true, Isolation: "isolated"}, {Isolation: "sandbox", Needs: Needs{Features: []string{"windows-vm"}}}, {Isolation: "native", Needs: Needs{Features: []string{"macos-vm"}}},
 	} {
 		if j.ResolveExecution() == nil {

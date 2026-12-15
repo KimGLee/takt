@@ -176,6 +176,11 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 			j.Needs.Features = []string{"mxc", "linux-sandbox"}
 		}
 	}
+	// Probe the same boundary as resolvePlatform, including when
+	// considering which optional worker setting could satisfy the job.
+	if j.Needs.Metal() && automaticPlatform(j) && !slices.Contains(j.Needs.Features, "macos-vm") {
+		j.Needs.Features = append(slices.Clone(j.Needs.Features), "macos-vm")
+	}
 	n := j.Needs
 	label := machineLabelFor(m)
 	var r CapabilityRoute
@@ -679,7 +684,13 @@ func refuseImpossibleHere(machines []model.Machine, j model.Job, asked []string)
 		}
 	}
 	for _, m := range machines {
-		if m.Name != where || len(m.Features) == 0 {
+		if m.Name != where {
+			continue
+		}
+		if why := j.LocalMismatch(m.OS); why != "" {
+			return why
+		}
+		if len(m.Features) == 0 {
 			continue
 		}
 		var missing []string
