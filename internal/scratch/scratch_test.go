@@ -153,3 +153,23 @@ func TestDetachedJobLease(t *testing.T) {
 		t.Fatalf("not released: %+v", got)
 	}
 }
+
+func TestLeaseReferences(t *testing.T) {
+	root := t.TempDir()
+	a, err := Open(root, Session{ID: "first"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(root, Session{ID: "second"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := LeaseReferences(root, "job", "cat '"+filepath.Join(a, "one")+"' '"+b+"'", "TMPDIR="+b); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{a, b} {
+		if _, err := os.Stat(filepath.Join(dir, ".takt-job-job")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -66,3 +66,35 @@ func leaseReason(dir string, active ActiveJobs) string {
 	}
 	return ""
 }
+
+// LeaseReferences covers agents that pass scratch paths literally because
+// their command shells do not inherit the session's temporary directory.
+// Only look for the managed root and session name, never evaluate shell text.
+func LeaseReferences(root, id string, values ...string) error {
+	if root == "" {
+		return nil
+	}
+	prefix := filepath.Clean(root) + string(filepath.Separator)
+	for _, value := range values {
+		for {
+			_, rest, ok := strings.Cut(value, prefix)
+			if !ok {
+				break
+			}
+			value = rest
+			n := 0
+			for _, c := range rest {
+				if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+					break
+				}
+				n++
+			}
+			if n > 0 && n <= 12 {
+				if err := Lease(root, filepath.Join(root, rest[:n]), id); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
