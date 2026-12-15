@@ -199,3 +199,34 @@ Cores work the same way, with one more rule: since CPU is a weight, a job that u
 | [Sparrow](https://cs.stanford.edu/~matei/papers/2013/sosp_sparrow.pdf) | late binding | random probing |
 | [Bazel remote execution](https://github.com/bazelbuild/remote-apis) | in-flight deduplication | hermetic action caching |
 | [Zuul](https://zuul-ci.org/docs/zuul/latest/gating.html), merge queues | fail-fast groups, supersede | rebasing inside the scheduler |
+
+## Reproducing the scheduler benchmarks
+
+Run the planner benchmark and the fixed workload replay with Go.
+
+```sh
+takt run --name "Takt scheduler benchmarks" -- go test ./internal/sched -run '^TestAdmissionReplay$' -bench '^BenchmarkPlan$' -benchmem -count 3 -v
+```
+
+On an AMD Ryzen 9 9900X, the median planning times from three runs were
+36 µs for 8 jobs on 3 hosts, 484 µs for 64 on 6, and 4.88 ms for 256 on 16.
+Each iteration calls the real planner on a synthetic queue of portable jobs.
+This measures elapsed time spent planning a batch. Network, checkout and startup
+time are outside the benchmark.
+
+The replay submits 48 identical one-core jobs together to one 24-core host
+with 128 GiB of RAM, 120 GiB available. Each requests 16 GiB and takes ten
+minutes. The planner runs every simulated minute. The only change between
+each pair of runs is whether the scheduler receives memory measurements.
+
+| Actual use per job | Reservation only, jobs/hour | Measured, jobs/hour | Reservation only, p95 wait | Measured, p95 wait |
+| :--- | ---: | ---: | ---: | ---: |
+| 4 GiB | 48 | 57.6 | 50 min | 40 min |
+| 8 GiB | 48 | 48 | 50 min | 45 min |
+| 16 GiB | 48* | 41.1 | 50 min* | 60 min |
+
+At 16 GiB the reservation-only run scheduled 128 GiB against 120 GiB
+available. The starred results assume all those jobs survive. Measured
+admission peaked at 112 GiB. This model does not simulate contention, kills,
+retries, changing memory use or cache effects. A fleet throughput claim
+would need real workloads and repeated trials.
