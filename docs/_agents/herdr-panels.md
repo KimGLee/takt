@@ -62,7 +62,7 @@ in your personal layout.
 }
 ```
 
-The dock follows the selected space across tabs. Toggle it with
+The dock opens on Fleet, shows the Takt logo beside the tabs and follows the selected space. Toggle it with
 `herdr-app do layout.toggle '{"id":"takt"}'`. Switch back to the main
 layout at any time.
 

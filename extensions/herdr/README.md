@@ -29,8 +29,8 @@ with all account actions disabled.
   "gap": 10,
   "padding": [12, 12],
   "children": [
-    { "id": "accounts", "type": "block", "content": { "mod": "takt", "props": { "view": "accounts", "demo": true } } },
-    { "id": "fleet", "type": "block", "content": { "mod": "takt", "props": { "view": "fleet", "demo": true } } }
+    { "id": "accounts", "type": "block", "content": { "mod": "takt", "props": { "view": "accounts", "demo": true, "docked": true } } },
+    { "id": "fleet", "type": "block", "content": { "mod": "takt", "props": { "view": "fleet", "demo": true, "docked": true } } }
   ]
 }
 ```

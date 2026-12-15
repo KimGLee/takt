@@ -28,7 +28,7 @@ async function setup(props = {}, checking = false) {
       run: (cmd, opts) => commands.push([cmd, opts.pane, opts.name]),
       exec: async (cmd, argv, options) => {
         commands.push([cmd, ...argv, options.on]);
-        const data = { view: props.view || "accounts", rows: [
+        const data = { view: props.view || "fleet", rows: [
           { title: "Test", provider: "claude", account: "Work", switch: true, auto: false }
         ] };
         return host.result || { code: 0, stdout: JSON.stringify(data) };
@@ -61,7 +61,7 @@ test("view props reach the chosen remote host and demo controls cannot act", asy
 });
 
 test("a hidden split loses its pending action when the machine changes", async () => {
-  const { view, cx, commands, host, timers } = await setup();
+  const { view, cx, commands, host, timers } = await setup({ view: "accounts" });
   view.ask(view.data.rows[0], false, cx);
   assert.ok(view.pending);
   host.name = null;
@@ -72,7 +72,7 @@ test("a hidden split loses its pending action when the machine changes", async (
 
 test("confirming a switch uses argv on its original host, then refreshes", async () => {
   for (const auto of [false, true]) {
-    const { view, cx, commands, tasks } = await setup();
+    const { view, cx, commands, tasks } = await setup({ view: "accounts" });
     view.ask(view.data.rows[0], auto, cx);
     const action = view.pending;
     assert.ok(action);
@@ -90,7 +90,7 @@ test("confirming a switch uses argv on its original host, then refreshes", async
 });
 
 test("failed remote commands never retry locally or expose diagnostics", async () => {
-  const { view, cx, commands, tasks, host } = await setup();
+  const { view, cx, commands, tasks, host } = await setup({ view: "accounts" });
   host.result = { code: 1, stderr: "private failure detail" };
   view.fetchData(cx);
   await Promise.all(tasks);
@@ -100,14 +100,14 @@ test("failed remote commands never retry locally or expose diagnostics", async (
   assert.deepEqual(commands.map(c => c.at(-1)), ["remote", "remote"]);
 });
 test("only unnamed Takt splits get a native title", async () => {
-  const { host, commands, timers } = await setup();
+  const { host, commands, timers } = await setup({ view: "accounts" });
   host.panes = [{ pane: "terminal" }, { pane: "custom", mod: "takt", name: "Mine" }, { pane: "ours", mod: "takt" }];
   timers.shift()();
   assert.deepEqual(commands.slice(1), [["pane.rename", "ours", "⁄⁄⁄⁄  Takt"]]);
 });
 
 test("scratch review is read-only and confirmation is bound to the selected host", async () => {
-  const { host, view, cx, commands, tasks } = await setup();
+  const { host, view, cx, commands, tasks } = await setup({ view: "accounts" });
   host.result = { code: 0, stdout: JSON.stringify({ dry_run: true, folders: [{ removed: true }, { removed: false }] }) };
   view.reviewScratch(cx);
   await Promise.all(tasks);
@@ -117,7 +117,16 @@ test("scratch review is read-only and confirmation is bound to the selected host
   host.name = null;
   view.fetchData(cx, action);
   assert.deepEqual(commands.slice(1), [["takt", "gc", "--dry-run", "--json", "remote"]]);
-  const demo = await setup({demo:true});
+  const demo = await setup({view:"accounts", demo:true});
   demo.view.reviewScratch(demo.cx);
   assert.equal(demo.commands.length, 1);
+});
+
+test("shared dock has a mark and palette splits use the native title", async () => {
+  assert.equal((await setup()).view.docked, true);
+  assert.equal((await setup()).view.view, "fleet");
+  for (const view of ["accounts", "fleet"]) {
+    assert.equal((await setup({ view })).view.docked, false);
+  }
+  assert.equal((await setup({ view: "fleet", docked: true })).view.docked, true);
 });

@@ -4,7 +4,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { panes, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
 
-const views = ["accounts", "fleet"];
+const views = ["fleet", "accounts"];
 const providers = ["claude", "codex", "pi", "opencode", "copilot", "grok", "agy", "cursor", "amp"];
 const target = () => spaces().find(space => space.active)?.machine;
 const hostName = host => host === null ? "This computer" : host;
@@ -123,6 +123,7 @@ export default class Takt extends View {
     const props = currentProps();
     this.view = views.includes(props?.view) ? props.view : views[0];
     this.demo = props?.demo === true;
+    this.docked = props?.docked ?? !props?.view;
     this.width = 354;
     this.token = 0;
     this.due = 0;
@@ -323,7 +324,9 @@ export default class Takt extends View {
     return v_flex().id("takt").size_full().min_h(0).overflow_hidden().bg(t.surface)
       .text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { this.width = s.width; cx.notify(); })
-      .child(h_flex().flex_none().pt(8).px(slim ? 8 : 14).gap(2).children(views.map(view =>
+      .child(h_flex().flex_none().pt(8).px(slim ? 8 : 14).gap(2).items_center()
+        .when(this.docked, el => el.child(image("mods/takt/mark-" + (t.dark ? "dark" : "light") + ".svg").size(24).mr(6).tooltip("Takt")))
+        .children(views.map(view =>
         button(view, view[0].toUpperCase() + view.slice(1), cx => {
           if (view === this.view) return;
           this.reset(target(), view);

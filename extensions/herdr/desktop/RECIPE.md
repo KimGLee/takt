@@ -9,7 +9,7 @@ with two tabs or several panes side by side.
 ## What you see
 
 The panel opens on the right at 354 logical pixels on layouts that dock
-mods automatically. Herdr labels unnamed Takt splits with a four-stroke text mark
+mods automatically. A shared dock shows the Takt logo beside the tabs. Herdr labels unnamed Takt splits with a four-stroke text mark
 and the app name. Two equal tabs sit above a scrollable list
 of rows separated by hairlines. The footer shows counts for the selected
 view. Use Herdr's surface, text, raised and border colors, 13px body type,
