@@ -93,7 +93,7 @@ func (c *Coordinator) SetCapabilityFrom(name, key string, on bool, from string) 
 		if from == "" {
 			from = "an API call"
 		}
-		fmt.Fprintf(os.Stderr, "takt: %s %s for %s, from %s\n", label, state, name, from)
+		fmt.Fprintf(c.capabilityLog, "takt: %s %s for %s, from %s\n", label, state, name, from)
 	}
 	setCapability(&m, key, on)
 	maskCapabilities(&m)

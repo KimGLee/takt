@@ -341,9 +341,10 @@ func TestWaitReasonNamesTheSetting(t *testing.T) {
 // the dashboard's.
 func TestSettingFromMCPIsLogged(t *testing.T) {
 	c, _ := capFleet(t)
+	capture := captureCapabilityLog(t, c)
 	srv := httptest.NewServer(c.routes())
 	t.Cleanup(srv.Close)
-	box := stderrOf(t, func() {
+	box := capture(func() {
 		resp, err := http.Post(srv.URL+"/machines/box/settings", "application/json", strings.NewReader(`{"windows_vms": false, "mcp": "claude-code in takt\n"}`))
 		if err != nil {
 			t.Fatal(err)
@@ -353,7 +354,7 @@ func TestSettingFromMCPIsLogged(t *testing.T) {
 	if !strings.Contains(box, "takt: Windows VMs off for box, from MCP (claude-code in takt)\n") {
 		t.Errorf("log: %q", box)
 	}
-	cli := stderrOf(t, func() {
+	cli := capture(func() {
 		resp, err := http.Post(srv.URL+"/machines/box/settings", "application/json", strings.NewReader(`{"windows_vms": true}`))
 		if err != nil {
 			t.Fatal(err)

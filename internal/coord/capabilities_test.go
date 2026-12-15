@@ -1,7 +1,6 @@
 package coord
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -17,25 +16,27 @@ import (
 	"takt.now/takt/internal/worker"
 )
 
-// stderrOf runs f and returns what it wrote to stderr: the coordinator's log.
-func stderrOf(t *testing.T, f func()) string {
+// Keep each test's capability log separate from background workers.
+func captureCapabilityLog(t *testing.T, c *Coordinator) func(func()) string {
 	t.Helper()
-	r, w, err := os.Pipe()
+	f, err := os.CreateTemp(t.TempDir(), "capabilities")
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := os.Stderr
-	os.Stderr = w
-	done := make(chan string)
-	go func() {
-		var b bytes.Buffer
-		_, _ = io.Copy(&b, r)
-		done <- b.String()
-	}()
-	f()
-	os.Stderr = old
-	w.Close()
-	return <-done
+	t.Cleanup(func() { f.Close() })
+	c.capabilityLog = f
+	return func(run func()) string {
+		start, err := f.Seek(0, io.SeekCurrent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run()
+		b, err := os.ReadFile(f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b[start:])
+	}
 }
 
 // capFleet is a coordinator whose workers' settings are recorded, not sent.
@@ -96,7 +97,8 @@ func TestCapabilitySettingsPersistLogAndMask(t *testing.T) {
 		t.Fatal("an unknown setting")
 	}
 
-	log := stderrOf(t, func() {
+	capture := captureCapabilityLog(t, c)
+	log := capture(func() {
 		if err := c.SetCapabilityFrom("box", "windows_vms", false, "the dashboard (127.0.0.1:5555)"); err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +114,7 @@ func TestCapabilitySettingsPersistLogAndMask(t *testing.T) {
 		t.Fatalf("box's worker was told %+v", caps)
 	}
 	// Setting it to what it is logs nothing.
-	if log := stderrOf(t, func() { _ = c.SetCapabilityFrom("box", "windows_vms", false, "the CLI or MCP") }); log != "" {
+	if log := capture(func() { _ = c.SetCapabilityFrom("box", "windows_vms", false, "the CLI or MCP") }); log != "" {
 		t.Fatalf("no change logged %q", log)
 	}
 

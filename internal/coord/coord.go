@@ -82,6 +82,7 @@ func SocketPath(stateDir string) string {
 }
 
 type Coordinator struct {
+	capabilityLog     io.Writer
 	membershipMu      sync.Mutex // serialize worker replacement with removal
 	capabilitiesSends sync.Map   // machine name -> *sync.Mutex: one settings send at a time
 	interactiveSends  sync.Map   // machine name -> *sync.Mutex: one Interactive update at a time
@@ -153,6 +154,7 @@ func New(cfg Config) (*Coordinator, error) {
 	}
 	dropStaleBuilds()
 	c := &Coordinator{
+		capabilityLog:   os.Stderr,
 		stateDir:        cfg.StateDir,
 		id:              CoordinatorID(cfg.StateDir),
 		logsDir:         logsDir,
