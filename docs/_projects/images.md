@@ -31,4 +31,4 @@ Package and build caches (cargo, Gradle, npm, Go and others) persist per project
 
 ## macOS and Windows jobs
 
-They don't use the project's image. macOS jobs run directly on new per-user installs or in a fresh macOS VM when enabled. Windows jobs run in a fresh Windows 11 VM, with the tools a project declares in `takt.yml` baked into an image of its own. See [Run Windows and macOS jobs](/windows-and-macos/).
+Automatic macOS and Windows jobs ship a checkout to an offline MXC sandbox or a configured VM. Windows setup in `takt.yml` requires a project VM. See [Run Windows and macOS jobs](/windows-and-macos/).

@@ -7,7 +7,7 @@ description: Run a build or a test suite through Takt, see where it ran and what
 
 # Your first job
 
-From a project with a `.devcontainer/` or a `Dockerfile` (without one, its jobs run only on your machine: see [No image yet?](#no-image-yet)):
+Run this from a Git project with a `.devcontainer/` or a `Dockerfile`. See [No image yet?](#no-image-yet) for projects without one.
 
 ```sh
 takt run --name "webapp: tests" -- bin/rails test
@@ -51,6 +51,6 @@ takt run test
 
 ## No image yet?
 
-A project with neither a devcontainer nor a Dockerfile runs `--here`: on the machine that sent the job, in the checkout as it is, and Takt says so. See [Project images](/images/).
+Without a devcontainer, Dockerfile or configured image, portable projects need a Linux worker with an offline MXC sandbox. Run `takt capabilities` to check availability. See [Project images](/images/).
 
 Next: [Use Takt with agents](/agents/).

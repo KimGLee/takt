@@ -3,6 +3,7 @@ package coord
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"takt.now/takt/internal/model"
@@ -24,6 +25,9 @@ var ErrNoWorkerHere = errors.New("this machine runs no Takt worker to run --here
 func placeByNeeds(j *model.Job, self string) error {
 	if err := j.ResolveExecution(); err != nil {
 		return err
+	}
+	if j.Needs.Sandbox() && j.WindowsDeclared() {
+		return errors.New("Windows project setup requires a VM")
 	}
 	if j.Isolation != "" && (j.RepoID == "" || j.SnapshotRef == "") {
 		return errors.New("execution policy requires a shipped git snapshot")
@@ -51,10 +55,9 @@ func placeByNeeds(j *model.Job, self string) error {
 		if on == "" {
 			return ErrNoWorkerHere
 		}
-		// A job that runs here (--here, or a checkout Takt can't ship: no
-		// git, no image) can go nowhere else; naming this machine is fine.
+		// An explicit local job can name its submitting machine.
 		if j.PinMachine != "" && j.PinMachine != on {
-			return fmt.Errorf("this job runs here on %s, in this checkout as it is (--here, or it has no image to run in elsewhere), so it can't go to %s: leave --machine out, or give the project a .devcontainer", on, j.PinMachine)
+			return fmt.Errorf("this job runs here on %s, in this checkout as it is (--here), so it can't go to %s: leave --machine out, or give the project a .devcontainer", on, j.PinMachine)
 		}
 		j.PinMachine = ""
 		feats = append(feats, "on:"+on)
@@ -154,4 +157,61 @@ func refusePin(machines []model.Machine, j model.Job) error {
 		return nil
 	}
 	return fmt.Errorf("no machine named %q; takt status lists them", j.PinMachine)
+}
+
+func automaticPlatform(j model.Job) bool {
+	n := j.Needs
+	return !j.Here && j.Container == nil && j.Isolation == "" && !n.Sandbox() &&
+		(n.Windows() || n.Mac()) && !n.NativeWindows() && !slices.Contains(n.Features, "macos-native")
+}
+
+// Resolve the boundary before shipping. Keep guest setup in its guest and
+// let the scheduler rank machines within the chosen boundary.
+func resolvePlatform(j *model.Job, machines []model.Machine, windowsSetup bool) error {
+	if !automaticPlatform(*j) {
+		return nil
+	}
+	n := j.Needs
+	guest := n.Windows() && n.RequiresWindowsVM(windowsSetup) || slices.Contains(n.Features, "macos-vm")
+	if !guest {
+		candidate := *j
+		candidate.Needs.Features = slices.Clone(n.Features)
+		candidate.Isolation = "sandbox"
+		if err := candidate.ResolveExecution(); err != nil {
+			return err
+		}
+		for _, m := range machines {
+			if j.PinMachine != "" && m.Name != j.PinMachine {
+				continue
+			}
+			if available, _ := machineRoute(m, candidate); available != nil && !m.NoGit() {
+				*j = candidate
+				return nil
+			}
+		}
+	}
+	request := *j
+	j.Isolation = "isolated"
+	if err := j.ResolveExecution(); err != nil {
+		return err
+	}
+	if guest || len(machines) == 0 {
+		return nil
+	}
+	for _, m := range machines {
+		if len(m.Features) == 0 {
+			return nil // still probing
+		}
+		if available, route := machineRoute(m, *j); available != nil || route != nil && route.Soon {
+			return nil
+		}
+	}
+	if why := RefuseImpossible(machines, request); why != "" {
+		return errors.New(why)
+	}
+	platform := "macOS"
+	if n.Windows() {
+		platform = "Windows"
+	}
+	return fmt.Errorf("no eligible %s MXC sandbox or ready VM for %s. Check takt capabilities and ask the owner before installing tools or enabling VMs", platform, strings.Join(n.Features, ", "))
 }

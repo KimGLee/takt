@@ -71,9 +71,7 @@ func TestHereJobsFromAnotherMachineRunOnItsWorker(t *testing.T) {
 	}
 }
 
-// A job with a directory but no snapshot has no checkout to ship: it runs
-// in place, as --here.
-func TestAnUnshippedCheckoutRunsHere(t *testing.T) {
+func TestAnUnshippedCheckoutRequiresHere(t *testing.T) {
 	c, err := New(Config{StateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -81,10 +79,38 @@ func TestAnUnshippedCheckoutRunsHere(t *testing.T) {
 	defer c.Close()
 	_ = c.AddMachine(model.Machine{Name: "workstation", Coordinator: true})
 	j, err := c.Submit(model.Job{Command: "true", WorkDir: "/work/app", Detached: true})
-	if err != nil {
-		t.Fatal(err)
+	if err == nil || j.Here {
+		t.Fatalf("implicit local checkout: %+v %v", j, err)
 	}
-	if !j.Here {
-		t.Fatalf("an unshipped checkout may leave its machine: %+v", j)
+}
+
+func TestAutomaticPlatformNeverSelectsBareHost(t *testing.T) {
+	for _, tc := range []struct{ os, feature, native, vm string }{{"darwin", "xcode", "macos-native", "macos-vm"}, {"windows", "windows", "windows-native", "windows-vm"}} {
+		for _, sandbox := range []bool{false, true} {
+			for _, setup := range []bool{false, true} {
+				m := model.Machine{OS: tc.os, Online: true, Features: []string{tc.os, tc.native, tc.feature, "git"}}
+				if sandbox {
+					m.Features = append(m.Features, "mxc")
+				}
+				j := model.Job{Needs: model.Needs{Features: []string{tc.feature}}}
+				err := resolvePlatform(&j, []model.Machine{m}, setup)
+				if !sandbox && !(setup && tc.os == "windows") {
+					if err == nil {
+						t.Fatal("automatic job on a bare host should explain missing isolation")
+					}
+					continue
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := tc.vm
+				if sandbox && !(setup && tc.os == "windows") {
+					want = "mxc"
+				}
+				if !slices.Contains(j.Needs.Features, want) {
+					t.Fatalf("%v setup=%v want %s got %+v", m, setup, want, j)
+				}
+			}
+		}
 	}
 }

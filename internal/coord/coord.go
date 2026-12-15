@@ -684,16 +684,24 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 		j.Kind = normalizeKind(j.Command)
 	}
 	j.Family = jobFamily(j)
-	// Without a snapshot there is no checkout to ship: the job can only run
-	// in place, in the directory it came from.
-	if !j.Here && j.SnapshotRef == "" && j.WorkDir != "" {
-		j.Here = true
+	if j.NoImage || !j.Here && j.SnapshotRef == "" && j.WorkDir != "" {
+		return j, errors.New("missing project snapshot. Update the submitting client and retry from a Git project, or request --here for a local dependency")
 	}
 	if err := checkWith(&j); err != nil {
 		return j, err
 	}
 	if err := placeByNeeds(&j, c.selfName()); err != nil {
 		return j, err
+	}
+	// Older clients may ship a checkout without selecting a boundary.
+	machines, err := c.store.ListMachines()
+	if err != nil {
+		return j, err
+	}
+	if j.SnapshotRef != "" {
+		if err := resolvePlatform(&j, machines, j.WindowsDeclared()); err != nil {
+			return j, err
+		}
 	}
 	// Needs left at 0 mean "size me": sched.EffectiveNeeds learns them from
 	// history or uses its defaults. Filling them in here made every unsized
@@ -704,35 +712,31 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	// The key is always the coordinator's own (dedupe.go): one a client
 	// sent could attach a job to a run of other code.
 	j.DedupeKey = dedupeKey(j)
-	// After Here is settled above: a job with no checkout to ship runs in
-	// place, on the machine it came from.
 	if err := c.refuseSubmit(j); err != nil {
 		return j, err
 	}
-	if machines, err := c.store.ListMachines(); err == nil {
-		if err := refusePin(machines, j); err != nil {
-			return j, err
+	if err := refusePin(machines, j); err != nil {
+		return j, err
+	}
+	// A job nothing can ever run is refused, not queued forever.
+	if why := RefuseImpossible(machines, j); why != "" {
+		return j, errors.New(why)
+	}
+	if why := refuseNeverRuns(machines, j); why != "" {
+		return j, errors.New(why)
+	}
+	if why := sched.RefuseOversized(machines, j); why != "" {
+		return j, errors.New(why)
+	}
+	// Nor one whose secrets no machine that can run it can open.
+	if len(j.SecretNames) > 0 && !j.Here {
+		probe := j
+		probe.SealedFor = slices.Sorted(maps.Keys(j.SealedSecrets))
+		if probe.SealedFor == nil {
+			probe.SealedFor = []string{}
 		}
-		// A job nothing can ever run is refused, not queued forever.
-		if why := RefuseImpossible(machines, j); why != "" {
+		if why := unsealedWhy(machines, probe, true); why != "" {
 			return j, errors.New(why)
-		}
-		if why := refuseNeverRuns(machines, j); why != "" {
-			return j, errors.New(why)
-		}
-		if why := sched.RefuseOversized(machines, j); why != "" {
-			return j, errors.New(why)
-		}
-		// Nor one whose secrets no machine that can run it can open.
-		if len(j.SecretNames) > 0 && !j.Here {
-			probe := j
-			probe.SealedFor = slices.Sorted(maps.Keys(j.SealedSecrets))
-			if probe.SealedFor == nil {
-				probe.SealedFor = []string{}
-			}
-			if why := unsealedWhy(machines, probe, true); why != "" {
-				return j, errors.New(why)
-			}
 		}
 	}
 	j.CreatedAt = now

@@ -90,7 +90,7 @@ func TestWindowsVMsOnAWindowsHost(t *testing.T) {
 		r.Command != fix+", then takt machine set winlaptop --windows on" {
 		t.Fatalf("windows-vm route: %+v", r)
 	}
-	if availableNames(capNamed(t, fc, "windows")) != "winlaptop" {
+	if availableNames(capNamed(t, fc, "windows-native")) != "winlaptop" {
 		t.Fatal("its native Windows jobs")
 	}
 	if out := FormatCapabilities(fc); !strings.Contains(out, "possible:  winlaptop: can't run Windows VMs yet: the Windows Hypervisor Platform is off; run Enable-WindowsOptionalFeature") {

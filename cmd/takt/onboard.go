@@ -396,12 +396,8 @@ func (w *wizard) firstJob(client *coord.Client, name string) firstJobResult {
 		blocked:  worker.LocalNetworkNote,
 		gitHere:  gitship.Installed,
 	}
-	// On Windows Takt's service account can't run a job in the person's
-	// folder (--here): sent from their home folder, it runs in one of
-	// Takt's own, as takt run -- echo hello does there.
-	here := runtime.GOOS != "windows"
 	env.run = func(ctx context.Context) (string, error) {
-		return runFirstJob(ctx, prog, asPerson, here)
+		return runFirstJob(ctx, prog, asPerson)
 	}
 	if w.st.on {
 		// On a terminal, a line that says what it waits for, which the
@@ -412,12 +408,12 @@ func (w *wizard) firstJob(client *coord.Client, name string) firstJobResult {
 	return checkFirstJob(context.Background(), env, name)
 }
 
-// runFirstJob runs takt run (--here when here) with a tiny command, as
+// runFirstJob runs takt run --here with a tiny command, as
 // person when one is named (from root), in their home folder.
-func runFirstJob(ctx context.Context, prog, person string, here bool) (string, error) {
-	args := []string{"run", "--name", "takt: first job", "--priority", "P1", "--timeout", "60", "--", "echo", "hello"}
-	if here {
-		args = append([]string{"run", "--here"}, args[1:]...)
+func runFirstJob(ctx context.Context, prog, person string) (string, error) {
+	args := []string{"run", "--here", "--name", "takt: first job", "--priority", "P1", "--timeout", "60", "--", "echo", "hello"}
+	if dir, ok := worker.WindowsServiceHere(); ok {
+		args = append([]string{"run", "--cwd", dir}, args[1:]...)
 	}
 	var cmd *exec.Cmd
 	home, _ := os.UserHomeDir()

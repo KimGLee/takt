@@ -12,7 +12,7 @@ Takt runs heavy work on whichever of your machines fits, and tells you when it i
 
 ## Choose the project environment
 
-Leave placement to Takt. Portable jobs use a `.devcontainer/`, a root `Dockerfile`, or `image:` in `takt.yml`. macOS and Windows jobs ship their git checkout without a container. Native jobs can change the host, so only use them for trusted projects.
+Leave placement to Takt. Portable jobs use a `.devcontainer/`, a root `Dockerfile`, or `image:` in `takt.yml`. Automatic macOS and Windows jobs use offline MXC or an enabled VM. Run from a Git project. Outside Git, local commands require `--here`. Native jobs can change the host, so only use them for trusted projects.
 
 Portable Git projects without an image require an offline Linux MXC sandbox. If none is available, report the missing runner. To make the project portable, add a development image when the task allows project changes.
 
@@ -46,8 +46,8 @@ When the project has a `takt.yml` with `jobs:`, run them by name: `takt run test
 
 **Never pick a machine.** Takt places every job wherever there's room, by what it needs. Leave `--feature` out by default; every machine then helps. `takt run --machine <name>` exists only to test one machine when the user asks for that. Never ssh into a machine of the fleet to build, test or run containers: ask for what it has instead (`--feature darwin`, `cuda`, `nvenc`).
 
-- **Linux jobs run in the project's own container.** Takt finds the image itself: a `.devcontainer/`, else a root `Dockerfile`. It builds the image once and the other machines pull it; it rebuilds when the Dockerfile or a lockfile changes. Sidecars (Postgres, Redis) come from the devcontainer's compose file and count toward the job's memory. Package and build caches (cargo, Gradle, npm, ccache, Go) and the image's own VOLUMEs persist per project.
-- Use `--feature darwin` for macOS, `xcode` for Xcode or `ios-simulator` for simulator jobs. New per-user Macs run directly. Macs configured for VMs use a fresh guest.
+- **Linux jobs use the project container when available.** Takt finds the image itself: a `.devcontainer/`, else a root `Dockerfile`. It builds the image once and the other machines pull it; it rebuilds when the Dockerfile or a lockfile changes. Sidecars (Postgres, Redis) come from the devcontainer's compose file and count toward the job's memory. Package and build caches (cargo, Gradle, npm, ccache, Go) and the image's own VOLUMEs persist per project.
+- Use `--feature darwin` for macOS, `xcode` for Xcode or `ios-simulator` for simulator jobs. If MXC and VMs are both unavailable, report the missing runner and ask before enabling downloads.
 - Use `--feature windows` for Windows. Quote commands containing `&&` as a single string for `cmd.exe`. Declare dependencies in `takt.yml` under `windows.setup` (PowerShell) and `windows.env`. These jobs use a project VM. Use `windows-vm` to require a guest or `windows-native` to explicitly skip guest setup on a trusted host.
 - Ask for the GPU capability the job uses with `--feature cuda`, `nvenc`, `vaapi`, `vulkan`, `opengl`, `rocm` or `metal` (macOS). Plain `gpu` means `cuda`. Add `--gpu-mem 8000` when you know the requirement in MB. Otherwise Takt learns from NVIDIA runs and starts at 4 GB.
 - Use `arm64` or `amd64` for an architecture and `browser` for headless Chromium. Include the browser in the development image.

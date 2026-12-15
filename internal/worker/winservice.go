@@ -71,10 +71,8 @@ func HereRefused(dir string) string {
 	return HereRefusedOnWindowsSystem
 }
 
-// WindowsServiceHere is, on a Windows machine where Takt runs for the
-// whole machine, where a job sent from a folder that is no project (a
-// first try, takt run -- echo hello from the home folder) runs: a folder
-// of Takt's own, as its account. ok is false elsewhere.
+// WindowsServiceHere returns the service-owned directory for the installer's
+// explicit local smoke test on a system-wide Windows install.
 func WindowsServiceHere() (dir string, ok bool) {
 	if runtime.GOOS != "windows" {
 		return "", false

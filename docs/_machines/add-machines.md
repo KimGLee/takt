@@ -48,7 +48,7 @@ Any machine that is on most of the time makes a good build machine. Turn on auto
 takt machine set mac-mini --auto-sleep on
 ```
 
-A Mac runs macOS jobs directly or in fresh VMs and Linux jobs in its Linux VM. A Linux box with KVM can also run Windows VMs (`takt machine set home-server --windows on`). See [Run Windows and macOS jobs](/windows-and-macos/).
+A Mac runs automatic macOS jobs in MXC or a fresh VM and Linux containers in its Linux VM. A Linux box with KVM can also run Windows VMs (`takt machine set home-server --windows on`). See [Run Windows and macOS jobs](/windows-and-macos/).
 
 ## A cloud machine (Hetzner example)
 

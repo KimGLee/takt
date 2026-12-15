@@ -70,49 +70,19 @@ func TestShipProjectPicksContainerMacVMOrHere(t *testing.T) {
 	}
 }
 
-func TestShipProjectOutsideGitRunsHere(t *testing.T) {
-	j := model.Job{Command: "true", WorkDir: t.TempDir()}
-	if _, err := ShipProject(context.Background(), NewClient(t.TempDir()), nil, &j); err != nil {
-		t.Fatal(err)
-	}
-	if !j.Here || j.SnapshotRef != "" {
-		t.Fatalf("here=%v snapshot=%q", j.Here, j.SnapshotRef)
-	}
-	if j.NoImage {
-		t.Error("a checkout outside git isn't one without an image")
-	}
-}
-
-// takt run -- echo hello from the home folder, the first job the installer
-// suggests, was told to git init the home folder and add a .devcontainer
-// to it. It runs here with one line that says how to use the other
-// machines, with or without git.
-func TestAJobFromTheHomeFolderGetsNoProjectAdvice(t *testing.T) {
+func TestOutsideGitRequiresExplicitLocalExecution(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	for _, path := range []string{os.Getenv("PATH"), t.TempDir()} {
-		t.Setenv("PATH", path)
-		for _, dir := range []string{home, filepath.Dir(home)} {
-			ctx, notes := WithNotes(context.Background())
-			j := model.Job{Command: "echo hello", WorkDir: dir}
-			if _, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j); err != nil {
-				t.Fatal(err)
-			}
-			text := strings.Join(notes.Lines(), "\n")
-			if !j.Here || len(notes.Lines()) != 1 || strings.Contains(text, "git init") || strings.Contains(text, "devcontainer") || !strings.Contains(text, "isn't in a project, so this job runs here") || !strings.Contains(text, "Run takt inside a project") {
-				t.Fatalf("%s: here=%v notes %q", dir, j.Here, text)
-			}
+	for _, dir := range []string{home, filepath.Dir(home), t.TempDir()} {
+		j := model.Job{Command: "true", WorkDir: dir}
+		_, err := ShipProject(t.Context(), NewClient(t.TempDir()), nil, &j)
+		if err == nil || j.Here || !strings.Contains(err.Error(), "--here") {
+			t.Fatalf("job %+v err %v", j, err)
 		}
-	}
-	// A folder in it is a project to be: the advice stays.
-	ctx, notes := WithNotes(context.Background())
-	j := model.Job{Command: "true", WorkDir: t.TempDir()}
-	if _, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j); err != nil {
-		t.Fatal(err)
-	}
-	if text := strings.Join(notes.Lines(), "\n"); strings.Contains(text, "Run takt inside a project") {
-		t.Fatalf("a project folder: %q", text)
+		if notAProject(dir) && strings.Contains(err.Error(), "git init") {
+			t.Fatal("suggested initializing the home directory")
+		}
 	}
 }
 
@@ -138,14 +108,10 @@ func TestProjectOfAHomeFolderIsNone(t *testing.T) {
 func TestShipProjectSaysGitIsMissing(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", t.TempDir())
-	ctx, notes := WithNotes(context.Background())
+	ctx := t.Context()
 	j := model.Job{Command: "true", WorkDir: dir}
-	if _, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j); err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Join(notes.Lines(), "\n")
-	if !j.Here || !strings.Contains(text, "git isn't installed on this machine") || !strings.Contains(text, "install") || strings.Contains(text, "Run git init there") {
-		t.Fatalf("here=%v note %q", j.Here, text)
+	if _, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j); err == nil || !strings.Contains(err.Error(), "git isn't installed on this machine") || j.Here {
+		t.Fatalf("missing Git: %v", err)
 	}
 	j = model.Job{Command: "cmd /c ver", WorkDir: dir, Needs: model.Needs{Features: []string{"windows"}}}
 	if _, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j); err == nil || !strings.Contains(err.Error(), "git isn't installed on this machine") {
@@ -271,37 +237,6 @@ func TestTheDefaultBranchShipsWithTheSnapshot(t *testing.T) {
 	}
 	if got := git(work, "rev-parse", "--abbrev-ref", "origin/HEAD"); got != "origin/main" {
 		t.Fatalf("origin/HEAD -> %s", got)
-	}
-}
-
-// On a Windows machine where Takt runs as a service of its own account,
-// a first try from the home folder runs in a folder of Takt's own (the
-// account can't act as the person in theirs), and a project folder that
-// would only run --here is refused with why, instead of a job that fails.
-func TestShipProjectOnAWindowsServiceInstall(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	own := filepath.Join(t.TempDir(), "here")
-	defer func(f func() (string, bool)) { windowsServiceHere = f }(windowsServiceHere)
-	windowsServiceHere = func() (string, bool) { return own, true }
-
-	ctx, notes := WithNotes(context.Background())
-	j := model.Job{Command: "echo hello", WorkDir: home}
-	if _, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j); err != nil {
-		t.Fatal(err)
-	}
-	if text := strings.Join(notes.Lines(), "\n"); !j.Here || j.WorkDir != own || !strings.Contains(text, "in a folder of Takt's own ("+own+")") {
-		t.Fatalf("here=%v dir=%q notes %q", j.Here, j.WorkDir, text)
-	}
-
-	for _, dir := range []string{t.TempDir()} {
-		ctx, notes = WithNotes(context.Background())
-		j = model.Job{Command: "true", WorkDir: dir}
-		_, err := ShipProject(ctx, NewClient(t.TempDir()), nil, &j)
-		if err == nil || j.Here || !strings.Contains(err.Error(), "Takt can't run it in your folder as it is here") || len(notes.Lines()) != 0 {
-			t.Fatalf("%s: here=%v err %v notes %q", dir, j.Here, err, notes.Lines())
-		}
 	}
 }
 

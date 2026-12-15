@@ -16,7 +16,7 @@ Takt runs other people's code, and your agents', on your own computers. This pag
 | Linux, container job | in the project's container, as a non-root user | its checkout, its project's caches, the network, the secrets its project declares |
 | Linux, native job (opt-in) | as the worker account in a separate checkout | whatever that account can access, including its services |
 | MXC sandbox (experimental) | inside a worker-provided sandbox | the writable job folder, read-only Git objects, platform tools and declared job environment |
-| Mac, native job (new per-user default) | as the login user in a separate checkout | whatever that user can access |
+| Mac, native job (opt-in) | as the login user in a separate checkout | whatever that user can access |
 | Mac, macOS VM job | in a fresh Tart VM, deleted after | its checkout, shared into the VM, and the network |
 | Mac or Windows, container job | in the Linux VM's container (Tart on a Mac, WSL2 on Windows) | its checkout and caches inside the VM, and the network |
 | Windows, job in a VM | in a fresh Windows 11 VM, deleted after | its checkout and the network |
@@ -25,7 +25,7 @@ Takt runs other people's code, and your agents', on your own computers. This pag
 
 Portable jobs with an image run in containers on the machine's own Docker, so Takt's account uses Docker the way any developer's account does. For code you don't trust, use machines you treat as disposable, or Takt's VMs.
 
-Use `--here` and native jobs only for code you would run yourself. They have no sandbox. To isolate macOS jobs, enable VMs on all Macs that accept those jobs. See [Mac execution modes](/windows-and-macos/#macos).
+Use `--here` and native jobs only for code you would run yourself. They have no sandbox. Automatic macOS jobs require MXC or a configured VM. See [Mac execution modes](/windows-and-macos/#macos).
 
 ## Execution choices
 
@@ -34,8 +34,9 @@ Use `takt run --isolation MODE`, the named job’s `isolation` key, or the MCP
 the target for a native or sandbox job is Linux.
 
 - `auto` uses the project's image for portable builds and respects OS settings.
-  Portable Git jobs without images require a Linux MXC sandbox. Outside Git,
-  a command can still run locally as the submitting user.
+  Portable Git jobs without images require a Linux MXC sandbox. Automatic macOS and Windows
+  jobs use offline MXC when eligible, otherwise a configured VM. Windows
+  project setup requires a VM. Outside Git, local commands require `--here`.
 - `isolated` requires the project container or a VM for macOS or Windows.
   Missing infrastructure stops submission or leaves the job waiting for a suitable worker.
 - `native` uses tools installed on the worker. It skips Windows guest setup.

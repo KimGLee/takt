@@ -70,7 +70,7 @@ Docs: https://takt.now
 
 Run a command as a Takt job and wait for it.
 
-Takt ships your working tree, uncommitted changes included, and runs the command in the project's image on whichever machine has room. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code.
+Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code.
 
 The job's ID comes first, on stderr: "takt: job ID queued". takt wait ID waits for it from anywhere. With --detach, takt run prints "ID STATE" on stdout and returns at once.
 
@@ -522,9 +522,8 @@ What it runs in VMs:
                       or Windows). Off by default. Off deletes its Windows
                       image
   --macos native|on|off
-                      Run macOS jobs directly as the login user (native,
-                      default on new Macs), in VMs (on), or disable them
-                      (off)
+                      Use host tools with MXC or explicit native jobs
+                      (native), run in VMs (on), or disable macOS jobs (off)
   --linux-vm on|off   Run container jobs in its Linux VM (a Mac, on by
                       default; Windows, off by default)
 

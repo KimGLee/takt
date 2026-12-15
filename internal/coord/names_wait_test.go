@@ -168,6 +168,7 @@ func TestWaitSurvivesCoordinatorRestart(t *testing.T) {
 	client := NewClient(stateDir)
 	j, err := client.Submit(context.Background(), model.Job{
 		Command:      "echo survived-restart",
+		Here:         true,
 		WorkDir:      t.TempDir(),
 		Kind:         "restart-test",
 		Detached:     false,

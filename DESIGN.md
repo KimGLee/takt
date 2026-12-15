@@ -28,13 +28,13 @@ never lose the result.
    from arbitrary command output.
 4. Reserve local execution for a dependency on the live checkout, device or
    service. A machine preference alone should never require local execution.
-   Keep the existing local compatibility paths visible to the caller.
+   Require an explicit `--here` outside Git.
 
 | Request | Automatic choice | Constraint |
 | :--- | :--- | :--- |
 | Portable project with an image | Linux container, including inside a configured Linux VM | Image or snapshot failure must surface to the caller |
-| macOS, Metal, Xcode or simulator | Native on a new trusted per-user Mac, VM on a Mac configured for VMs | Respect disabled machines and existing VM settings |
-| Windows | Eligible Windows host or configured Windows VM | Explicit VM or project Windows setup requires a VM, explicit native bypasses project VM setup |
+| macOS, Metal, Xcode or simulator | Offline MXC on an eligible Mac, otherwise a configured macOS VM | Respect disabled machines and existing VM settings |
+| Windows | Offline MXC on an eligible Windows host, otherwise a configured Windows VM | Explicit VM or project Windows setup requires a VM, explicit native bypasses project VM setup |
 | Portable Git project without an image | Offline Linux MXC sandbox | Refuse if unavailable |
 | Live local dependency | Local worker with resource limits | Runs in the user's environment |
 
@@ -42,8 +42,7 @@ never lose the result.
 
 Native execution uses the worker account and is suitable only for trusted
 projects. A separate checkout and a memory cap provide no filesystem sandbox.
-Existing non-Git and offline CLI fallbacks need a migration path before
-retiring `--here`. Keep them explicit in diagnostics. An isolation requirement
+Only an explicit local job may run in place. An isolation requirement
 must survive retries and coordinator outages.
 
 The CLI, named jobs and MCP share one isolation policy. `auto` follows the
@@ -58,7 +57,10 @@ Herdr Core owns the terminal session. Takt protects the agent process and
 manages job lifetime and scratch cleanup. Local jobs lease managed scratch
 directories through completion. MCP clients can subscribe to
 `takt://jobs/completions` before submitting work and use `wait` by ID for
-durable results and artifacts, including after a reconnect.
+durable results and artifacts, including after a reconnect. A detached CLI
+job reaches subscribers in the same `takt agent` session. Set a shared
+`TAKT_SESSION` for independently launched clients. Linux can also identify
+an agent by its ancestor process and start time.
 
 ## Reading the code
 

@@ -117,8 +117,11 @@ func TestFleetCapabilitiesOfferAWindowsMachinesLinuxVM(t *testing.T) {
 		t.Errorf("a container job on Windows gets the VM's size at most: %d cores, %d MB", any.MaxCores, any.MaxMemMB)
 	}
 	// Windows jobs still run on all three, natively.
-	if w := capNamed(t, fc, "windows"); availableNames(w) != "pc,pc2,pc3" {
+	if w := capNamed(t, fc, "windows-native"); availableNames(w) != "pc,pc2,pc3" {
 		t.Errorf("windows: %q", availableNames(w))
+	}
+	if w := capNamed(t, fc, "windows"); len(w.Available) > 0 || len(w.Possible) != 3 {
+		t.Errorf("uncontained automatic workers: %+v", w)
 	}
 	if strings.Contains(FormatCapabilities(fc), "\u2014") {
 		t.Error("no em dashes in what people read")

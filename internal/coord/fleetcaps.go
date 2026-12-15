@@ -229,6 +229,11 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 	if sched.NativeWindows(m) && !m.HasFeature("git") && r.Reason == "" {
 		r = CapabilityRoute{Reason: "needs setup: Git for Windows", Command: setupFix(m, ""), AskUser: true}
 	}
+	// A bare native host remains available for an explicit trusted job.
+	// Automatic OS jobs require a sandbox or VM on this particular machine.
+	if r.Reason == "" && automaticPlatform(j) && !m.HasFeature("mxc") && !m.HasFeature("windows-vm") && !m.HasFeature("macos-vm") {
+		r = CapabilityRoute{Reason: "automatic jobs need MXC or an enabled VM", Command: "configure TAKT_MXC on the worker or enable VMs", AskUser: true}
+	}
 	// What it is doing comes before a setting: a stopped machine runs
 	// nothing whatever its settings.
 	state := ""

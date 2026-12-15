@@ -17,7 +17,7 @@ You start Claude Code or Codex. It starts subagents. Each runs a build or a test
 
 - **Protects your machine.** On Linux, jobs share one memory budget the kernel enforces and start by measured memory and CPU. Under pressure the newest job goes back to the queue, before your sessions are touched.
 - **Uses all your machines.** Linux, macOS and Windows join with one line. Jobs spread to the machine with the most room.
-- **Choose how jobs run.** Linux jobs run in containers. Macs and Windows machines can run jobs directly or in fresh VMs. On a Windows machine, Linux containers run in WSL2.
+- **Choose how jobs run.** Portable jobs use the project image or an offline Linux MXC sandbox. Automatic macOS and Windows jobs use MXC or a configured VM. On a Windows machine, Linux containers run in WSL2.
 - **Sleeps and wakes machines.** Idle machines sleep after 10 minutes; Wake-on-LAN brings them back for work.
 - **Interactive mode.** Keep using a machine while it runs jobs at the lowest priority.
 - **Learns job sizes.** Leave out `--mem` and Takt forecasts from history; over-ask and it tells the agent what the job really uses. A job that hits its limit runs again with more.

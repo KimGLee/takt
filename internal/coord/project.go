@@ -15,18 +15,17 @@ import (
 	"takt.now/takt/internal/gitship"
 	"takt.now/takt/internal/model"
 	"takt.now/takt/internal/secrets"
-	"takt.now/takt/internal/worker"
 )
 
 // ShipProject ships a clean checkout for the selected OS or project image.
-// A portable job without a repository can run in place. Once an
-// environment is selected, a shipment failure must not change that choice.
+// Local execution requires an explicit request. A shipment failure must
+// never change the selected environment.
 // Secrets are sealed to each machine's key; sealed is nil when there are none.
 // The snapshot goes to the coordinator through cl: a push on its own
 // machine, a bundle over HTTPS from any other.
 func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *model.Job) (sealed map[string]string, err error) {
 	if j.WorkDir == "" {
-		return nil, nil
+		return nil, fmt.Errorf("shipping a job requires a working directory")
 	}
 	if err := j.ResolveExecution(); err != nil {
 		return nil, err
@@ -49,35 +48,17 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if (rerr != nil || repoRoot == "") && cfgRoot != "" {
 		repoRoot = cfgRoot
 	}
-	missing, install := false, ""
 	if repoRoot == "" {
-		missing, install = gitship.GitMissing()
-	}
-	if repoRoot == "" && (windows || j.Needs.Mac() || j.Needs.LinuxHost() || j.Isolation == "isolated") {
-		if missing {
-			return nil, fmt.Errorf("this job needs a git snapshot, and git isn't installed on this machine: %s, then git init in %s", install, j.WorkDir)
+		if notAProject(j.WorkDir) {
+			return nil, fmt.Errorf("run Takt inside a Git project. Use --here only for an intentional local command")
 		}
-		return nil, fmt.Errorf("this job needs a git snapshot, and %s is not in a git repository (git init there)", j.WorkDir)
-	}
-	if repoRoot == "" && notAProject(j.WorkDir) {
-		// A first try (takt run -- echo hello) from the home folder: a
-		// project's advice (git init, an image) would be bad advice here.
-		j.Here = true
-		if dir, ok := windowsServiceHere(); ok {
-			// Takt's service account can't act as the person in their
-			// folder: it runs in one of Takt's own.
-			note(ctx, "%s isn't in a project, so this job runs here, on %s, in a folder of Takt's own (%s): Takt runs on this Windows machine as its own account, not as you. Run takt inside a git project to use its files and your other machines too.", j.WorkDir, thisMachine(), dir)
-			j.WorkDir = dir
-			return nil, nil
+		if missing, install := gitship.GitMissing(); missing {
+			return nil, fmt.Errorf("this job needs a Git snapshot and git isn't installed on this machine: %s", install)
 		}
-		note(ctx, "%s isn't in a project, so this job runs here, on %s. Run takt inside a project to use your other machines too.", j.WorkDir, thisMachine())
-		return nil, nil
+		return nil, fmt.Errorf("%s is not in a git repository. Run inside a project or use git init there. Local commands require --here", j.WorkDir)
 	}
-	if repoRoot == "" && missing {
-		return nil, runHere(ctx, j, "git isn't installed on this machine", "To ship jobs to your other machines, "+install+", then git init in "+j.WorkDir+". "+container.AddImage)
-	}
-	if repoRoot == "" {
-		return nil, runHere(ctx, j, j.WorkDir+" is not in a git repository", "Run git init there. "+container.AddImage)
+	if err := resolvePlatform(j, machines, cfg != nil && cfg.Windows.Declared()); err != nil {
+		return nil, err
 	}
 
 	var spec *model.Container
@@ -233,26 +214,6 @@ func shipWith(ctx context.Context, cl *Client, repoRoot, snapRef string, dirs []
 	return nil
 }
 
-// runHere makes j a --here job, saying why: Takt has nothing else to run it
-// in. The agent reads this, so it says what that costs and how to fix it.
-// On a Windows machine where Takt runs as a service of its own account,
-// which can't act as the person in their folder, it refuses the job
-// instead: a job sent there would only fail.
-func runHere(ctx context.Context, j *model.Job, why, fix string) error {
-	if fix != "" {
-		fix = " " + fix
-	}
-	if _, ok := windowsServiceHere(); ok {
-		return fmt.Errorf("%s, and Takt can't run it in your folder as it is here: on this Windows machine Takt runs as its own account, not as you.%s", why, fix)
-	}
-	j.Here = true
-	note(ctx, "%s, so this job runs --here: only on %s, in this checkout as it is, and your other machines can't help.%s", why, thisMachine(), fix)
-	return nil
-}
-
-// windowsServiceHere is worker.WindowsServiceHere; tests replace it.
-var windowsServiceHere = worker.WindowsServiceHere
-
 // ProjectOf is the project a job from dir names (gitship.ProjectName),
 // and "" for a folder in no project: a home folder or one above it,
 // outside git. The installer's first job, from the home folder, showed
@@ -282,14 +243,6 @@ func notAProject(dir string) bool {
 	}
 	home = filepath.Clean(home)
 	return dir == home || strings.HasPrefix(home, dir+string(filepath.Separator))
-}
-
-// thisMachine names the machine a --here job submitted from here runs on.
-func thisMachine() string {
-	if cfg, ok, _ := worker.JoinedConfig(); ok && cfg.Name != "" {
-		return cfg.Name
-	}
-	return worker.DefaultMachineName()
 }
 
 // sealSecrets resolves the secrets the project's config gives j (its own

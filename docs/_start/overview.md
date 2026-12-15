@@ -24,7 +24,7 @@ Agents working in parallel start more than one computer can take. Takt queues it
 
 **Agents learn it on install.** The installer gives Claude Code, Codex and the other agents it finds a skill, Takt's MCP server and hooks. From their next session, they send heavy work to Takt without being asked.
 
-**Each shipped job gets its own checkout.** Linux jobs run in the project's container. Macs and Windows machines can run jobs directly or in fresh VMs.
+**Each shipped job gets its own checkout.** Portable jobs use the project image or an offline Linux MXC sandbox. Automatic macOS and Windows jobs use MXC or a configured VM.
 
 **Wasted runs stop early.** Much of a busy fleet's time goes to runs that fail. Takt stops the rest of a group when one part fails, drops a run when a newer one replaces it, and retries a job lost with its machine without blaming your code.
 

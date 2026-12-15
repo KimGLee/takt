@@ -183,17 +183,16 @@ $proj = "$dir\proj"
 New-Item -ItemType Directory -Force -Path $proj | Out-Null
 Set-Location $proj
 & git init -q 2>$null; Set-Content -Path hello.txt -Value 'hi'; & git add -A 2>$null; & git -c user.name=trial -c user.email=trial@example.invalid commit -qm trial 2>$null
-Step 'system-job' { & $takt run --feature windows --name 'system job' -- echo system-ok }
+Step 'system-job' { & $takt run --feature windows-native --name 'system job' -- echo system-ok }
 Check 'system-job-output' ($Out -match 'system-ok') "the job's output didn't come back"
 # It fails (exit 1) on purpose: what counts is that it says why.
 $Out = (& cmd.exe /c "`"$takt`" run --here --name here-job -- echo here-ran 2>&1") -join "`n"
 ($Out -split "`n") | ForEach-Object { Write-Host "    | $_" }
 Check 'here-refused-says-why' ($Out -match "--here jobs don't run" -and $Out -notmatch 'here-ran') '--here ran, or said nothing'
-# The first job the installer suggests, from the home folder: it runs in a
-# folder of Takt's own, as the account can't act as the person in theirs.
+# Outside Git, a command must never silently become local.
 Set-Location $HOME
-Step 'first-try-from-home' { & $takt run --name 'first try' -- echo first-try-ok }
-Check 'first-try-output' ($Out -match 'first-try-ok' -and $Out -match "a folder of Takt's own") "takt run -- echo hello from the home folder didn't run"
+$Out = (& cmd.exe /c "`"$takt`" run --name first-try -- echo first-try-ok 2>&1") -join "`n"
+Check 'first-try-refused' ($LASTEXITCODE -ne 0 -and $Out -match 'Git project' -and $Out -notmatch 'first-try-ok') "unexpected automatic execution outside Git"
 Set-Location $dir
 
 # The coordinator's firewall rules: private and domain networks only.

@@ -18,7 +18,7 @@ Nomad and Takt have a similar shape: a coordinator, a worker on each machine, co
 - **Placement on real use.** Nomad places by declared asks. Agents over-ask, so a fleet scheduled by asks sits idle. Takt forecasts each job's size from its runs, and on Linux starts jobs by the memory and CPU really in use.
 - **Sessions come first.** Jobs run inside limits the system enforces, so they can't take the memory your session needs; on Linux, sessions also get a guaranteed floor, and under pressure jobs go back to the queue or are stopped first. Nomad assumes the machine is its own.
 - **Machines that sleep.** Takt sleeps idle machines and wakes them for work. To Nomad, a sleeping machine is a lost node.
-- **Macs and Windows.** Takt runs macOS jobs directly or in fresh Tart VMs and Windows jobs in fresh Windows 11 VMs that it builds itself.
+- **Macs and Windows.** Automatic jobs run in offline MXC sandboxes or fresh VMs.
 - **Agent semantics.** Shipping uncommitted changes, MCP, groups that fail fast, supersede keys and in-flight deduplication are built in.
 - **Licence.** Nomad moved to the Business Source License in 2023. Takt is AGPL-3.0.
 
@@ -28,7 +28,7 @@ Running Takt on your machines, for any work, private or commercial, asks nothing
 
 ## Does every job run in Docker?
 
-Linux jobs run in the project's own image (its devcontainer or Dockerfile), so no machine needs the project's tools. macOS and Windows jobs can run directly or in VMs. The exception is `--here`, for jobs that need one machine's running services or attached devices: it runs in your checkout under a memory cap.
+Portable projects use a devcontainer, Dockerfile or configured image when available. Without an image they need an offline Linux MXC sandbox. Automatic macOS and Windows jobs use MXC or configured VMs. Reserve `--here` for a live checkout, device or local service.
 
 ## Can I run Linux jobs on a Windows machine?
 

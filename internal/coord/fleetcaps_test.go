@@ -31,7 +31,7 @@ func mixedFleet() []model.Machine {
 			GPUs:     []model.GPU{{Vendor: "apple", Model: "M4", Shared: true}},
 			Features: []string{"darwin", "arm64", "linux-vm", "docker"}},
 		{Name: "win", OS: "windows", Arch: "amd64", Online: true, Cores: 8, MemTotalMB: 16384,
-			Features: []string{"windows", "amd64", "git"}},
+			Features: []string{"windows", "amd64", "git", "mxc"}},
 		{Name: "ultrabook", OS: "linux", Arch: "amd64", AsleepSince: time.Now(), AutoSleep: true, Cores: 8, MemTotalMB: 16384, Docker: docker(),
 			Power: &power.Info{Wakeable: true, CanSuspend: true}, Features: []string{"linux", "amd64", "docker"}},
 		{Name: "laptop", OS: "linux", Arch: "amd64", Online: true, PausedSince: time.Now(), Cores: 16, MemTotalMB: 32768, Docker: docker(),
@@ -236,9 +236,16 @@ func TestRefuseImpossibleAtSubmit(t *testing.T) {
 		!strings.Contains(err.Error(), "no machine has sparc") {
 		t.Errorf("sparc: %v", err)
 	}
-	// A setting away, or on a machine nobody uses now: it queues.
+	// A disabled macOS VM cannot serve automatic jobs. An explicit
+	// request for a guest can still wait for the owner to enable it.
+	if _, err := c.Submit(model.Job{Command: "true", RepoID: "test", SnapshotRef: "x", Needs: model.Needs{Features: []string{"darwin"}}}); err == nil || !strings.Contains(err.Error(), "MXC") {
+		t.Fatalf("expected missing macOS boundary: %v", err)
+	}
 	for _, feats := range [][]string{{"darwin"}, {"windows"}, {"cuda"}, {"browser"}} {
-		j := model.Job{Command: "true", SnapshotRef: "x", Needs: model.Needs{Features: feats}}
+		j := model.Job{Command: "true", RepoID: "test", SnapshotRef: "x", Needs: model.Needs{Features: feats}}
+		if feats[0] == "darwin" {
+			j.Isolation = "isolated"
+		}
 		if feats[0] == "cuda" || feats[0] == "browser" {
 			j.Container = &model.Container{}
 		}

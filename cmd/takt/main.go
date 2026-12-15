@@ -760,8 +760,10 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	if *cwd == "" {
 		*cwd, _ = os.Getwd()
 	} else {
-		if st, err := os.Stat(*cwd); err != nil || !st.IsDir() {
-			fatal(fmt.Errorf("working directory does not exist: %s", *cwd))
+		if dir, ok := worker.WindowsServiceHere(); !ok || !*here || *cwd != dir {
+			if st, err := os.Stat(*cwd); err != nil || !st.IsDir() {
+				fatal(fmt.Errorf("working directory does not exist: %s", *cwd))
+			}
 		}
 	}
 	named, err := namedJob(*cwd, args, cmdParts)

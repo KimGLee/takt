@@ -168,7 +168,7 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 		keepMem:     fs.String("interactive-mem", "", "How much memory Interactive mode keeps free, such as 8G, from 1G to all but 1G (default: 4G)"),
 		submit:      fs.String("submit", "", "Let commands on it send jobs to other machines. On by default. Off: they run jobs only on that machine (takt run --here), still read status and wait on their own jobs, and can't cancel others' jobs or sleep and wake other machines. Changed on the coordinator's machine only"),
 		windows:     fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
-		macos:       fs.String("macos", "", "Run macOS jobs directly as the login user (native, default on new Macs), in VMs (on), or disable them (off)"),
+		macos:       fs.String("macos", "", "Use host tools with MXC or explicit native jobs (native), run in VMs (on), or disable macOS jobs (off)"),
 		linuxVM:     fs.String("linux-vm", "", "Run container jobs in its Linux VM (a Mac, on by default; Windows, off by default)"),
 	}
 }
@@ -211,7 +211,7 @@ var commands = []*command{
 		name: "run", group: "Jobs", passthrough: true,
 		summary: "Run a command as a job and wait for it",
 		about:   "Run a command as a Takt job and wait for it.",
-		details: "Takt ships your working tree, uncommitted changes included, and runs the command in the project's image on whichever machine has room. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code." +
+		details: "Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code." +
 			"\n\nThe job's ID comes first, on stderr: \"takt: job ID queued\". takt wait ID waits for it from anywhere. With --detach, takt run prints \"ID STATE\" on stdout and returns at once." +
 			"\n\nA single word that names a job in the project's takt.yml runs that job. Anything else runs as a command." +
 			"\n\nIf the session that ran takt run goes away, Takt cancels its job. A --detach job keeps running on its own." +
