@@ -25,11 +25,13 @@ def check(root):
     scenes = [a["data-scene"] for _, a in tags if "data-scene" in a]
     figures = [a for name, a in tags if name == "figure" and "tk-scene" in a.get("class", "").split()]
     assert scenes and len(scenes) == len(figures) and all(f.get("data-title") for f in figures)
-    preview = not (root / "herdr-panels/index.html").exists()
-    guide = "/next/herdr-panels/" if preview else base + "herdr-panels/"
-    assert any(a.get("href") == guide for _, a in tags), guide
+    has_panels = (root / "herdr-panels/index.html").exists()
+    assert ("herdr" in ids) == has_panels, "Homepage and Herdr guide must ship together"
+    if has_panels:
+        guide = base + "herdr-panels/"
+        assert any(a.get("href") == guide for _, a in tags), guide
     for name, attrs in tags:
-        if "data-tab" in attrs:
+        if "data-tab" in attrs and (has_panels or "aria-controls" in attrs):
             assert attrs["aria-controls"] in ids, attrs
         url = attrs.get("src") or attrs.get("href", "")
         if url.startswith("#") and len(url) > 1:

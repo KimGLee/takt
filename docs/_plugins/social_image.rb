@@ -1,9 +1,6 @@
 # frozen_string_literal: true
 
-# The link preview image (og:image and twitter:image) for every page without
-# its own. It lives here rather than in _config.yml so that
-# versions.overlay can carry it, with assets/images/og.png, into the released
-# docs at takt.now/, which are built from the latest tag's own files.
+# Use the social image shipped with this version of the docs.
 Jekyll::Hooks.register :site, :after_init do |site|
   theme = site.config["jekyll_vitepress"] ||= {}
   seo = theme["seo"] ||= {}

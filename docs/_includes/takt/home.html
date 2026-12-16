@@ -1,11 +1,3 @@
-{% comment %}The same homepage ships with the release and the development docs.
-Keep links to upcoming features explicit until their guides ship in a release.{% endcomment %}
-{% assign panels = site.agents | where: 'url', '/herdr-panels/' | first %}
-{% if panels %}
-  {% assign guides = site.baseurl %}
-{% else %}
-  {% assign guides = '/next' %}
-{% endif %}
 <div class="tk">
 <header class="tk-hero" id="install">
   <img class="tk-mark light-only" src="{{ '/assets/images/mark-light.svg' | relative_url }}" alt="" width="72" height="72">
@@ -16,7 +8,7 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
   {% include takt/install_box.html %}
   <p class="tk-star">{% include github_star_button.html show_count=true %}{% include github_sponsor_button.html %}</p>
   <p class="tk-after">Free and open source · <a href="{{ '/installing/' | relative_url }}">Install guide</a> · <a href="{{ '/overview/' | relative_url }}">Docs</a></p>
-  <p class="tk-after"><a href="#dashboard">See the dashboard</a> · <a href="#herdr">{% unless panels %}Preview{% else %}Explore{% endunless %} Takt for Herdr</a></p>
+  <p class="tk-after"><a href="#dashboard">See the dashboard</a> · <a href="#herdr">Explore Takt for Herdr</a></p>
   {%- if site.data.launch.post_url and site.data.launch.post_url != "" %}
   <p class="tk-post"><a href="{{ site.data.launch.post_url }}">{{ site.data.launch.post_title }}</a></p>
   {%- endif %}
@@ -208,27 +200,22 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
 </div>
 <section class="tk-more tk-herdr" id="dashboard">
   <h2>The web dashboard</h2>
-  {% if panels %}
   <p>The integration tests are waiting for GPU memory. Expand a machine to see how much VRAM is free on each card. Open a job to compare what the agent requested with what it’s using. <a href="{{ '/dashboard/' | relative_url }}">Dashboard guide</a></p>
-    {% include takt/screenshot.html name="dashboard" format="webp" width="1200" height="680" alt="Takt dashboard with CPU, memory and VRAM bars and integration tests waiting for GPU memory" %}
-  {% else %}
-  <p>The integration tests need 32 GB. The workstation has 23.5 GB free. You can see what’s using the rest and which agent started each job. <a href="{{ '/first-job/' | relative_url }}">Run your first job</a></p>
-    {% include takt/screenshot.html name="stable" format="webp" width="1590" height="1095" alt="Takt dashboard with Claude Code tests on Linux, a Codex Xcode build on a Mac and a job waiting for memory" %}
-  {% endif %}
+  {% include takt/screenshot.html name="dashboard" format="webp" width="1200" height="680" alt="Takt dashboard with CPU, memory and VRAM bars and integration tests waiting for GPU memory" %}
 </section>
 
 <section class="tk-more tk-herdr" id="herdr">
-  <h2>Takt for Herdr{% unless panels %} (preview){% endunless %}</h2>
+  <h2>Takt for Herdr</h2>
   <p>In Herdr, the same sidebar stays open as you move between terminal tabs. Fleet shows the queue. Accounts shows Claude Code and Codex usage limits, including when you get your next allowance.</p>
   {% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="Herdr Fleet and Accounts showing Claude Code, Codex and Antigravity usage limits, reset times and queued work" %}
   <p>Pick a different account for the next session, or opt into automatic switching between profiles from the same provider. With Herdr Core the selection applies on the remote host where your agents run.</p>
-  <p><a href="{{ guides }}/herdr-panels/">Install the Herdr panel</a> · <a href="{{ guides }}/accounts/">Manage accounts</a></p>
+  <p><a href="{{ '/herdr-panels/' | relative_url }}">Install the Herdr panel</a> · <a href="{{ '/accounts/' | relative_url }}">Manage accounts</a></p>
 </section>
 
 <section class="tk-more tk-herdr" id="cleanup">
-  <h2>Where agent scratch files go{% unless panels %} (preview){% endunless %}</h2>
+  <h2>Where agent scratch files go</h2>
   <p>Each protected session gets a directory in <code>$TAKT_SCRATCH</code>. Agents can use it for temporary clones, logs and build output. Three days after a session ends, idle folders become eligible for cleanup. Takt keeps checkouts with uncommitted changes or unpushed commits.</p>
-  <p>Run <code>takt gc --dry-run</code> to see what would go. <a href="{{ guides }}/hook/#a-scratch-folder-for-each-session">How scratch cleanup works</a></p>
+  <p>Run <code>takt gc --dry-run</code> to see what would go. <a href="{{ '/hook/#a-scratch-folder-for-each-session' | relative_url }}">How scratch cleanup works</a></p>
 </section>
 
 <section class="tk-more tk-faq" id="faq">
@@ -239,7 +226,7 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
     <details><summary>How do I offload builds to another computer?</summary>
       <p>Install Takt on the other computer and approve its join code, or run <code>takt join build-box.local</code> with its SSH hostname. Give the project a devcontainer or Dockerfile. Takt can now send builds to that machine when it has room. <a href="{{ '/add-machines/' | relative_url }}">Connect a worker</a>.</p></details>
     <details><summary>Can I close the terminal while a build runs?</summary>
-      <p>Start it with <code>takt run --detach</code>. You’ll get a job ID you can use with <code>takt logs</code> and <code>takt wait</code>.{% if panels %} Agents that support MCP resource subscriptions can <a href="{{ '/mcp/' | relative_url }}">subscribe to completion updates</a>.{% endif %}</p></details>
+      <p>Start it with <code>takt run --detach</code>. You’ll get a job ID you can use with <code>takt logs</code> and <code>takt wait</code>. Agents that support MCP resource subscriptions can <a href="{{ '/mcp/' | relative_url }}">subscribe to completion updates</a>.</p></details>
     <details><summary>How do I share a test command with my team?</summary>
       <p>Put the command and its requirements in <a href="{{ '/takt-yml/' | relative_url }}">takt.yml</a> and commit it alongside the code. Your teammates and their agents can then run the same job with <code>takt run test</code>.</p></details>
     <details><summary>Does Takt run the AI model on my GPU?</summary>
@@ -249,7 +236,7 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
     <details><summary>Can I keep using a gaming PC while it runs agent jobs?</summary>
       <p>Turn on Interactive mode to keep CPU and memory available for yourself. With auto-sleep enabled, an idle worker can sleep between jobs. <a href="{{ '/sleep-and-wake/' | relative_url }}">Wake-on-LAN</a> lets Takt bring it back when a job needs it.</p></details>
     <details><summary>Do I need Docker or a virtual machine?</summary>
-      <p>For portable jobs, start with a project container. {% if panels %}Takt can also use an offline MXC sandbox for eligible jobs. OS-specific jobs can use a configured VM.{% else %}Some jobs need additional setup, such as a macOS VM with Xcode on Apple silicon. Check the <a href="{{ '/windows-and-macos/' | relative_url }}">platform requirements</a> before downloading an image.{% endif %}</p></details>
+      <p>For portable jobs, start with a project container. Takt can also use an offline MXC sandbox for eligible jobs. OS-specific jobs can use a configured VM.</p></details>
     <details><summary>Where do my code and credentials go?</summary>
       <p>You choose the machines that join. A remote build sends a Git snapshot through your coordinator to a worker, so only join machines you trust. Takt seals <a href="{{ '/secrets/' | relative_url }}">project secrets</a> for the worker running the job. Your agent’s provider still has its own data policy. Read about <a href="{{ '/network-and-privacy/' | relative_url }}">network access and privacy</a>.</p></details>
     <details><summary>Is Takt free to use?</summary>
@@ -275,7 +262,7 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
   "operatingSystem": ["Linux", "macOS", "Windows"],
   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
   "installUrl": "{{ '/installing/' | absolute_url }}",
-  "screenshot": "{% if panels %}{{ '/assets/images/dashboard-light.webp' | absolute_url }}{% else %}{{ '/assets/images/stable-light.webp' | absolute_url }}{% endif %}",
+  "screenshot": "{{ '/assets/images/dashboard-light.webp' | absolute_url }}",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
