@@ -4,10 +4,24 @@ title: Takt for Herdr
 nav_order: 4
 seo:
   title: "Herdr sidebar for agent usage and build monitoring"
-description: "Add Takt to Herdr Desktop or TUI. Check Claude Code and Codex limits, switch accounts and watch jobs on a remote agent host through Herdr Core."
+description: "Start protected agent sessions in Herdr, send builds to your Takt fleet and reconnect from your phone. Add Fleet and Accounts to Herdr Desktop or TUI."
 ---
 
 # Takt for Herdr
+
+Install Takt on the machine where Herdr starts your agents. On that host,
+run `takt herdr setup` as the user who runs the agents if you need to
+[add or repair the launchers]({{ '/agents/#shell-and-herdr-setup' | relative_url }}).
+Start a new session in Herdr and run `takt sessions` on the host to check
+its protection status and scratch folder. The panels are optional.
+
+For remote work, connect Herdr to the computer running Herdr Core. Keep
+that computer awake and reachable. Takt can schedule the agent’s builds
+on other workers without adding each one to Herdr. You can close the
+desktop window and return to the same terminal from
+[Herdr on iPhone, iPad or Android](https://herdr.dev/mobile/).
+
+## Fleet and Accounts
 
 Keep the [job dashboard]({{ '/dashboard/' | relative_url }}) and [agent usage limits]({{ '/accounts/' | relative_url }}) beside your code. In Herdr Desktop, choose **Takt Sidebar** to share one pane across tabs. Open separate Fleet and Accounts splits to see both at once. Accounts works on a single computer without a coordinator.
 

@@ -50,6 +50,11 @@ def check(root):
         url = attrs.get("src") or attrs.get("href", "")
         if url.startswith("#") and len(url) > 1:
             assert url[1:] in ids, url
+        if name == "a" and url.startswith(base) and "#" in url:
+            target = urlsplit(url)
+            if target.path.endswith("/") and target.fragment:
+                page = Home(root / target.path.removeprefix(base) / "index.html")
+                assert any(a.get("id") == target.fragment for _, a in page.tags), url
         if name in ("img", "script", "link") and url.startswith("/") and not url.startswith("//"):
             path = urlsplit(url).path
             assert path.startswith(base) and (root / path.removeprefix(base)).is_file(), url
