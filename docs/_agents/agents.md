@@ -2,10 +2,27 @@
 layout: default
 title: Use Takt with agents
 nav_order: 1
+seo:
+  title: "Run multiple Claude Code and Codex sessions in parallel"
 description: "Run Claude Code, Codex and their subagents in parallel without overloading your computer: they learn Takt on install and send it their builds and tests."
 ---
 
-# Use Takt with agents
+# Run Claude Code and Codex in parallel
+
+Your Claude Code sessions can work in separate Git worktrees and still
+start three test suites on the same laptop. If Codex starts a build too,
+all four jobs compete for the same memory. Takt gives those jobs one
+queue, even when the agents work in different projects.
+
+[Install Takt]({{ '/installing/' | relative_url }}), open two fresh terminals
+and start your agents as usual. Run `takt sessions` in another terminal
+to check protection. With a local worker and coordinator, open the
+[job dashboard]({{ '/dashboard/' | relative_url }}) and ask each agent
+to run tests. Click a waiting job to see which resource it needs.
+
+The [command hook]({{ '/hook/' | relative_url }}) moves supported builds
+and tests into jobs. Each session also gets its own
+[scratch space with automatic cleanup]({{ '/agent-cleanup/' | relative_url }}).
 
 Takt can protect an agent, give it a private scratch folder and track its
 [subscription limits]({{ '/accounts/' | relative_url }}) on one computer. Start with `takt panel`.

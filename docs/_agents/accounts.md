@@ -7,7 +7,12 @@ seo:
 description: "Check usage and reset times in a terminal or Herdr. Switch Claude Code or Codex profiles for new sessions and opt into automatic switching per provider."
 ---
 
-# Agent accounts
+# Manage multiple Claude Code and Codex accounts
+
+Check your [Codex usage dashboard]({{ '/codex-usage-dashboard/' | relative_url }})
+or [set up the Claude Code usage monitor]({{ '/claude-code-usage-monitor/' | relative_url }})
+if you only need to see your limits. To use separate work and personal sign-ins,
+give each one a profile.
 
 Run `takt panel accounts` where your agents run. Each row shows an account,
 its plan when known, the percentage used and when each allowance resets.

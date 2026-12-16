@@ -158,12 +158,20 @@ jekyll_vitepress:
     scroll_offset: 134
   versions:
     next: true
-    # Share Herdr captures without replacing the release homepage or social card.
+    # Keep the published workflow guides and their screenshots current between releases.
     overlay:
       - _includes/jekyll_vitepress/head_end.html
       - _reference/network-and-privacy.md
       - _includes/takt/screenshot.html
       - _includes/takt/figure.html
+      - _includes/takt/home.html
+      - _agents/accounts.md
+      - _agents/agents.md
+      - _agents/agent-cleanup.md
+      - _agents/claude-code-usage-monitor.md
+      - _agents/codex-usage-dashboard.md
+      - _agents/herdr-panels.md
+      - _machines/safety.md
       - assets/images/workspace
       - releases/0.2.0.md
 

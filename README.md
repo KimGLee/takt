@@ -17,7 +17,7 @@ Your fifth agent has no idea what the first four are doing. Takt gives Claude Co
 
 - **Protects agent sessions.** Launch [agents through Takt](docs/_agents/agents.md) for per-session memory protection on Linux with systemd, macOS and Windows, plus a private scratch directory. Takt cleans up old scratch and keeps checkouts with unsaved work.
 - **Shows why jobs wait.** Open the [dashboard](docs/_start/dashboard.md) or keep [Fleet in the Herdr sidebar](docs/_agents/herdr-panels.md) to see which agent started a job and what it needs.
-- **Tracks accounts.** Open `takt panel` to check subscription limits, select an account for the next launch and see when usage resets. Try `takt panel --demo` without signing in.
+- **Tracks accounts.** See the [Codex usage dashboard](https://takt.now/codex-usage-dashboard/) or [set up Claude Code usage monitoring](https://takt.now/claude-code-usage-monitor/). Open `takt panel` to check subscription limits, select an account for the next launch and see when usage resets. Try `takt panel --demo` without signing in.
 - **Protects your machine.** On Linux, jobs share one memory budget the kernel enforces and start by measured memory and CPU. Under pressure the newest job goes back to the queue, before your sessions are touched.
 - **Uses all your machines.** Linux, macOS and Windows join with one line. Jobs spread to the machine with the most room.
 - **Choose how jobs run.** Portable jobs use the project image or an offline Linux MXC sandbox. Automatic macOS and Windows jobs use MXC or a configured VM. On a Windows machine, Linux containers run in WSL2.

@@ -2,12 +2,22 @@
 layout: default
 title: Run Takt safely
 nav_order: 4
+seo:
+  title: "Sandbox Claude Code and Codex jobs with MXC, Docker or VMs"
 description: What a job can touch on each OS, how jobs are bounded, how machines join and talk, and what to trust.
 ---
 
 # Run Takt safely
 
-Takt runs other people's code, and your agents', on your own computers. This page says what that code can reach, and what Takt does about it.
+A protected agent session can still access your project. The isolation
+settings below control the **jobs** that Claude Code, Codex or you send
+to Takt. They do not change the agent's own permissions.
+
+For a build that needs network access, start with a
+[project container]({{ '/images/' | relative_url }}). For an offline test
+with dependencies already present, check `takt doctor --mxc` and request
+`--isolation sandbox`. For OS-specific tools that need a guest, configure
+a VM and require [isolated execution](#execution-choices).
 
 ## What a job can touch
 

@@ -3,11 +3,18 @@ layout: default
 title: Takt for Herdr
 nav_order: 4
 seo:
-  title: "Herdr sidebar for agent usage and build monitoring"
+  title: "Herdr plugin for Claude Code and Codex usage and builds"
 description: "Start protected agent sessions in Herdr, send builds to your Takt fleet and reconnect from your phone. Add Fleet and Accounts to Herdr Desktop or TUI."
 ---
 
-# Takt for Herdr
+# Takt Sidebar for Herdr Desktop and TUI panels
+
+In Herdr Desktop, open the command palette and choose **Takt Sidebar**.
+Switch tabs and the same panel stays in view. If the command is missing,
+[install the Desktop mod](#herdr-desktop). In the terminal, follow the
+[Herdr TUI plugin setup](#herdr-tui).
+
+## Protect agents where they run
 
 Install Takt on the machine where Herdr starts your agents. On that host,
 run `takt herdr setup` as the user who runs the agents if you need to
