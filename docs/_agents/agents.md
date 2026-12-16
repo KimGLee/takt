@@ -50,6 +50,14 @@ child over budget. On Windows a Job Object caps committed memory. See
 `takt protect --self` from an existing agent can protect it going forward.
 It cannot change the environment the agent inherited.
 
+## Codex cannot start its tool host
+
+If Codex opens but commands fail with a missing `codex-code-mode-host`, check which Codex package your shell launches. For a manual installation from [OpenAI’s releases](https://github.com/openai/codex/releases), choose the full `codex-package-…` archive for your platform. Keep its directory structure intact. The standalone executable can lack helpers required by `--no-daemon`.
+
+For an isolated launch, Takt first looks for `codex-code-mode-host` and `codex-exec-server` beside Codex. If either is missing, Takt checks the current bundle under `~/.codex/packages/app-server-daemon/`. It uses that bundle only if both helpers are executable and the Codex binary matches the one you selected byte for byte. Otherwise Takt leaves your command unchanged.
+
+This check runs at launch. It downloads nothing, writes no files and keeps the selected account and session isolation. If the error persists, install the complete package and resume your session.
+
 ## Shell and Herdr setup
 
 Run `takt herdr setup` as the user on the agent machine to add or repair

@@ -56,6 +56,9 @@ func runAgent(args []string) {
 	if stdinIsTerminal() && stdoutIsTerminal() && os.Getenv("TAKT_CODEX_DAEMON") != "shared" {
 		cmdArgs = interactiveArgs(cmdArgs)
 	}
+	if len(cmdArgs) > 1 && cmdArgs[1] == "--no-daemon" {
+		cmdArgs[0] = isolatedCodex(userHome(), cmdArgs[0])
+	}
 	account, err := accounts.Apply(cmdArgs)
 	if err != nil {
 		fatal(err)
