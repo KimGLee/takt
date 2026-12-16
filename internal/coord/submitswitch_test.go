@@ -4,11 +4,15 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"takt.now/takt/internal/link"
 	"takt.now/takt/internal/model"
+	"takt.now/takt/internal/sched"
 )
 
 // With Submit jobs off for a machine, commands there (its token) run jobs
@@ -44,7 +48,9 @@ func TestSubmitOffKeepsAMachinesCommandsToItself(t *testing.T) {
 	if first.Submitter != "gpubox" {
 		t.Fatalf("the job doesn't say which machine submitted it: %q", first.Submitter)
 	}
-	theirs, err := c.Submit(fleetJob) // from the coordinator's own machine
+	other := fleetJob
+	other.SupersedeKey = "shared"
+	theirs, err := c.Submit(other) // from the coordinator's own machine
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,12 +69,24 @@ func TestSubmitOffKeepsAMachinesCommandsToItself(t *testing.T) {
 		t.Fatal("a machine turned its own Submit jobs back on")
 	}
 
-	// Off: nothing that runs elsewhere, and the refusal says how to allow it.
-	for what, j := range map[string]model.Job{"a fleet job": fleetJob, "a job sent to another machine": withPin(fleetJob, "tower")} {
-		_, err := cl.Submit(ctx, j)
-		if err == nil || !strings.Contains(err.Error(), "takt machine set gpubox --submit on") || !strings.Contains(err.Error(), "--here") {
-			t.Errorf("%s from a machine with Submit jobs off: %v", what, err)
-		}
+	// No client changes or --here needed. The token wins over a supplied
+	// submitter, and a matching hostname on another worker must not fit.
+	auto := other
+	auto.Submitter, auto.Detached = "tower", true
+	local, err := cl.Submit(ctx, auto)
+	if err != nil || local.Here || local.PinMachine != "gpubox" || !slices.Contains(local.Needs.Features, "on:gpubox") {
+		t.Fatalf("automatic placement: %+v, %v", local, err)
+	}
+	if sched.FeaturesFit(model.Machine{Name: "tower", Hostname: "gpubox"}, local, local.Needs) {
+		t.Fatal("a hostname alias matched a restricted job")
+	}
+	if _, err := cl.Submit(ctx, withPin(fleetJob, "tower")); err == nil || !strings.Contains(err.Error(), "takt machine set gpubox --submit on") {
+		t.Fatalf("explicit remote pin: %v", err)
+	}
+	impossible := fleetJob
+	impossible.Needs.Features = []string{"cuda"}
+	if _, err := cl.Submit(ctx, impossible); err == nil || !strings.Contains(err.Error(), "Submit jobs is off for gpubox") {
+		t.Fatalf("missing local capability: %v", err)
 	}
 	// Jobs on itself still go: --here, and one sent to itself by name.
 	mine, err := cl.Submit(ctx, hereJob)
@@ -114,8 +132,8 @@ func TestSubmitOffKeepsAMachinesCommandsToItself(t *testing.T) {
 	if err := c.SetSubmit("gpubox", true, "a test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cl.Submit(ctx, fleetJob); err != nil {
-		t.Fatalf("submit after turning it on again: %v", err)
+	if unrestricted, err := cl.Submit(ctx, fleetJob); err != nil || unrestricted.PinMachine != "" {
+		t.Fatalf("submit after turning it on again: %+v, %v", unrestricted, err)
 	}
 }
 
@@ -161,5 +179,72 @@ func TestDashboardSubmitToggle(t *testing.T) {
 	}
 	if m, _, _ := c.store.GetMachine("laptop"); !m.MaySubmit() {
 		t.Fatal("it stayed off")
+	}
+}
+
+func TestSubmitOffShipsOnlyToLocalRunner(t *testing.T) {
+	t.Setenv("GIT_CONFIG_PARAMETERS", "'gc.auto=0' 'maintenance.auto=false'")
+	c, cfg := remoteFleet(t)
+	cl := NewRemoteClient(cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for _, m := range []model.Machine{
+		{Name: cfg.Name, OS: "linux", Features: []string{"linux"}, SubmitOff: true},
+		{Name: "tower", OS: "linux", Features: []string{"linux", "mxc", "linux-sandbox"}},
+	} {
+		if err := c.store.UpsertMachine(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, notes := WithNotes(ctx)
+	noImage := model.Job{WorkDir: gitRepo(t, map[string]string{"README": "project"})}
+	if err := cl.Ship(ctx, &noImage); err == nil || !strings.Contains(err.Error(), "no Linux MXC") || noImage.Here {
+		t.Fatalf("remote MXC changed local execution: %v", err)
+	}
+	if !strings.Contains(strings.Join(notes.Lines(), " "), "Submit jobs is off for "+cfg.Name) {
+		t.Fatal("missing local-only explanation for MCP")
+	}
+	job := model.Job{WorkDir: gitRepo(t, map[string]string{"Dockerfile": "FROM alpine\n"}), Command: "echo ok", Isolation: "isolated"}
+	if err := cl.Ship(ctx, &job); err != nil {
+		t.Fatal(err)
+	}
+	got, err := cl.Submit(ctx, job)
+	if err != nil || got.Here || got.PinMachine != cfg.Name || got.SnapshotRef == "" || got.Container == nil || got.Isolation != "isolated" {
+		t.Fatalf("project isolation lost: %+v, %v", got, err)
+	}
+}
+
+func TestSubmitOffRunsOnSubmittingWorker(t *testing.T) {
+	hostJobs(t)
+	c, cfg := remoteFleet(t)
+	linkWorker(t, c, "desk", true)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cfg.URL = cfg.URLs[1]
+	hello := link.Hello{Machine: cfg.Name, Version: model.BuildVersion, OS: runtime.GOOS, Arch: runtime.GOARCH}
+	go func() {
+		_ = link.Serve(ctx, cfg, hello, link.Handler(testWorkerCalls(cfg.Name)), func(string, ...any) {})
+	}()
+	for {
+		if m, ok, _ := c.store.GetMachine(cfg.Name); ok && m.Online && c.hub.Connected(cfg.Name) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("submitting worker never connected")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := c.SetSubmit(cfg.Name, false, "test"); err != nil {
+		t.Fatal(err)
+	}
+	cl := NewRemoteClient(cfg)
+	job, err := cl.Submit(ctx, model.Job{Command: "echo local", Detached: true, Needs: model.Needs{Cores: 1, MemMB: 128}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := cl.Wait(ctx, job.ID)
+	if err != nil || done.State != model.StateDone || done.Machine != cfg.Name || done.Here {
+		t.Fatalf("local job finished on %q, state %q: %v", done.Machine, done.State, err)
 	}
 }

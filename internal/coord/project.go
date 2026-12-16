@@ -24,6 +24,13 @@ func (cl *Client) Ship(ctx context.Context, j *model.Job) error {
 	if err != nil {
 		return fmt.Errorf("cannot check coordinator capabilities: %w", err)
 	}
+	machines, localOnly, err := submissionMachines(machines, cl.worker, j)
+	if err != nil {
+		return err
+	}
+	if localOnly {
+		note(ctx, "Submit jobs is off for %s. Only this machine can run the job.", cl.worker)
+	}
 	sealed, err := ShipProject(ctx, cl, machines, j)
 	if err == nil {
 		j.SealedSecrets = sealed

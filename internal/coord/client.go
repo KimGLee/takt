@@ -41,6 +41,7 @@ type Client struct {
 	sock     string // the socket, on the coordinator's machine
 	stateDir string
 	base     string // http://takt over the socket, https://takt/client over the network
+	worker   string // the joined machine, for project preparation only
 	token    string // the worker's token, over the network
 	where    string // what to name in a connection error
 	who      string // the coordinator by name and host, for a person (remote only)
@@ -226,10 +227,11 @@ func NewRemoteClient(cfg link.WorkerConfig) *Client {
 		return nil, errors.New(strings.Join(errs, "; "))
 	}
 	return &Client{
-		base:  "https://takt" + ClientPath,
-		token: cfg.Token,
-		where: strings.Join(addrs, ", "),
-		who:   coordinatorWho(cfg),
+		base:   "https://takt" + ClientPath,
+		token:  cfg.Token,
+		worker: tokenName(cfg.Name),
+		where:  strings.Join(addrs, ", "),
+		who:    coordinatorWho(cfg),
 		http: &http.Client{
 			Transport: &http.Transport{
 				DialTLSContext:      dial,

@@ -401,6 +401,11 @@ func refuseFeatures(m model.Machine, j model.Job, n model.Needs) Refusal {
 		return Refusal{State: why}
 	}
 	for _, req := range n.Features {
+		// A different worker's hostname can match a joined machine's name.
+		// A job bound to its submitter requires the authenticated identity.
+		if j.Submitter != "" && req == "on:"+j.Submitter && m.Name != j.Submitter {
+			return Refusal{State: "missing feature " + req}
+		}
 		if j.Container != nil && !j.Here && imageFeatures[req] {
 			continue
 		}

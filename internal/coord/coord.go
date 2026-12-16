@@ -698,14 +698,18 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	if err := checkWith(&j); err != nil {
 		return j, err
 	}
-	if err := placeByNeeds(&j, c.selfName()); err != nil {
-		return j, err
-	}
-	// Older clients may ship a checkout without selecting a boundary.
 	machines, err := c.store.ListMachines()
 	if err != nil {
 		return j, err
 	}
+	machines, localOnly, err := submissionMachines(machines, j.Submitter, &j)
+	if err != nil {
+		return j, err
+	}
+	if err := placeByNeeds(&j, c.selfName()); err != nil {
+		return j, err
+	}
+	// Older clients may ship a checkout without selecting a boundary.
 	if j.SnapshotRef != "" {
 		if err := resolvePlatform(&j, machines, j.WindowsDeclared()); err != nil {
 			return j, err
@@ -720,14 +724,20 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	// The key is always the coordinator's own (dedupe.go): one a client
 	// sent could attach a job to a run of other code.
 	j.DedupeKey = dedupeKey(j)
-	if err := c.refuseSubmit(j); err != nil {
-		return j, err
-	}
 	if err := refusePin(machines, j); err != nil {
 		return j, err
 	}
 	// A job nothing can ever run is refused, not queued forever.
-	if why := RefuseImpossible(machines, j); why != "" {
+	probe := j
+	if localOnly && !j.Here {
+		// The candidate list already enforces the pin. Check the actual
+		// requested capabilities so an impossible job doesn't wait forever.
+		probe.Needs.Features = askedFeatures(j.Needs.Features)
+	}
+	if why := RefuseImpossible(machines, probe); why != "" {
+		if localOnly {
+			return j, fmt.Errorf("Submit jobs is off for %s, so only that machine can run this job: %s", j.Submitter, why)
+		}
 		return j, errors.New(why)
 	}
 	if why := refuseNeverRuns(machines, j); why != "" {
@@ -763,6 +773,10 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	}
 	active, _ := c.store.ListJobsByStates(model.StateQueued, model.StateRunning)
 
+	if localOnly {
+		// Neither supersede nor attach to another submitter's jobs.
+		active = slices.DeleteFunc(active, func(other model.Job) bool { return other.Submitter != j.Submitter })
+	}
 	// 1. Supersede older jobs with the same supersede key.
 	for _, act := range sched.SupersedeTargets(j, active) {
 		c.cancelLocked(act.JobID, act.Reason, "superseded")

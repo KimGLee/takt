@@ -170,7 +170,7 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 		interactive: fs.String("interactive", "", "Someone uses it: Takt keeps cores and memory free for them, and runs jobs at the lowest priority"),
 		keepCores:   fs.String("interactive-cores", "", "How many cores Interactive mode keeps free, from 1 to all but one (default: 2, or 1 on a machine with 4 or fewer)"),
 		keepMem:     fs.String("interactive-mem", "", "How much memory Interactive mode keeps free, such as 8G, from 1G to all but 1G (default: 4G)"),
-		submit:      fs.String("submit", "", "Let commands on it send jobs to other machines. On by default. Off: they run jobs only on that machine (takt run --here), still read status and wait on their own jobs, and can't cancel others' jobs or sleep and wake other machines. Changed on the coordinator's machine only"),
+		submit:      fs.String("submit", "", "Let commands on it send jobs to other machines. On by default. When off, jobs automatically stay on that machine with the requested isolation. Commands can still read status and wait on their own jobs, but can't cancel others' jobs or sleep and wake other machines. Changed on the coordinator's machine only"),
 		windows:     fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
 		macos:       fs.String("macos", "", "Use host tools (native), enable the optional Xcode VM alongside MXC (on, about 71 GB), or disable shipped macOS jobs (off)"),
 		linuxVM:     fs.String("linux-vm", "", "Enable a Linux VM for containers on Mac or Windows (off by default)"),

@@ -164,8 +164,8 @@ type Machine struct {
 	InteractiveKeepMemMB int `json:"interactive_keep_mem_mb,omitempty"`
 	// SubmitOff: commands on this machine (its CLI and its agents, with its
 	// token) may not send jobs to other machines, cancel others' jobs, or
-	// sleep and wake other machines. They still run jobs on this machine
-	// (--here), read the fleet's status and wait on their own jobs. Off by
+	// sleep and wake other machines. Jobs stay on this machine automatically.
+	// Commands still read the fleet's status and wait on their own jobs. Off by
 	// default (see MaySubmit), and set only on the coordinator's machine.
 	SubmitOff    bool     `json:"submit_off,omitempty"`
 	Laptop       bool     `json:"laptop,omitempty"`         // it has a battery: Interactive mode is on unless someone turned it off

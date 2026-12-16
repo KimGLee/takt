@@ -13,7 +13,7 @@ import (
 // command on any machine can send jobs to every other machine. The Submit
 // jobs setting turns that off for one machine: a laptop someone else uses,
 // a rented server, a machine that runs code you trust less. With it off,
-// commands there still run jobs on that machine (takt run --here), read
+// commands there automatically run jobs on that machine, read
 // the fleet's status and wait on their own jobs. They can't send jobs
 // that run elsewhere, cancel or delete the artifacts of jobs they didn't
 // submit, or sleep and wake other machines. It is on unless someone turns
@@ -70,20 +70,24 @@ func submitFix(name string) string {
 	return fmt.Sprintf("To allow it, on the coordinator's machine run takt machine set %s --submit on, or turn Submit jobs on in its menu on the dashboard", name)
 }
 
-// refuseSubmit says why j, from a machine with Submit jobs off, can't be
-// taken: it would run on another machine. nil for a job that runs where
-// it came from (--here, or sent to that machine by name), and for every
-// job from a machine that may submit.
-func (c *Coordinator) refuseSubmit(j model.Job) error {
-	if !c.submitOff(j.Submitter) || j.Here {
-		return nil
-	}
-	if j.PinMachine != "" {
-		if m, err := c.resolveMachine(j.PinMachine); err == nil && m.Name == j.Submitter {
-			return nil
+// submissionMachines limits runner selection and secret recipients on the
+// client. The coordinator repeats the check with the authenticated name.
+func submissionMachines(machines []model.Machine, from string, j *model.Job) ([]model.Machine, bool, error) {
+	for _, m := range machines {
+		if from == "" || m.Name != from || m.MaySubmit() {
+			continue
 		}
+		if j.PinMachine != "" && j.PinMachine != from {
+			return nil, true, fmt.Errorf("Submit jobs is off for %s. Leave --machine out to run on %s automatically. %s", from, from, submitFix(from))
+		}
+		// Pin before placement and deduplication. Never turn a snapshot
+		// job into permission to run in the live checkout.
+		if !j.Here {
+			j.PinMachine = from
+		}
+		return []model.Machine{m}, true, nil
 	}
-	return fmt.Errorf("%s may not submit jobs that run on other machines (Submit jobs is off for it). Run this on %s itself with takt run --here. %s", j.Submitter, j.Submitter, submitFix(j.Submitter))
+	return machines, false, nil
 }
 
 // refuseOthersJob says why from, a machine with Submit jobs off, can't

@@ -480,11 +480,11 @@ How Takt uses it:
 
 What it may ask of the fleet:
   --submit on|off     Let commands on it send jobs to other machines. On by
-                      default. Off: they run jobs only on that machine (takt
-                      run --here), still read status and wait on their own
-                      jobs, and can't cancel others' jobs or sleep and wake
-                      other machines. Changed on the coordinator's machine
-                      only
+                      default. When off, jobs automatically stay on that
+                      machine with the requested isolation. Commands can
+                      still read status and wait on their own jobs, but
+                      can't cancel others' jobs or sleep and wake other
+                      machines. Changed on the coordinator's machine only
 
 What it runs in VMs:
   --windows on|off    Run Windows jobs there in VMs (x86_64 Linux with KVM,

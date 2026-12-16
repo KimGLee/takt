@@ -1511,7 +1511,7 @@ func runMachineSet(stateDir string, args []string) {
 		if *submit == "on" {
 			fmt.Printf("takt: commands on %s may send jobs to other machines.\n", name)
 		} else {
-			fmt.Printf("takt: commands on %s may no longer send jobs to other machines, cancel others' jobs, or sleep and wake other machines. They still run jobs on %s itself (takt run --here), read status and wait on their own jobs.\n", name, name)
+			fmt.Printf("takt: commands on %s may no longer send jobs to other machines, cancel others' jobs, or sleep and wake other machines. New jobs automatically stay on %s with the requested isolation. Commands can still read status and wait on their own jobs.\n", name, name)
 		}
 	}
 	if *jobs != "" {
