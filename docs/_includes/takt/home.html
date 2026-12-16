@@ -11,7 +11,7 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
   <img class="tk-mark light-only" src="{{ '/assets/images/mark-light.svg' | relative_url }}" alt="" width="72" height="72">
   <img class="tk-mark dark-only" src="{{ '/assets/images/mark-dark.svg' | relative_url }}" alt="" width="72" height="72">
   <h1>Run more coding agents.<br>Keep your laptop&nbsp;fast.</h1>
-  <p class="tk-sub">Your fifth agent has no idea what the first four are doing. Takt does. It queues builds and tests from Claude Code and Codex, runs what fits on your laptop and puts idle computers to work.</p>
+  <p class="tk-sub">Takt is a job scheduler for coding agents. It keeps track of the builds and tests Claude Code and Codex start across all your terminals. Run it on one computer or add the other machines you own.</p>
 
   {% include takt/install_box.html %}
   <p class="tk-star">{% include github_star_button.html show_count=true %}{% include github_sponsor_button.html %}</p>
@@ -22,180 +22,226 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
   {%- endif %}
 </header>
 
-<section id="how" class="tk-feature">
-  <div class="tk-copyblock">
-    <p class="tk-kicker">One computer is enough</p>
-    <h2>Claude is running the tests. Codex just hit Enter.</h2>
-    <p>You get one test run. Both agents get the result and the artifacts. Takt checks the command, the project snapshot, the environment and the job settings before it joins the two requests.</p>
-    <p>Install Takt and start a fresh agent session. The <a href="{{ '/hook/' | relative_url }}">Claude Code and Codex hooks</a> catch heavy commands. You can also use the CLI or connect an agent to the <a href="{{ '/mcp/' | relative_url }}">MCP server</a>.</p>
-    <a class="tk-link" href="{{ '/agents/' | relative_url }}">Set up your agents</a>
-  </div>
-  <div class="tk-visual">
-    <div class="tk-terminal tk-replay">
-      <div class="tk-top"><strong>web / example</strong><button type="button" hidden>↻ Replay</button></div>
-      <div class="tk-request"><b>Claude Code</b><code>takt run -- bin/rails test</code><span>Started <strong>job 42</strong></span></div>
-      <div class="tk-request"><b>Codex</b><code>takt run -- bin/rails test</code><span>Attached to <strong>job 42</strong></span></div>
-      <div class="tk-result"><strong>✓ 418 tests passed</strong><span>1 run · 2 agents</span></div>
+<div class="tk-story">
+<div class="tk-pin"><div class="tk-panel"></div></div>
+<div class="tk-prose">
+
+<section id="fleet" data-scene="fleet">
+  <figure class="tk-scene" data-title="5 agents, 4 hosts">
+    <div class="tk-term">
+      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">agent 1 $</span> <span class="t">takt run --name "cli: tests" -- cargo test</span></p>
+      <p class="step cmd" data-seq="3" data-d="150"><span class="ps">agent 2 $</span> <span class="t">takt run --name "release: checks" --priority P0 -- bin/release-check</span></p>
+      <p class="step cmd" data-seq="5" data-d="150"><span class="ps">agent 3 $</span> <span class="t">takt run --name "ios: tests" --feature xcode -- xcodebuild test</span></p>
+      <p class="step cmd" data-seq="7" data-d="150"><span class="ps">agent 4 $</span> <span class="t">takt run --name "web: bench" --priority P2 -- npm run bench</span></p>
+      <p class="step cmd" data-seq="9" data-d="150"><span class="ps">agent 5 $</span> <span class="t">takt run --name "ios: ui tests" --feature xcode -- xcodebuild test -scheme UITests</span></p>
+      <p class="step res flip" data-f="mac" data-seq="11" data-d="2200"><span class="ps">agent 3 $</span> takt: 20261201-143601-0b7d22e8 done (exit 0; used 5.4G of 8G asked, 3.6 of 4 cores, 1m51s, [checkout 1.2s, run 1m48s] on mac-mini)</p>
     </div>
-    <p class="tk-caption">Change the code or the test environment and you get a separate run.</p>
-  </div>
+    <div class="tk-lanes">
+      <div class="tk-dash-sum"><span><b data-running>4</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>2s</b></span></div>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot"></i><b>workstation</b></div>
+        <div class="lane-stats" data-machine='{"name":"workstation","os":"linux","cores":24,"mem_total_mb":65536,"free_disk_gb":612,"gpus":[{"vendor":"nvidia","model":"GeForce RTX 4090","mem_mb":24576,"caps":["cuda","nvenc","vulkan","opengl"],"util_known":true}],"base":{"cpu":9,"mem":47000,"gpu":4,"vram":1500,"dr":300000,"dw":600000,"rx":60000,"tx":20000}}'></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="2" data-d="150" style="--w:24.2%"></i><i class="keep" style="--w:17.5%"></i></span><em><span class="until" data-u="ws">jobs use <b>0.0</b> of 24 cores</span><span class="step flip" data-f="ws" data-seq="2" data-d="0">jobs use <b>5.8</b> of 24 cores</span></em></div>
+        <p class="job p1 step" data-seq="2" data-d="0" data-load='{"cpu":24,"mem":6656,"dr":2000000,"dw":9000000}'><span class="tk-priority">P1 </span>cli: tests<em>5.8 cores 6.5G</em></p>
+      </div>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-seq="4" data-d="150" style="--w:30.8%"></i><i class="keep" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip" data-f="bb" data-seq="4" data-d="0">jobs use <b>3.7</b> of 12 cores</span></em></div>
+        <p class="job p0 step" data-seq="4" data-d="0"><span class="tk-priority">P0 </span>release: checks<em>3.7 cores 2.9G</em></p>
+      </div>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot"></i><b>mac-mini</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:40%"></i></span><em><span class="until" data-u="mm"><b>0</b> of 10 cores reserved · 3% busy</span><span class="step flip" data-f="mm" data-seq="6" data-d="0"><b>4</b> of 10 cores reserved · 38% busy</span></em></div>
+        <p class="job p1 step until" data-u="mac" data-seq="6" data-d="0"><span class="tk-priority">P1 </span>ios: tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
+        <p class="job p1 step" data-seq="12" data-d="400"><span class="tk-priority">P1 </span>ios: ui tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
+      </div>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot"></i><b>vps-1</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p2 step" data-seq="8" data-d="150" style="--w:47.5%"></i><i class="keep" style="--w:3.75%"></i></span><em><span class="until" data-u="vps">jobs use <b>0.0</b> of 8 cores</span><span class="step flip" data-f="vps" data-seq="8" data-d="0">jobs use <b>3.8</b> of 8 cores</span></em></div>
+        <p class="job p2 step" data-seq="8" data-d="0"><span class="tk-priority">P2 </span>web: bench<em>3.8 cores 2.2G</em></p>
+      </div>
+      <div class="tk-queue-slot"><p class="tk-q p1 step until" data-u="mac" data-seq="10" data-d="200"><span class="tk-priority">P1 </span>ios: ui tests <em>Xcode on mac-mini</em></p></div>
+    </div>
+    <figcaption>Five agents submit work to four machines. The fifth waits for the Mac and starts when the first iOS run ends. Machine stats follow <a href="https://github.com/crmne/omastats" target="_blank" rel="noreferrer">OmaStats</a>.</figcaption>
+  </figure>
+  <h2>Five agents on four machines</h2>
+  <p>The Mac mini is busy running the iOS tests. A second agent submits the UI tests. They’ll need the same Mac, so they wait. The release checks, Rust tests and web benchmark can all run in the meantime.</p>
+  <p>Each agent sees its own command and gets its own output. The queue is shared. If two agents ask for identical tests while a run is in progress, Takt checks the snapshot, environment and job settings and gives both agents the result of that run.</p>
+  <p><a href="#dashboard">See the queue in the dashboard</a></p>
 </section>
 
-<section id="fleet" class="tk-feature">
-  <div class="tk-copyblock">
-    <p class="tk-kicker">Five jobs, one queue</p>
-    <h2>There’s a perfectly good computer asleep upstairs.</h2>
-    <p>Your laptop is running API tests and a type check. Now Codex wants to launch a browser, Claude needs a GPU and someone has to build the iOS app.</p>
-    <p>Give Takt access to your other machines. It can <a href="{{ '/sleep-and-wake/' | relative_url }}">wake your workstation</a> for the GPU and browser tests and send the iOS build to a Mac with Xcode. You keep working in the same terminal.</p>
-    <a class="tk-link" href="{{ '/add-machines/' | relative_url }}">Put a spare machine to work</a>
-  </div>
-  <div class="tk-visual">
-    <fieldset class="tk-preview">
-      <legend class="tk-sr">Compare the same five jobs with one or three computers</legend>
-      <div class="tk-switch">
-        <label><input type="radio" name="fleet" value="one">Laptop only</label>
-        <label><input type="radio" name="fleet" value="three" checked>Three machines</label>
+<section data-scene="os">
+  <figure class="tk-scene" data-title="Cross-platform">
+    <div class="tk-term">
+      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">workstation $</span> <span class="t">takt join vps-1 --tunnel</span></p>
+      <p class="step dim" data-seq="2" data-d="500">takt: looking at vps-1 over ssh…</p>
+      <p class="step dim" data-seq="2" data-d="600">takt: letting the coordinator open an SSH tunnel to vps-1 (its own key, allowed only to listen on 127.0.0.1:7743 there)…</p>
+      <p class="step dim" data-seq="2" data-d="900">takt: vps-1 reaches the coordinator through the tunnel</p>
+      <p class="step dim" data-seq="2" data-d="500">takt: installing Takt on vps-1 for the whole machine (sudo there asks for your password once) and joining it as vps-1…</p>
+      <p class="step res" data-seq="3" data-d="1600">takt: vps-1 joined; it runs jobs now</p>
+      <p class="step dim" data-seq="3" data-d="100">  can run: linux, amd64, docker (8 cores, 16 GB)</p>
+      <p class="step cmd" data-seq="5" data-d="700"><span class="ps">workstation $</span> <span class="t">takt run --name "cli: windows" --feature windows -- cargo test</span></p>
+      <p class="step cmd" data-seq="7" data-d="300"><span class="ps">workstation $</span> <span class="t">takt run --name "ios: tests" --feature xcode -- xcodebuild test</span></p>
+      <p class="step cmd" data-seq="9" data-d="300"><span class="ps">workstation $</span> <span class="t">takt run --name "api: tests" -- go test ./...</span></p>
+    </div>
+    <div class="tk-lanes">
+      <div class="tk-dash-sum"><span><b data-running>2</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>3s</b></span></div>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:33.3%"></i><i class="keep until" data-u="bb" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip" data-f="bb" data-seq="6" data-d="0"><b>4</b> of 12 cores reserved · 34% busy</span></em></div>
+        <p class="job p1 step" data-seq="6" data-d="0"><span class="tk-priority">P1 </span>cli: windows<span class="vm">Windows VM</span><em>4 cores 8G</em></p>
       </div>
-      <div class="tk-console">
-        <div class="tk-top">
-          <img class="light-only" src="{{ '/assets/images/logo-light.svg' | relative_url }}" alt="Takt" width="70" height="21">
-          <img class="dark-only" src="{{ '/assets/images/logo-dark.svg' | relative_url }}" alt="Takt" width="70" height="21">
-          <span class="tk-many">5 running · 0 queued</span><span class="tk-one">2 running · 3 queued</span>
-        </div>
-        <div class="tk-host">
-          <strong>laptop</strong><span>Linux</span>
-          <span class="tk-cap" style="--load:50%">4 / 8 cores</span>
-        </div>
-        <div class="tk-job"><b>API tests</b><span>Claude Code</span><em>2 cores</em></div>
-        <div class="tk-job"><b>Type check</b><span>Codex</span><em>2 cores</em></div>
-        <div class="tk-host tk-many">
-          <strong>mac-mini</strong><span>macOS</span><span class="tk-cap" style="--load:60%">6 / 10 cores</span>
-        </div>
-        <div class="tk-host tk-one"><strong>Needs a Mac</strong><span class="tk-cap">Waiting for</span></div>
-        <div class="tk-job tk-ios"><b>iOS build</b><span>Codex</span><em class="tk-many">6 cores</em><em class="tk-one">Xcode</em></div>
-        <div class="tk-host tk-many">
-          <strong>workstation</strong><span>Linux</span><span class="tk-cap" style="--load:58.33%">14 / 24 cores</span>
-        </div>
-        <div class="tk-host tk-one"><strong>Needs resources</strong><span class="tk-cap">Waiting for</span></div>
-        <div class="tk-job tk-gpu"><b>GPU tests</b><span>Claude Code</span><em class="tk-many">CUDA</em><em class="tk-one">GPU</em></div>
-        <div class="tk-job tk-browser"><b>Browser tests</b><span>Codex</span><em class="tk-many">6 cores</em><em class="tk-one">Memory</em></div>
-        <div class="tk-foot">
-          <span class="tk-one">Two jobs fit. The other three need Xcode, a CUDA GPU or more memory than the laptop has free.</span>
-          <span class="tk-many">The Mac takes the iOS build. The workstation runs two test suites. Four laptop cores stay free.</span>
-        </div>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot"></i><b>mac-mini</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="8" data-d="150" style="--w:40%"></i></span><em><span class="until" data-u="mm"><b>0</b> of 10 cores reserved · 3% busy</span><span class="step flip" data-f="mm" data-seq="8" data-d="0"><b>4</b> of 10 cores reserved · 38% busy</span></em></div>
+        <p class="job p1 step" data-seq="8" data-d="0"><span class="tk-priority">P1 </span>ios: tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
       </div>
-    </fieldset>
-    <p class="tk-caption">Example · Switch between one laptop and three machines.</p>
-  </div>
+      <div class="tk-lane step" data-seq="4" data-d="300">
+        <div class="tk-lh"><i class="dot"></i><b>vps-1</b></div>
+        <p class="tk-note">reached through an SSH tunnel from workstation (vps-1)</p>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="10" data-d="150" style="--w:38.75%"></i><i class="keep" style="--w:3.75%"></i></span><em><span class="until" data-u="vps">jobs use <b>0.0</b> of 8 cores</span><span class="step flip" data-f="vps" data-seq="10" data-d="0">jobs use <b>3.1</b> of 8 cores</span></em></div>
+        <p class="job p1 step" data-seq="10" data-d="0"><span class="tk-priority">P1 </span>api: tests<em>3.1 cores 1.1G</em></p>
+      </div>
+    </div>
+    <figcaption><code>takt join</code> installs Takt on the VPS over SSH and keeps a reverse SSH tunnel open to it, so you can use it without opening a port at home. This example uses preconfigured Windows and macOS VMs. The Linux tests run on the new VPS.</figcaption>
+  </figure>
+  <h2>Building for a different OS</h2>
+  <p>From a Linux checkout, run <code>takt run --feature xcode -- xcodebuild test</code>. The Mac gets a snapshot of your working tree, including the edits you haven’t committed. The test output comes back to the terminal on Linux.</p>
+  <p>The same checkout can go to a Windows worker for <code>cargo test</code>. For Linux builds, Takt can use your project’s <a href="{{ '/images/' | relative_url }}">devcontainer or Dockerfile</a>.</p>
+  <p><a href="{{ '/windows-and-macos/' | relative_url }}">Mac and Windows setup</a> · <a href="{{ '/add-machines/' | relative_url }}">Add a worker</a></p>
 </section>
 
-<section id="dashboard" class="tk-feature">
-  <div class="tk-copyblock">
-    <p class="tk-kicker">Job dashboard</p>
-    <h2>What’s eating all my RAM?</h2>
-    <p>See which agent started a build, which computer picked it up and why the next job is waiting. Check CPU, memory, GPU, disk and network activity together.</p>
-    {% if panels %}
-    <p>A GPU can be idle and still have a model in memory. Expand a machine to check available VRAM on each card. Open any job to compare what it asked for with what it uses.</p>
-    <a class="tk-link" href="{{ '/dashboard/' | relative_url }}">Read the dashboard</a>
-    {% else %}
-    <p>In this example, the integration tests need 32 GB. The workstation has 23.5 GB free. Takt keeps the tests in the queue while the other builds finish.</p>
-    <a class="tk-link" href="{{ '/first-job/' | relative_url }}">Watch your first job run</a>
-    {% endif %}
-  </div>
-  <div class="tk-visual">
-    {% if panels %}
+<section data-scene="measure">
+  <figure class="tk-scene" data-title="Memory use">
+    <div class="tk-lanes">
+      <div class="tk-lane step" data-d="300">
+        <p class="tk-qhead">Reserved sizes, added up<span>3 running · 2 waiting</span></p>
+        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-d="0" style="--w:33.33%"></i><i class="p1 step" data-d="0" style="--w:33.33%"></i><i class="p1 step" data-d="0" style="--w:33.33%"></i></span><em><b>12</b> of 12 cores reserved · 62% busy</em></div>
+        <div class="tk-al">MEM<span class="strip"><i class="p0 step" data-d="0" style="--w:31.25%"></i><i class="p1 step" data-d="0" style="--w:25%"></i><i class="p1 step" data-d="0" style="--w:31.25%"></i></span><em><b>28G</b> of 32G reserved · 19.3G free</em></div>
+        <p class="job p0"><span class="tk-priority">P0 </span>release: checks<em>4 cores 10G</em></p>
+        <p class="job p1"><span class="tk-priority">P1 </span>api: tests<em>4 cores 8G</em></p>
+        <p class="job p1"><span class="tk-priority">P1 </span>web: build<em>4 cores 10G</em></p>
+        <p class="tk-q p1"><span class="tk-priority">P1 </span>cli: tests <em>4 GB memory unreserved, needs 6 GB</em></p>
+        <p class="tk-q p2"><span class="tk-priority">P2 </span>web: bench <em>4 GB memory unreserved, needs 5 GB</em></p>
+      </div>
+      <div class="tk-lane step" data-d="1800">
+        <p class="tk-qhead">Measured use, as Takt counts<span>5 running · 0 waiting</span></p>
+        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-d="0" style="--w:21.7%"></i><i class="p1 step" data-d="0" style="--w:17.5%"></i><i class="p1 step" data-d="0" style="--w:19.2%"></i><i class="p1 step" data-d="0" style="--w:15.8%"></i><i class="p2 step" data-d="0" style="--w:12.5%"></i><i class="keep" style="--w:3.3%"></i></span><em>jobs use <b>10.4</b> of 12 cores · pressure 8%</em></div>
+        <div class="tk-al">MEM<span class="strip"><i class="p0 step" data-d="0" style="--w:10.6%"></i><i class="p1 step" data-d="0" style="--w:9.1%"></i><i class="p1 step" data-d="0" style="--w:14.4%"></i><i class="p1 step" data-d="0" style="--w:8.4%"></i><i class="p2 step" data-d="0" style="--w:5%"></i><i class="keep" style="--w:10.6%"></i></span><em>jobs use <b>15.2G</b> of their 28.6G</em></div>
+        <p class="job p0"><span class="tk-priority">P0 </span>release: checks<em>2.6 cores 3.4G</em></p>
+        <p class="job p1"><span class="tk-priority">P1 </span>api: tests<em>2.1 cores 2.9G</em></p>
+        <p class="job p1"><span class="tk-priority">P1 </span>web: build<em>2.3 cores 4.6G</em></p>
+        <p class="job p1"><span class="tk-priority">P1 </span>cli: tests<em>1.9 cores 2.7G</em></p>
+        <p class="job p2"><span class="tk-priority">P2 </span>web: bench<em>1.5 cores 1.6G</em></p>
+      </div>
+    </div>
+    <figcaption>One Linux machine, five jobs. The first three reserve 28 GB, leaving two waiting even with 19.3 GB free. When Takt counts measured use, all five fit.</figcaption>
+  </figure>
+  <h2>On a single laptop</h2>
+  <p>Three jobs have asked for 28 GB of RAM between them. They’re using 10.9 GB. Can you start another test suite?</p>
+  <p>On Linux, Takt checks how much memory is available right now and how much the tests used on previous runs. In this example there’s room for the tests and a benchmark.</p>
+  <p>If memory gets tight, the newest job at the lowest priority goes back in the queue. That’s the benchmark here. The release checks keep running.</p>
+  <p><a href="{{ '/scheduling/' | relative_url }}">How the scheduler decides</a></p>
+</section>
+
+<section data-scene="agent">
+  <figure class="tk-scene" data-title="Claude Code">
+    <div class="tk-term">
+      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">workstation $</span> <span class="t">curl -fsSL https://takt.now/install | sh</span></p>
+      <p class="step dim" data-seq="2" data-d="700">  Takt is set up on workstation.</p>
+      <p class="step res" data-seq="2" data-d="150">  Agents:       Claude Code (skill + MCP), Codex (skill + MCP), Cursor (skill + MCP)</p>
+      <p class="step" data-seq="3" data-d="1200"><span class="ag">&gt;</span> add rate limiting to the API</p>
+      <p class="step" data-seq="4" data-d="900"><span class="ag">●</span> Limiter added. Running the tests through Takt.</p>
+      <p class="step" data-seq="5" data-d="600"><span class="ag">●</span> Bash(takt run --name "api: tests" --mem 3G -- go test ./...)</p>
+      <p class="step dim" data-seq="7" data-d="1800">  ⎿  ok    example.com/api/http   2.011s</p>
+      <p class="step res flip" data-f="a1" data-seq="7" data-d="200">     takt: 20261201-145212-c09d4e71 done (exit 0; used 1.2G of 3G asked, 3.3 of 4 cores, 46s, [ship 0.2s, checkout 0.6s, run 45s] on build-box)</p>
+      <p class="step" data-seq="8" data-d="800"><span class="ag">●</span> Tests pass on build-box. They used 1.2G of the 3G I asked for, so I'll ask for 2G next time.</p>
+    </div>
+    <div class="tk-lanes">
+      <div class="tk-dash-sum"><span><b data-running>0</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>1s</b></span></div>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
+        <div class="tk-al">CPU<span class="strip"><i class="p1 step until" data-u="a1" data-seq="6" data-d="150" style="--w:28.3%"></i><i class="keep" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip until" data-f="bb" data-u="a1" data-seq="6" data-d="0">jobs use <b>3.4</b> of 12 cores</span><span class="step" data-seq="7" data-d="0">jobs use <b>0.0</b> of 12 cores</span></em></div>
+        <p class="job p1 step until" data-u="a1" data-seq="6" data-d="0"><span class="tk-priority">P1 </span>api: tests<em>3.4 cores 1.1G</em></p>
+        <p class="tk-chip ok step" data-seq="7" data-d="0">api: tests done</p>
+      </div>
+    </div>
+    <figcaption>The Go tests ran on build-box. They used 1.2 GB of the 3 GB requested.</figcaption>
+  </figure>
+  <h2>Using Claude Code and Codex</h2>
+  <p>After setup, start a fresh session and ask the agent to make a change. The <a href="{{ '/hook/' | relative_url }}">shell hooks</a> catch heavy commands. You can also give an agent the <a href="{{ '/mcp/' | relative_url }}">Takt MCP server</a> or run <code>takt run -- go test ./...</code> yourself.</p>
+  <p>When the tests finish, the agent gets the exit code, logs, peak memory and the name of the machine that ran them. If you’ve asked for build artifacts, Takt brings those back too.</p>
+  <p><a href="{{ '/agents/' | relative_url }}">Set up your agents</a></p>
+</section>
+
+<section data-scene="wake">
+  <figure class="tk-scene" data-title="Wake-on-LAN">
+    <div class="tk-term">
+      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">~/src/video $</span> <span class="t">takt run --name "video: render" --feature nvenc -- script/render</span></p>
+      <p class="step cmd" data-seq="5" data-d="3200"><span class="ps">gpu-box $</span> <span class="t">takt machine set gpu-box --interactive on</span></p>
+      <p class="step dim flip" data-f="int" data-seq="6" data-d="300">takt: gpu-box is in Interactive mode. Takt keeps 2 cores and 4 GB free for you there, and runs its jobs at the lowest priority, including the ones already running.</p>
+    </div>
+    <div class="tk-lanes">
+      <div class="tk-dash-sum"><span><b data-running>1</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>41s</b></span></div>
+      <p class="tk-q p1 step until" data-u="wake" data-seq="2" data-d="300"><span class="tk-priority">P1 </span>video: render <em>waking gpu-box</em></p>
+      <div class="tk-lane">
+        <div class="tk-lh"><i class="dot asleep until" data-u="wake"></i><i class="dot step flip" data-f="wake" data-seq="3" data-d="2400"></i><b>gpu-box</b><span>Linux</span><span class="tag quiet until" data-u="wake">asleep since 03:12</span><span class="tag until" data-u="wake">Wake</span><span class="tag on">Auto-sleep</span><span class="tag step until" data-u="int" data-seq="3" data-d="0">Interactive</span><span class="tag on step" data-seq="6" data-d="0">Interactive</span><span class="tag">⋯</span></div>
+        <div class="lane-stats step" data-seq="3" data-d="0" data-warm="0" data-machine='{"name":"gpu-box","os":"linux","cores":16,"mem_total_mb":32768,"free_disk_gb":412,"gpus":[{"vendor":"nvidia","model":"GeForce RTX 3080","mem_mb":10240,"caps":["cuda","nvenc","vulkan","opengl"],"util_known":true}],"base":{"cpu":2,"mem":2600,"gpu":0,"vram":0,"dr":50000,"dw":80000,"rx":8000,"tx":4000}}'></div>
+        <div class="tk-al step" data-seq="4" data-d="300">CPU<span class="strip"><i class="p1" style="--w:43.75%"></i><i class="keep" style="--w:2%"></i><i class="keep step" data-seq="6" data-d="300" style="--w:12.5%"></i></span><em>jobs use <b>7.0</b> of 16 cores</em></div>
+        <div class="tk-al step" data-seq="4" data-d="0">MEM<span class="strip"><i class="p1" style="--w:30%"></i><i class="keep" style="--w:12.9%"></i><i class="keep step" data-seq="6" data-d="0" style="--w:7.5%"></i></span><em><span class="until" data-u="int">jobs use <b>9.6G</b> of their 27.9G</span><span class="step" data-seq="6" data-d="0">jobs use <b>9.6G</b> of their 25.5G</span></em></div>
+        <p class="job p1 step" data-seq="4" data-d="0" data-load='{"cpu":44,"mem":9830,"gpu":86,"vram":7400,"dr":40000000,"dw":25000000,"rx":300000,"tx":100000}'><span class="tk-priority">P1 </span>video: render<em>7.0 cores 9.6G</em></p>
+        <p class="tk-note step" data-seq="6" data-d="0">jobs here run at the lowest CPU and IO priority</p>
+      </div>
+    </div>
+    <figcaption>The only machine with the right GPU is asleep. Takt wakes it with Wake-on-LAN and starts the job there. Then someone sits down at it, and Takt keeps cores and memory free for them.</figcaption>
+  </figure>
+  <h2>The gaming PC</h2>
+  <p>It’s the only machine in the house with a CUDA GPU. It’s also asleep most of the day.</p>
+  <p>With Wake-on-LAN configured, Takt can wake it for a GPU job and let it sleep again when the queue clears. If you sit down to use it, turn on Interactive mode to set aside CPU and memory for yourself.</p>
+  <p><a href="{{ '/sleep-and-wake/' | relative_url }}">Set up sleep and wake</a></p>
+</section>
+
+
+</div>
+</div>
+<section class="tk-more tk-herdr" id="dashboard">
+  <h2>The web dashboard</h2>
+  {% if panels %}
+  <p>The integration tests are waiting for GPU memory. Expand a machine to see how much VRAM is free on each card. Open a job to compare what the agent requested with what it’s using. <a href="{{ '/dashboard/' | relative_url }}">Dashboard guide</a></p>
     {% include takt/screenshot.html name="dashboard" format="webp" width="1200" height="680" alt="Takt dashboard with CPU, memory and VRAM bars and integration tests waiting for GPU memory" %}
-    {% else %}
+  {% else %}
+  <p>The integration tests need 32 GB. The workstation has 23.5 GB free. You can see what’s using the rest and which agent started each job. <a href="{{ '/first-job/' | relative_url }}">Run your first job</a></p>
     {% include takt/screenshot.html name="stable" format="webp" width="1590" height="1095" alt="Takt dashboard with Claude Code tests on Linux, a Codex Xcode build on a Mac and a job waiting for memory" %}
-    {% endif %}
-    <p class="tk-caption">Web dashboard · Sample jobs · Select the screenshot to enlarge</p>
-  </div>
+  {% endif %}
 </section>
 
-<section id="herdr" class="tk-feature">
-  <div class="tk-copyblock">
-    <p class="tk-kicker">Takt for Herdr{% unless panels %} · Preview{% endunless %}</p>
-    <h2>Will I hit my limit halfway through this refactor?</h2>
-    <p>See your Claude Code and Codex usage limits side by side, check when they reset and <a href="{{ guides }}/accounts/">switch accounts</a> before starting your next task. Switching is manual by default. You can opt into automatic switching between profiles from the same provider.</p>
-    <p>Keep Fleet and Accounts in the Herdr sidebar across tabs. Through Herdr Core you can check your remote agent host and follow every build, even with the web dashboard on localhost.</p>
-    <p>Prefer a terminal? Try <code>takt panel --demo</code> with sample data{% unless panels %} in the preview build{% endunless %}.</p>
-    <a class="tk-link" href="{{ guides }}/herdr-panels/">{% if panels %}Set up Herdr Desktop or TUI{% else %}Preview the Herdr integration{% endif %}</a>
-  </div>
-  <div class="tk-visual">
-    {% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="Herdr Fleet and Accounts showing Claude Code, Codex and Antigravity usage limits, reset times and queued work" %}
-    <p class="tk-caption">Herdr Desktop · Sample accounts · Select the screenshot to enlarge</p>
-  </div>
+<section class="tk-more tk-herdr" id="herdr">
+  <h2>Takt for Herdr{% unless panels %} (preview){% endunless %}</h2>
+  <p>In Herdr, the same sidebar stays open as you move between terminal tabs. Fleet shows the queue. Accounts shows Claude Code and Codex usage limits, including when you get your next allowance.</p>
+  {% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="Herdr Fleet and Accounts showing Claude Code, Codex and Antigravity usage limits, reset times and queued work" %}
+  <p>Pick a different account for the next session, or opt into automatic switching between profiles from the same provider. With Herdr Core the selection applies on the remote host where your agents run.</p>
+  <p><a href="{{ guides }}/herdr-panels/">Install the Herdr panel</a> · <a href="{{ guides }}/accounts/">Manage accounts</a></p>
 </section>
 
-<section id="machines" class="tk-feature">
-  <div class="tk-copyblock">
-    <p class="tk-kicker">Distributed builds and tests</p>
-    <h2>Test on Windows without leaving Linux.</h2>
-    <p>Keep editing on your laptop. Takt sends a snapshot of your project, including uncommitted changes, to a machine with the right tools. Logs stream back to the terminal where you started.</p>
-    <p>There’s no need to push a throwaway commit or remember which machine has which tools. Ask for Windows, Xcode or CUDA and Takt finds a worker that fits.</p>
-    <a class="tk-link" href="{{ '/add-machines/' | relative_url }}">Add a Mac, Linux box or Windows PC</a>
-  </div>
-  <div class="tk-visual">
-    <fieldset class="tk-routing">
-      <legend class="tk-sr">Choose an example job</legend>
-      <div class="tk-switch">
-        <label><input type="radio" name="route" value="ios">iOS build</label>
-        <label><input type="radio" name="route" value="gpu">GPU tests</label>
-        <label><input type="radio" name="route" value="windows" checked>Windows</label>
-      </div>
-      {% for job in site.data.home_jobs %}
-      <div class="tk-route tk-route-{{ job.id }}">
-        <div class="tk-request"><b>On your laptop</b><code>{{ job.command | escape }}</code></div>
-        <div class="tk-delivery">↓ &nbsp; Project snapshot</div>
-        <div class="tk-destination"><strong>{{ job.machine }}</strong><span>{{ job.runner }}</span></div>
-        <div class="tk-result"><strong>✓ {{ job.result }}</strong><span>Exit code 0</span></div>
-      </div>
-      {% endfor %}
-    </fieldset>
-    <p class="tk-caption">Example routes with configured workers. <a href="{{ '/windows-and-macos/' | relative_url }}">Check runner requirements</a>.</p>
-  </div>
+<section class="tk-more tk-herdr" id="cleanup">
+  <h2>Where agent scratch files go{% unless panels %} (preview){% endunless %}</h2>
+  <p>Each protected session gets a directory in <code>$TAKT_SCRATCH</code>. Agents can use it for temporary clones, logs and build output. Three days after a session ends, idle folders become eligible for cleanup. Takt keeps checkouts with uncommitted changes or unpushed commits.</p>
+  <p>Run <code>takt gc --dry-run</code> to see what would go. <a href="{{ guides }}/hook/#a-scratch-folder-for-each-session">How scratch cleanup works</a></p>
 </section>
 
-<section id="cleanup" class="tk-feature">
-  <div class="tk-copyblock">
-    <p class="tk-kicker">Agent sessions{% unless panels %} · Preview{% endunless %}</p>
-    <h2>Keep the unpushed fix. Lose the five-day-old build folder.</h2>
-    <p>Give each terminal a private scratch folder for temporary work. Once a session ends and the folder sits idle for three days, Takt can reclaim it. It keeps checkouts with uncommitted changes or unpushed commits.</p>
-    <p>Session protection works on Linux, macOS and Windows. Run <code>takt gc --dry-run</code> to check what’s eligible for cleanup. Only Takt’s scratch folders are in scope.</p>
-    <a class="tk-link" href="{{ guides }}/hook/#a-scratch-folder-for-each-session">See what Takt keeps</a>
-  </div>
-  <div class="tk-visual tk-clean">
-    <div class="tk-terminal">
-      <div class="tk-top"><strong>Session scratch</strong><span>Example</span></div>
-      <div class="tk-file"><b>web / Claude Code</b><span>Still running</span><em>Keep</em></div>
-      <div class="tk-file"><b>app / Codex</b><span>Unpushed work</span><em>Keep</em></div>
-      <div class="tk-file"><b>api / Pi</b><span>Idle for 5 days</span><em>Clear</em></div>
-      <div class="tk-result"><strong>1 folder eligible</strong><span>2 protected</span></div>
-    </div>
-    <p class="tk-caption">Use the terminal or preview cleanup from Accounts in Herdr.</p>
-  </div>
-</section>
-
-<section class="tk-engine">
-  <p class="tk-kicker">Under the hood</p>
-  <h2>What happens between “run” and “done”?</h2>
-  <dl>
-    <div><dt><a href="{{ '/scheduling/' | relative_url }}">Plan for real builds</a></dt><dd>A test suite asks for 16 GB but usually uses 3 GB. Takt learns from past runs when sizing the next one.</dd></div>
-    <div><dt><a href="{{ '/safety/' | relative_url }}">Protect the conversation</a></dt><dd>On Linux with systemd, jobs yield to protected sessions under memory pressure. A displaced job can go back into the queue.</dd></div>
-    <div><dt><a href="{{ '/images/' | relative_url }}">Bring your devcontainer</a></dt><dd>Use the project’s devcontainer or Dockerfile for portable builds. Each shipped job gets its own checkout.</dd></div>
-    <div><dt><a href="{{ '/secrets/' | relative_url }}">Send secrets to the worker</a></dt><dd>Project secrets are sealed for the worker that runs the job. The coordinator can route them without reading them.</dd></div>
-    <div><dt><a href="{{ '/cli/' | relative_url }}">Leave a job running</a></dt><dd>Use <code>takt run --detach</code> to get a job ID right away. Follow the output later with <code>takt logs</code>.</dd></div>
-    <div><dt><a href="{{ '/takt-yml/' | relative_url }}">Name the jobs you repeat</a></dt><dd>Put a command and its requirements in <code>takt.yml</code>. Anyone on the project can run it with <code>takt run test</code>.</dd></div>
-  </dl>
-</section>
-
-<section id="faq" class="tk-faq">
-  <h2>Before you install</h2>
+<section class="tk-more tk-faq" id="faq">
+  <h2>Frequently asked questions</h2>
   <div>
     <details><summary>Can I run Claude Code and Codex in parallel on one laptop?</summary>
       <p>Yes. Takt is a job scheduler that runs on a single computer. Start a fleet with just your laptop to queue and run jobs locally. After setup, open fresh agent sessions and trust the hooks when prompted. Use <code>takt status</code> to see what’s running.</p></details>
     <details><summary>How do I offload builds to another computer?</summary>
       <p>Install Takt on the other computer and approve its join code, or run <code>takt join build-box.local</code> with its SSH hostname. Give the project a devcontainer or Dockerfile. Takt can now send builds to that machine when it has room. <a href="{{ '/add-machines/' | relative_url }}">Connect a worker</a>.</p></details>
+    <details><summary>Can I close the terminal while a build runs?</summary>
+      <p>Start it with <code>takt run --detach</code>. You’ll get a job ID you can use with <code>takt logs</code> and <code>takt wait</code>.{% if panels %} Agents that support MCP resource subscriptions can <a href="{{ '/mcp/' | relative_url }}">subscribe to completion updates</a>.{% endif %}</p></details>
+    <details><summary>How do I share a test command with my team?</summary>
+      <p>Put the command and its requirements in <a href="{{ '/takt-yml/' | relative_url }}">takt.yml</a> and commit it alongside the code. Your teammates and their agents can then run the same job with <code>takt run test</code>.</p></details>
     <details><summary>Does Takt run the AI model on my GPU?</summary>
       <p>Takt schedules commands your agents run, such as tests, builds and GPU workloads. Your coding agent still uses the model and provider you configured.</p></details>
     <details><summary>Does Takt replace my agent orchestrator or CI?</summary>
@@ -205,19 +251,17 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
     <details><summary>Do I need Docker or a virtual machine?</summary>
       <p>For portable jobs, start with a project container. {% if panels %}Takt can also use an offline MXC sandbox for eligible jobs. OS-specific jobs can use a configured VM.{% else %}Some jobs need additional setup, such as a macOS VM with Xcode on Apple silicon. Check the <a href="{{ '/windows-and-macos/' | relative_url }}">platform requirements</a> before downloading an image.{% endif %}</p></details>
     <details><summary>Where do my code and credentials go?</summary>
-      <p>You choose the machines that join. A remote build sends a Git snapshot through your coordinator to a worker, so only join machines you trust. Your agent’s provider still has its own data policy. Read about <a href="{{ '/network-and-privacy/' | relative_url }}">network access and privacy</a>.</p></details>
+      <p>You choose the machines that join. A remote build sends a Git snapshot through your coordinator to a worker, so only join machines you trust. Takt seals <a href="{{ '/secrets/' | relative_url }}">project secrets</a> for the worker running the job. Your agent’s provider still has its own data policy. Read about <a href="{{ '/network-and-privacy/' | relative_url }}">network access and privacy</a>.</p></details>
     <details><summary>Is Takt free to use?</summary>
       <p>Yes. Takt is <a href="https://github.com/crmne/takt">open source under the AGPLv3</a>. It runs on your hardware without a Takt cloud account. You still pay for any agent subscriptions or servers you choose.</p></details>
   </div>
 </section>
 
-<section class="tk-end">
-  <h2>Start with the computer you’re on.</h2>
-  <p><a class="tk-cta" href="#install">Install Takt</a><a href="{{ '/first-job/' | relative_url }}">Run your first job</a></p>
-</section>
+<p class="tk-didnt-end"><a href="#install">Install Takt</a> · <a href="{{ '/first-job/' | relative_url }}">Run your first job</a> · <a href="https://github.com/crmne/takt">Source on GitHub</a></p>
 </div>
+<script src="{{ '/assets/js/takt-stats.js' | relative_url }}" defer></script>
 <script src="{{ '/assets/js/takt-tabs.js' | relative_url }}" defer></script>
-<script src="{{ '/assets/js/takt-replay.js' | relative_url }}" defer></script>
+<script src="{{ '/assets/js/takt-home.js' | relative_url }}" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",

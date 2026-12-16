@@ -165,10 +165,10 @@ jekyll_vitepress:
       - _includes/takt/home.html
       - _includes/takt/screenshot.html
       - _includes/takt/install_box.html
-      - _data/home_jobs.yml
       - assets/css/takt.css
       - assets/js/takt-tabs.js
-      - assets/js/takt-replay.js
+      - assets/js/takt-home.js
+      - assets/js/takt-stats.js
       - assets/images/stable-light.webp
       - assets/images/stable-dark.webp
       - assets/images/herdr-light.png
