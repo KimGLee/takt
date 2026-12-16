@@ -425,15 +425,15 @@ header {
 .lane-stats[role="button"] { cursor: pointer; }
 .lane-stats[role="button"]:hover, .lane-stats[aria-expanded="true"] { border-color: var(--muted); }
 .lane-stats[role="button"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.hardware summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 5px 0; }
 .oma-drawer {
-  display: none;
   margin-bottom: 10px;
   padding: 12px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--bg);
 }
-.oma-drawer.open { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.oma-drawer { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
 .oma-card {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -893,7 +893,7 @@ header {
   .oma-mod { min-width: 0; gap: 5px; }
   .oma-fig, .lane-stats .oma-fig { min-width: 0; overflow: hidden; }
   .oma-fig strong, .oma-fig .sub { white-space: normal; overflow-wrap: break-word; }
-  .oma-drawer.open { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 8px; }
+  .oma-drawer { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 8px; }
   .oma-rings { gap: 6px; justify-content: space-between; }
   .oma-rings > div { transform: scale(0.88); transform-origin: center; }
   .oma-card-hdr { flex-wrap: wrap; gap: 4px 8px; }
@@ -983,7 +983,7 @@ header {
 }
 .log-list { display: flex; flex-direction: column; gap: 4px; }
 .c-jobs { grid-column: 1 / -1; margin: 2px 0 2px; }
-@media (max-width: 640px) {
+@container (max-width: 640px) {
   .jdetails { grid-template-columns: minmax(0, 1fr); gap: 1px; }
   .jdetails dd { margin-bottom: 4px; }
 }
@@ -1101,7 +1101,7 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
   display: flex; gap: 6px; align-items: center; margin-left: auto; cursor: pointer;
   font: 500 11px/1.4 "JetBrains Mono", monospace; color: var(--muted);
 }
-.fleet-figures[data-stats] { container: readings / inline-size; flex: 1; justify-content: flex-end; }
+.fleet-figures[data-stats] { min-height: 28px; container: readings / inline-size; flex: 1; justify-content: flex-end; }
 .fleet-figures:hover { color: var(--text); }
 .fleet-figures span { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
 /* Fixed slots keep every graph still as values change digit count or units. */
@@ -2196,7 +2196,7 @@ function fleetFigures(m) {
     body = '<span>Asleep (lid closed)</span>';
   } else if ((asleep || off) && (m.wake_failures || 0) >= 3) {
     body = `<span>${off ? 'Off' : 'Asleep'} · won't wake</span>`;
-  } else if (live) {
+  } else if (live && !expandedStats.has(m.name)) {
     body = metric('cpu','CPU',Math.round(m.cpu_use_pct || 0)+'%', [h.map(p=>p.cpu_user),h.map(p=>p.cpu_sys)], ['var(--oma-s2)','var(--oma-s1)']);
     if (m.mem_total_mb) body += metric('mem','MEM',Math.round(100-100*(m.mem_avail_mb||0)/m.mem_total_mb)+'%', [h.map(p=>p.mem_pct)], ['var(--oma-s2)']);
     const gpu = (m.gpus || []).filter(g => g.util_known || g.util_pct > 0).sort((a,b)=>(b.util_pct||0)-(a.util_pct||0))[0];
@@ -2302,16 +2302,7 @@ function renderOmaStrip(m) {
 // what its jobs use where they are measured, what they reserved elsewhere.
 function renderOmaDrawer(m, rows) {
   const takt = allocParts(m, rows || []);
-  const hist = m.history || [];
   const t = m.telemetry || {};
-  const cpuU = hist.map(p => p.cpu_user || 0);
-  const cpuS = hist.map(p => p.cpu_sys || 0);
-  const gpuU = hist.map(p => p.gpu_util || 0);
-  const gpuV = hist.map(p => p.gpu_vram || 0);
-  const dskR = hist.map(p => p.disk_r || 0);
-  const dskW = hist.map(p => p.disk_w || 0);
-  const netRx = hist.map(p => p.net_rx || 0);
-  const netTx = hist.map(p => p.net_tx || 0);
 
   // CPU card
   const coresHTML = (t.per_core_pct && t.per_core_pct.length)
@@ -2319,7 +2310,6 @@ function renderOmaDrawer(m, rows) {
     : '';
   const cpuCard = `<div class="oma-card">
     <div class="oma-card-hdr"><span>CPU</span><span class="right">${m.os === 'windows' ? '' : `load ${(t.load1||m.load_1||0).toFixed(2)} ${(t.load5||0).toFixed(2)} ${(t.load15||0).toFixed(2)} · `}up ${fmtUptime(t.uptime_sec)}</span></div>
-    ${svgHistoryGraph([cpuU, cpuS], ['var(--oma-s1)', 'var(--oma-s2)'], { ceiling: 100, width: 220, height: 42, barWidth: 3, gap: 1 })}
     <div class="oma-legend">
       <span><i class="dot-l" style="background:var(--oma-s1)"></i>User <strong>${Math.round(t.cpu_user_pct||0)}%</strong></span>
       <span><i class="dot-l" style="background:var(--oma-s2)"></i>System <strong>${Math.round(t.cpu_sys_pct||0)}%</strong></span>
@@ -2373,7 +2363,6 @@ function renderOmaDrawer(m, rows) {
         ${vramRing}
       </div>
       ${vramRing ? '' : `<div class="oma-legend"><span>Memory <strong>${esc(gpuVram(g))}</strong></span></div>`}
-      ${i === 0 ? svgHistoryGraph([gpuU], ['var(--oma-s3)'], { ceiling: 100, width: 220, height: 30, barWidth: 3, gap: 1 }) : ''}
       <div class="oma-legend">
         ${g.temp_c ? `<span>Temp <strong>${g.temp_c}°C</strong></span>` : ''}
         ${g.power_w ? `<span>Power <strong>${g.power_w} W</strong></span>` : ''}
@@ -2386,10 +2375,8 @@ function renderOmaDrawer(m, rows) {
   // Disk & Network card
   const ioCard = `<div class="oma-card">
     <div class="oma-card-hdr"><span>Disk & Network</span><span class="right">${m.free_disk_gb||0}G / ${t.disk_total_gb||'?'}G free</span></div>
-    ${diskKnown(t) ? `<div class="oma-legend"><span><i class="dot-l" style="background:var(--oma-s3)"></i>Read <strong>${fmtRate(t.disk_read_bps)}</strong></span><span><i class="dot-l" style="background:var(--oma-s4)"></i>Write <strong>${fmtRate(t.disk_write_bps)}</strong></span></div>
-    ${svgMirrorGraph(dskR, dskW, 'var(--oma-s3)', 'var(--oma-s4)', { width: 220, height: 28, barWidth: 3, gap: 1, floor: 1024 * 512 })}` : ''}
-    ${netKnown(t) ? `<div class="oma-legend"><span><i class="dot-l" style="background:var(--oma-s2)"></i>Up <strong>${fmtRate(t.net_tx_bps)}</strong></span><span><i class="dot-l" style="background:var(--oma-s1)"></i>Down <strong>${fmtRate(t.net_rx_bps)}</strong></span></div>
-    ${svgMirrorGraph(netTx, netRx, 'var(--oma-s2)', 'var(--oma-s1)', { width: 220, height: 28, barWidth: 3, gap: 1, floor: 10240 })}` : ''}
+    ${diskKnown(t) ? `<div class="oma-legend"><span><i class="dot-l" style="background:var(--oma-s3)"></i>Read <strong>${fmtRate(t.disk_read_bps)}</strong></span><span><i class="dot-l" style="background:var(--oma-s4)"></i>Write <strong>${fmtRate(t.disk_write_bps)}</strong></span></div>` : ''}
+    ${netKnown(t) ? `<div class="oma-legend"><span><i class="dot-l" style="background:var(--oma-s2)"></i>Up <strong>${fmtRate(t.net_tx_bps)}</strong></span><span><i class="dot-l" style="background:var(--oma-s1)"></i>Down <strong>${fmtRate(t.net_rx_bps)}</strong></span></div>` : ''}
   </div>`;
 
   // Sensors + Top Processes card
@@ -2536,12 +2523,12 @@ const cpuPressureShown = (m) => !!m.cpu_psi_measured && (m.cpu_use_pct || 0) >= 
 // a reserved bar what they reserved, with how busy the machine really is.
 // The machine's live figures show above them, always.
 function vramBars(cards) {
-  return cards.map((v,i) => {
+  return cards.filter(v => !v.reserved).map(v => {
     const total = v.total_mb, held = v.held_mb || 0, used = v.used_mb;
     const available = Math.max(0, total - used - held);
-    const caption = fmtMem(used) + ' of ' + fmtMem(total) + (v.reserved ? ' reserved' : ' used · ' + fmtMem(available) + ' available');
+    const caption = fmtMem(used) + ' of ' + fmtMem(total) + ' used' + (v.usage_only ? '' : ' · ' + fmtMem(available) + ' available');
     const tip = [v.name, caption, held && fmtMem(held)+' kept free or held for loading jobs'].filter(Boolean).join(' · ');
-    return `<span class="alloc-lbl" title="${esc(v.name)}">VRAM${cards.length > 1 ? ' '+(i+1) : ''}</span>
+    return `<span class="alloc-lbl" title="${esc(v.name)}">VRAM${v.number ? ' '+v.number : ''}</span>
       <div class="strip" aria-label="${esc(tip)}" title="${esc(tip)}">
         <span style="background:var(--oma-s3);width:${Math.min(100,used/total*100)}%"></span>
         ${keepHTML(held,total,total-used,tip)}
@@ -2603,7 +2590,7 @@ function jobDetails(j, m) {
   const rq = requester(j);
   const rows = [];
   const add = (k, v, cls) => { if (v) rows.push(`<dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${v}</dd>`); };
-  add('Command', `<code>${esc(j.command)}</code>`, 'jd-cmd');
+  if (j.command) add('Command', `<code>${esc(j.command)}</code>`, 'jd-cmd');
   if (j.attached_to) add('Shares', esc(j.reason || `job ${j.attached_to}`), 'jd-why');
   else if (j.state === 'queued') {
     // The full reason, a machine to a line.
@@ -2626,17 +2613,17 @@ function jobDetails(j, m) {
   // A running job that is measured says what it uses now and what it asked
   // for; any other what it reserved.
   const use = jobUse(j, m);
-  const live = use.cores !== undefined || use.mem !== undefined;
-  add(live ? 'Asked' : 'Reserved', esc(`${cores} ${cores === 1 ? 'core' : 'cores'} ${fmtMem(mem)}${asked}`));
+  const live = use.cores !== undefined || use.mem !== undefined || use.gpu !== undefined;
+  if (!j.attached_to) add(live ? 'Asked' : 'Reserved', esc(`${cores} ${cores === 1 ? 'core' : 'cores'} ${fmtMem(mem)}${asked}`));
   let used = '';
   if (live) {
     used = [use.cores !== undefined ? `${fmtCores(use.cores)} cores` : '', use.mem !== undefined ? fmtMem(use.mem) : '', use.gpu !== undefined ? `${fmtMem(use.gpu)} GPU memory` : ''].filter(Boolean).join(' · ') + ' now';
-  } else if (j.peak_mem_mb || j.avg_cpu_cores) {
+  } else if (j.peak_mem_mb || j.peak_gpu_mem_mb || j.avg_cpu_cores) {
     used = [j.peak_mem_mb ? `peak ${fmtMem(j.peak_mem_mb)}` : '', j.peak_gpu_mem_mb ? `peak ${fmtMem(j.peak_gpu_mem_mb)} GPU memory` : '', j.avg_cpu_cores ? `${j.avg_cpu_cores.toFixed(1)} cores on average` : ''].filter(Boolean).join(' · ');
   } else if (j.state === 'running') {
     used = 'measured when it ends';
   }
-  add(live ? 'Uses' : 'Used', esc(used));
+  if (!j.attached_to) add(live ? 'Uses' : 'Used', esc(used));
   const times = [
     isSet(j.created_at) ? `queued ${fmtHHMMSS(j.created_at)}` : '',
     isSet(j.started_at) ? `started ${fmtHHMMSS(j.started_at)}` : '',
@@ -3445,7 +3432,7 @@ function render(st) {
       laneEl = document.createElement('section');
       laneEl.className = 'lane';
       laneEl.setAttribute('data-machine', m.name);
-      laneEl.innerHTML = `<div class="lane-head" tabindex="0"></div><div class="menu-slot"></div><div class="ready-list"></div><div class="power-slot"></div><div class="lane-stats"></div><div class="alloc"></div><div class="oma-drawer"></div><div class="jobrows"></div><div class="exit-row"></div>`;
+      laneEl.innerHTML = `<div class="lane-head" tabindex="0"></div><div class="menu-slot"></div><div class="ready-list"></div><div class="power-slot"></div><div class="lane-stats"></div><div class="alloc"></div><details class="hardware" hidden><summary>Hardware details</summary><div class="oma-drawer"></div></details><div class="jobrows"></div><div class="exit-row"></div>`;
     }
     const want = prevLane ? prevLane.nextElementSibling : lanesEl.firstElementChild;
     if (laneEl !== want) lanesEl.insertBefore(laneEl, want);
@@ -3496,7 +3483,7 @@ function render(st) {
     statsEl.setAttribute('aria-label', `${machineLabel(m)}: ${open ? 'hide' : 'show'} detailed stats`);
     setHTML(statsEl, open ? renderOmaStrip(m) : '');
     const drawerEl = laneEl.querySelector('.oma-drawer');
-    drawerEl.classList.toggle('open', open);
+    drawerEl.parentElement.hidden = !open;
     const rows = mRun.map(j => jobFacts(j, m, nowMs));
     setHTML(drawerEl, open ? renderOmaDrawer(m, rows) : '');
 

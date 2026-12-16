@@ -60,6 +60,83 @@ function jobInfo(j) {
       j.exit_code && "exit " + j.exit_code].filter(Boolean).join(" · ")].filter(Boolean);
 }
 
+// Match dashboard.html jobDetails. Only the panel API's explicit job
+// fields are available here. Format timestamps in the viewer's time zone.
+function jobFields(j) {
+  const d = j.job;
+  const fields = [];
+  const add = (name, value) => { if (value) fields.push([name,value]); };
+  if (!d) {
+    // Older Takt hosts only send unlabelled facts.
+    add("Waits", j.warning);
+    for (const fact of j.facts || []) add("",fact);
+    return fields;
+  }
+  if (d.has_command) add("Command","Available on the host");
+  if (d.shares) add("Shares","job "+d.shares);
+  else if (j.kind === "queue") {
+    add("Waits",(j.warning || "waiting").split(" · ").join("\n"));
+    if (d.requeues) add("Requeued",d.requeues + (d.requeues === 1 ? " time" : " times"));
+  }
+  const who = (d.requested_by || "").replace(/\s*\(([^()]*)\)$/,", session $1");
+  add("Asked by",[who,d.submitter && "from "+d.submitter].filter(Boolean).join(", "));
+  add("Project",d.project);
+  add("Features",d.features?.join(", ") || "none");
+  add("Machine",j.machine ? j.machine+(d.vm ? " ("+d.vm+")" : "") : d.pin && "only "+d.pin);
+  if (d.step) add("Step","building its "+d.step+" (its timeout starts after)");
+  const live = j.measured_cpu || j.measured_mem || d.gpu;
+  if (!d.shares) {
+    const asked = d.asked_cores && d.asked_cores !== d.cores ? " (asked "+d.asked_cores+" cores)" : "";
+    add(live ? "Asked" : "Reserved",d.cores+(d.cores === 1 ? " core " : " cores ")+memory(d.memory)+asked);
+    if (live) {
+      add("Uses",[j.measured_cpu && (Math.round((j.cpu || 0)*10)/10).toFixed(1)+" cores",
+        j.measured_mem && memory(j.memory || 0), d.gpu && memory(d.gpu)+" GPU memory"].filter(Boolean).join(" · ")+" now");
+    } else {
+      const used = [d.peak_mem_mb && "peak "+memory(d.peak_mem_mb),
+        d.peak_gpu_mem_mb && "peak "+memory(d.peak_gpu_mem_mb)+" GPU memory",
+        d.avg_cpu_cores && d.avg_cpu_cores.toFixed(1)+" cores on average"].filter(Boolean).join(" · ");
+      add("Used",used || (j.kind === "job" && "measured when it ends"));
+    }
+  }
+  const at = (name,ms) => ms && name+" "+new Date(ms).toTimeString().slice(0,8);
+  add("Times",[at("queued",d.created),at("started",d.started),at("ended",d.ended)].filter(Boolean).join(" · "));
+  if (j.kind === "recent") add("Exit",j.badge+" · exit "+(j.exit_code || 0));
+  add("Sizing",d.sizing);
+  add("Memory",d.clamp);
+  add("Job",j.id);
+  return fields;
+}
+
+function expandedJob(j, width, t) {
+  const line = h_flex().flex_wrap().items_center().gap(6)
+    .child(mono(j.priority).px(5).py(2).rounded(4).bg(priorityColor(j.priority,t)).text_color("#14171c"))
+    .child(div().min_w(0).font_semibold().child(j.title));
+  if (j.who) line.child(div().text_size(12).text_color(t.muted).child(j.who));
+  for (const tag of j.tags || []) line.child(div().text_size(10).text_color(t.muted)
+    .border_1().border_color(t.border).rounded(4).px(5).py(2).child(tag));
+  const meta = h_flex().flex_wrap().items_center().gap(10).text_color(t.muted).text_size(11);
+  if (j.kind === "recent") meta.child(label(j.badge).text_color(j.badge === "done" ? t.green : t.amber));
+  if (j.wait_short || j.warning) meta.child(div().child(j.wait_short || j.warning));
+  if (!j.job?.shares && (j.memory || j.measured_mem)) meta.child(mono(+(j.cpu || 0).toFixed(1)
+    +(j.cpu === 1 ? " core " : " cores ")+memory(j.memory || 0)));
+  if (j.hint) meta.child(mono(j.hint.replace(/^wait /,"")));
+  if (j.kind === "recent" && j.at) meta.child(mono([j.machine,new Date(j.at).toTimeString().slice(0,8)].filter(Boolean).join(" · ")));
+  const stacked = width <= 640;
+  const heading = stacked ? v_flex().gap(8) : h_flex().items_center().gap(10);
+  if (!stacked) line.flex_1().min_w(0);
+  const details = v_flex().gap(stacked ? 5 : 3).px(10).py(8).rounded(6).bg(t.raised)
+    .font_family("JetBrains Mono").text_size(11);
+  for (const [name,value] of jobFields(j)) {
+    const pair = stacked ? v_flex().gap(1) : h_flex().gap(12).items_start();
+    if (name) pair.child(div().w(60).flex_none().text_color(t.muted).child(name));
+    pair.child(div().min_w(0).when(!stacked, el => el.flex_1()).child(value));
+    details.child(pair);
+  }
+  return v_flex().relative().flex_none().gap(8).px(10).py(6).rounded(6)
+    .bg(t.dark ? "#ffffff0b" : "#0000000a").child(heading.child(line).child(meta)).child(details)
+    .child(div().absolute().left(0).top(0).w(3).h(32).rounded(2).bg(priorityColor(j.priority,t)));
+}
+
 function queueLabel(j) {
   return (j.wait_short || j.warning || "").replace(/^(waits for|waiting for) (the )?/i,"");
 }
@@ -163,9 +240,9 @@ function allocation(key, total, jobs, h, width, t) {
 function vramBar(card, index, count, width, t) {
   const total = card.total_mb, held = card.held_mb || 0;
   const free = Math.max(0,total - card.used_mb - held);
-  const title = count > 1 ? "VRAM " + (index+1) : "VRAM";
+  const title = card.number ? "VRAM " + card.number : count > 1 ? "VRAM " + (index+1) : "VRAM";
   const caption = memory(card.used_mb) + " of " + memory(total) +
-    (card.reserved ? " reserved" : " used" + (held ? " · " + memory(free) + " available" : ""));
+    " used" + (card.usage_only ? "" : " · " + memory(free) + " available");
   const track = h_flex().flex_1().min_w(0).h(10).rounded(4).overflow_hidden().bg(t.border)
     .child(div().h(10).w(Math.min(100,100*card.used_mb/total)+"%").bg("#31c9bd"))
     .child(div().flex_1());
@@ -177,17 +254,35 @@ function vramBar(card, index, count, width, t) {
   return width <= 640 ? v_flex().gap(2).child(row).child(text.ml(64)) : row.child(text);
 }
 
-function spark(stat, t, compact) {
-  const samples = (stat.samples || []).slice(compact ? -11 : -20);
-  const scale = ["DSK","NET"].includes(stat.name) ? Math.max(1,...samples.map(([a,b]) => a+b)) : 100;
-  const chart = h_flex().w(compact ? 21 : 39).justify_end().items_end().gap(1).flex_none().h(15);
-  const height = n => Math.max(0, Math.min(15, Math.round(15*n/scale)));
-  for (const [a,b] of samples) {
-    chart.child(v_flex().w(1).flex_none()
-      .child(div().h(Math.min(height(b), 15-height(a))).bg("#ff743e"))
-      .child(div().h(height(a)).bg(stat.name === "GPU" ? "#31c9bd" : "#66a8f3")));
+function spark(stat, t, compact, detailed = false) {
+  const io = stat.name === "DSK" || stat.name === "NET";
+  const width = compact ? 21 : detailed ? (io || stat.name === "GPU" ? 36 : 42) : 39;
+  const h = detailed ? 22 : 15;
+  const bar = detailed ? 2 : 1;
+  const samples = (stat.samples || []).slice(-Math.floor((width+1)/(bar+1)));
+  if (!samples.length) return div().h(1).w(width).bg(t.border);
+  const chart = h_flex().w(width).justify_end().items_end().gap(1).flex_none().h(h);
+  if (detailed && io) {
+    // Match the web strip: reads and uploads above, writes and downloads below.
+    const floor = stat.name === "DSK" ? 524288 : 10240;
+    const peak = Math.max(floor,...samples.flat())*1.08;
+    const height = n => n ? Math.max(1,Math.round(10*n/peak)) : 0;
+    for (const [a,b] of samples) {
+      const net = stat.name === "NET";
+      chart.child(v_flex().w(bar).flex_none()
+        .child(v_flex().h(11).justify_end().child(div().h(height(net ? b : a)).bg(net ? "#66a8f3" : "#31c9bd")))
+        .child(v_flex().h(11).child(div().h(height(net ? a : b)).bg("#ff743e"))));
+    }
+    return chart;
   }
-  return samples.length ? chart : div().h(1).w(compact ? 21 : 39).bg(t.border);
+  const scale = io ? Math.max(1,...samples.map(([a,b]) => a+b)) : 100;
+  const height = n => Math.max(0, Math.min(h, Math.round(h*n/scale)));
+  for (const [a,b] of samples) {
+    chart.child(v_flex().w(bar).flex_none()
+      .child(div().h(Math.min(height(b), h-height(a))).bg(detailed ? "#66a8f3" : "#ff743e"))
+      .child(div().h(height(a)).bg(stat.name === "GPU" ? "#31c9bd" : detailed ? "#ff743e" : "#66a8f3")));
+  }
+  return chart;
 }
 
 function statSpace(width, name) {
@@ -224,7 +319,7 @@ function historyStrip(stats, width, t) {
       const compact = (width-20)/columns < 175;
       row.child(h_flex().flex_1().min_w(0).gap(5).items_center().tooltip(text)
         .child(v_flex().text_size(8).text_color(t.muted).children([...stat.name].map(c => div().h(9).child(c))))
-        .child(spark(stat,t,compact))
+        .child(spark(stat,t,compact,true))
         .child(v_flex().flex_1().min_w(0)
           .child(mono(stat.value).text_size(10).font_semibold())
           .child(mono(stat.hint || "").text_size(10).text_color(t.muted))));
@@ -278,7 +373,7 @@ function lane(panel, machine, jobs, width, t) {
   const header = h_flex().items_center().gap(6).h(28)
     .on_hover((over,cx) => { panel.hovered = over ? machine.title : null; cx.notify(); });
   const title = h_flex().flex_1().min_w(0).items_center().gap(6).id("stats-"+machine.title).cursor_pointer()
-    .tooltip([machine.title, h?.os, h?.coordinator && "Coordinator", "Show details"].filter(Boolean).join(" · "))
+    .tooltip([machine.title, h?.os, h?.coordinator && "Coordinator", open ? "Hide details" : "Show details"].filter(Boolean).join(" · "))
     .on_click((_,cx) => {
       if (open) panel.drawers.delete(machine.title);
       else panel.drawers.add(machine.title);
@@ -286,7 +381,9 @@ function lane(panel, machine, jobs, width, t) {
     })
     .child(div().flex_none().size(8).rounded(4).bg(machine.highlight ? t.green : h?.readiness?.length ? t.amber : t.muted))
     .child(label(machine.title).flex_1().font_semibold().text_size(14));
-  if (machine.highlight && machine.stats?.length) {
+  if (open && h?.online) {
+    title.child(label([h.os,h.coordinator && "Coordinator"].filter(Boolean).join(" · ")).text_size(12).text_color(t.muted));
+  } else if (!open && machine.highlight && machine.stats?.length) {
     const room = statSpace(width, machine.title);
     const stats = summaryStats(machine.stats, room);
     const compact = room < 306 && (room < 204 || stats.length > 2);
@@ -311,13 +408,26 @@ function lane(panel, machine, jobs, width, t) {
   if (open && h) {
     const info = [h.os, h.coordinator && "Coordinator", machine.at && "Asleep since "+new Date(machine.at).toTimeString().slice(0,5),
       h.auto_sleep && "Auto-sleep", h.interactive && "Interactive"].filter(Boolean);
-    if (info.length) block.child(div().text_color(t.muted).text_size(12).child(info.join(" · ")));
+    if (!h.online && info.length) block.child(div().text_color(t.muted).text_size(12).child(info.join(" · ")));
     if (h.online) {
-      if (machine.stats?.length) block.child(historyStrip(machine.stats,width,t));
+      if (machine.stats?.length) block.child(historyStrip(machine.stats,width,t)
+        .id("history-"+machine.title).cursor_pointer().on_click((_,cx) => {
+          panel.drawers.delete(machine.title);
+          cx.notify();
+        }));
       if (machine.cores) block.child(allocation("cpu",machine.cores,jobs,h,width,t));
       if (machine.total_mb) block.child(allocation("memory",machine.total_mb,jobs,h,width,t));
-      for (const [i,v] of (h.vram || []).entries()) block.child(vramBar(v,i,h.vram.length,width,t));
-      if (h.metrics?.length) block.child(drawer(h.metrics,width,t));
+      const cards = (h.vram || []).filter(v => !v.reserved);
+      for (const [i,v] of cards.entries()) block.child(vramBar(v,i,cards.length,width,t));
+      if (h.metrics?.length) {
+        const show = panel.hardware.has(machine.title);
+        block.child(h_flex().child(button("hardware-"+machine.title, (show ? "▾ " : "▸ ")+"Hardware details", cx => {
+          if (show) panel.hardware.delete(machine.title);
+          else panel.hardware.add(machine.title);
+          cx.notify();
+        }, t).text_color(t.muted)));
+        if (show) block.child(drawer(h.metrics,width,t));
+      }
     }
   }
   for (const j of jobs) block.child(panel.job(j,t,width));
@@ -440,6 +550,7 @@ export default class Takt extends View {
     this.logTouched = this.logOpen = this.hideIntro = false;
     this.filter = "failed";
     this.drawers = new Set();
+    this.hardware = new Set();
     this.expanded = new Set();
     this.host = host;
     this.view = view;
@@ -653,16 +764,14 @@ export default class Takt extends View {
 
   job(j, t, width = this.width) {
     const key = j.kind + "-" + j.id;
-    const card = jobCard(j, width, t);
+    const card = this.expanded.has(key) ? expandedJob(j,width,t) : jobCard(j,width,t);
     if (!j.id) return card;
     return v_flex().id(key).flex_none().cursor_pointer()
       .on_click((_, cx) => {
         if (this.expanded.has(key)) this.expanded.delete(key);
         else this.expanded.add(key);
         cx.notify();
-      }).child(card)
-      .when(this.expanded.has(key), el => el.child(v_flex().p(10).gap(4).text_size(12).bg(t.raised)
-        .children(jobInfo(j).map(f => div().child(f)))));
+      }).child(card);
   }
 
   toggleLog() {

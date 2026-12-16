@@ -63,12 +63,17 @@ func machinePanelFor(m model.MachineStatus) *machinePanel {
 	}
 	p.OS = map[string]string{"darwin": "macOS", "linux": "Linux", "windows": "Windows"}[m.OS]
 	p.VRAM = m.VRAM
-	// Older coordinators only report physical readings. Never infer
-	// available capacity without the scheduler's loading allowance.
-	if m.Online && len(m.VRAM) == 0 {
-		for _, g := range m.GPUs {
-			if !g.Shared && g.MemMB > 0 && (g.MemUsedMB > 0 || m.GPUMemMeasured && g.Vendor == "nvidia") {
-				p.VRAM = append(p.VRAM, model.VRAMBar{Name: clean(g.Model), TotalMB: g.MemMB, UsedMB: g.MemUsedMB})
+	// Older coordinators may append pooled reservations to the NVIDIA
+	// readings. Keep their headroom and recover other cards from telemetry.
+	if m.Online && (len(m.VRAM) == 0 || m.VRAM[len(m.VRAM)-1].Reserved) {
+		p.VRAM = m.VRAMReadings()
+		measured := m.VRAM
+		for i, bar := range p.VRAM {
+			p.VRAM[i].Name = clean(bar.Name)
+			if m.GPUs[max(0, bar.Number-1)].Vendor == "nvidia" && len(measured) > 0 && !measured[0].Reserved {
+				p.VRAM[i].HeldMB = measured[0].HeldMB
+				p.VRAM[i].UsageOnly = false
+				measured = measured[1:]
 			}
 		}
 	}

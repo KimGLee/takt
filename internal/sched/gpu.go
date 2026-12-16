@@ -184,24 +184,13 @@ func gpuRoomMB(g model.GPU, u Usage) int {
 // GPUCapacity uses the same headroom and loading allowance as refuseGPU.
 // A measured job must fit one card. Never add those cards' free space.
 func GPUCapacity(m model.Machine, u Usage) []model.VRAMBar {
-	var bars []model.VRAMBar
-	unmeasured := false
-	for _, g := range m.GPUs {
-		if g.Shared || g.MemMB <= 0 {
-			continue
+	bars := m.VRAMReadings()
+	for i, bar := range bars {
+		g := m.GPUs[max(0, bar.Number-1)]
+		if m.GPUMemMeasured && g.Vendor == "nvidia" {
+			bars[i].UsageOnly = false
+			bars[i].HeldMB = max(0, g.MemMB-bar.UsedMB-max(0, gpuRoomMB(g, u)))
 		}
-		if !m.GPUMemMeasured || g.Vendor != "nvidia" {
-			unmeasured = true
-			continue
-		}
-		used := min(max(g.MemUsedMB, 0), g.MemMB)
-		bars = append(bars, model.VRAMBar{Name: g.Model, TotalMB: g.MemMB, UsedMB: used,
-			HeldMB: max(0, g.MemMB-used-max(0, gpuRoomMB(g, u)))})
-	}
-	if unmeasured {
-		// The fallback compares reservations against the entire eligible
-		// pool. There is no per-card attribution for those reservations.
-		bars = append(bars, model.VRAMBar{Name: "GPU reservations", TotalMB: m.TotalGPUMemMB(), UsedMB: u.GPUMemMB, Reserved: true})
 	}
 	return bars
 }

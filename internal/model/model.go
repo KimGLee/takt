@@ -1259,15 +1259,32 @@ type Event struct {
 	Retryable bool      `json:"retryable,omitempty"`
 }
 
-// VRAMBar reports one measured card or the shared reservation count for
-// dedicated cards that Takt cannot measure. Held memory is unavailable to
-// new jobs while the driver and newly started work need it.
+// VRAMBar describes one dedicated GPU. Number follows the GPU list,
+// including gaps for cards that share system RAM.
 type VRAMBar struct {
-	Name     string `json:"name"`
-	TotalMB  int    `json:"total_mb"`
-	UsedMB   int    `json:"used_mb"`
-	HeldMB   int    `json:"held_mb,omitempty"`
-	Reserved bool   `json:"reserved,omitempty"`
+	Name      string `json:"name"`
+	Number    int    `json:"number,omitempty"`
+	TotalMB   int    `json:"total_mb"`
+	UsedMB    int    `json:"used_mb"`
+	HeldMB    int    `json:"held_mb,omitempty"`
+	UsageOnly bool   `json:"usage_only,omitempty"` // No per-card scheduling estimate.
+	Reserved  bool   `json:"reserved,omitempty"`   // Legacy pooled reservations, never a card.
+}
+
+// VRAMReadings reports physical usage independently of job attribution.
+func (m Machine) VRAMReadings() []VRAMBar {
+	var bars []VRAMBar
+	for i, g := range m.GPUs {
+		if g.Shared || g.MemMB <= 0 {
+			continue
+		}
+		bar := VRAMBar{Name: g.Model, TotalMB: g.MemMB, UsedMB: min(max(g.MemUsedMB, 0), g.MemMB), UsageOnly: true}
+		if len(m.GPUs) > 1 {
+			bar.Number = i + 1
+		}
+		bars = append(bars, bar)
+	}
+	return bars
 }
 
 type MachineStatus struct {

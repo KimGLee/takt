@@ -147,10 +147,16 @@ func TestGPUCapacityMatchesAdmission(t *testing.T) {
 	}
 	m.GPUMemMeasured = false
 	bars = GPUCapacity(m, Usage{GPUMemMB: 1024})
-	if len(bars) != 1 || !bars[0].Reserved || bars[0].UsedMB != 1024 || bars[0].TotalMB != 28672 {
+	if len(bars) != 2 || !bars[0].UsageOnly || !bars[1].UsageOnly || bars[0].UsedMB != 12288 || bars[1].UsedMB != 3996 {
 		t.Fatal(bars)
 	}
-	m.GPUs = m.GPUs[2:]
+	m.GPUMemMeasured = true
+	m.GPUs[1], m.GPUs[2] = m.GPUs[2], model.GPU{Vendor: "amd", MemMB: 2048, MemUsedMB: 15}
+	bars = GPUCapacity(m, u)
+	if len(bars) != 2 || bars[0].Number != 1 || bars[0].UsageOnly || bars[1].Number != 3 || !bars[1].UsageOnly || bars[1].UsedMB != 15 || bars[1].TotalMB != 2048 {
+		t.Fatal(bars)
+	}
+	m.GPUs = m.GPUs[1:2]
 	if bars := GPUCapacity(m, u); len(bars) != 0 {
 		t.Fatal("shared memory counted twice", bars)
 	}

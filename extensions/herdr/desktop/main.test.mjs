@@ -37,7 +37,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, statSpace, jobColumns, sidebarPlan, queueLabel, liveState, jobInfo };", { context });
+  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, statSpace, jobColumns, sidebarPlan, queueLabel, liveState, jobInfo, jobFields, memory };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -293,4 +293,29 @@ test("both tabs have a connection indicator while loading and after refresh", as
   }
   assert.equal(h.queueLabel({wait_short:"Waits for the CPU on chalk"}),"CPU on chalk");
   assert.equal(h.queueLabel({warning:"Waiting for GPU memory"}),"GPU memory");
+});
+
+test("expanded jobs follow the web field order and values", async () => {
+  const {helpers} = await setup();
+  const html = await readFile(new URL("../../../internal/coord/dashboard.html", import.meta.url), "utf8");
+  const start = html.indexOf("function jobDetails(");
+  const web = runInNewContext("(" + html.slice(start, html.indexOf("\n}",start)+2) + ")", {
+    esc: v => String(v || ""), requester: () => ({name:"Claude Code", session:"s1"}),
+    projectOf: j => j.project, shortMachine: (_,name) => name, jobUse: (_,m) => m || {},
+    fmtMem: helpers.memory, fmtCores: c => c.toFixed(1), isSet: Boolean,
+    fmtHHMMSS: ms => new Date(ms).toTimeString().slice(0,8),
+  });
+  const base = {id:"test",project:"app",needs:{cores:2,mem_mb:2048,features:["on:host","cuda"]},created_at:1700000000000};
+  const job = {requested_by:"Claude Code (s1)",project:"app",features:["cuda"],cores:2,memory:2048,created:base.created_at};
+  for (const [j, use, row] of [
+    [{state:"running",machine:"host"}, {cores:0,mem:512,gpu:1024},
+      {kind:"job",machine:"host",measured_cpu:true,measured_mem:true,memory:512,job:{...job,gpu:1024}}],
+    [{state:"queued",wait_reason:"CPU · memory"}, {}, {kind:"queue",warning:"CPU · memory",job}],
+    [{state:"done",exit_code:0,peak_gpu_mem_mb:512}, {}, {kind:"recent",badge:"done",job:{...job,peak_gpu_mem_mb:512}}],
+    [{state:"queued",attached_to:"one"}, {}, {kind:"queue",job:{...job,shares:"one"}}],
+  ]) {
+    const fields = [...web({...base,...j},use).matchAll(/<dt>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)];
+    assert.deepEqual(Array.from(helpers.jobFields({id:base.id,...row}), pair=>Array.from(pair)),
+      fields.map(([,key,value])=>[key,value.replaceAll("<br>","\n")]));
+  }
 });

@@ -32,7 +32,35 @@ type snapshot struct {
 	Demo         bool   `json:"demo,omitempty"`
 }
 
+// jobDetails is an allowlist, separate from model.Job. Free-form exit and
+// attachment reasons can contain a command, working directory or secret name.
+type jobDetails struct {
+	HasCommand  bool     `json:"has_command,omitempty"`
+	RequestedBy string   `json:"requested_by,omitempty"`
+	Submitter   string   `json:"submitter,omitempty"`
+	Project     string   `json:"project,omitempty"`
+	Features    []string `json:"features,omitempty"`
+	VM          string   `json:"vm,omitempty"`
+	Pin         string   `json:"pin,omitempty"`
+	Step        string   `json:"step,omitempty"`
+	Shares      string   `json:"shares,omitempty"`
+	Requeues    int      `json:"requeues,omitempty"`
+	Cores       int      `json:"cores,omitempty"`
+	AskedCores  int      `json:"asked_cores,omitempty"`
+	Memory      int      `json:"memory,omitempty"`
+	GPU         int      `json:"gpu,omitempty"`
+	PeakMemory  int      `json:"peak_mem_mb,omitempty"`
+	PeakGPU     int      `json:"peak_gpu_mem_mb,omitempty"`
+	AverageCPU  float64  `json:"avg_cpu_cores,omitempty"`
+	Created     int64    `json:"created,omitempty"`
+	Started     int64    `json:"started,omitempty"`
+	Ended       int64    `json:"ended,omitempty"`
+	Sizing      string   `json:"sizing,omitempty"`
+	Clamp       string   `json:"clamp,omitempty"`
+}
+
 type row struct {
+	Job         *jobDetails   `json:"job,omitempty"`
 	Tags        []string      `json:"tags,omitempty"`
 	ExitCode    int           `json:"exit_code,omitempty"`
 	Retryable   bool          `json:"retryable,omitempty"`
@@ -365,12 +393,35 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 	}
 	r := row{Kind: "job", Machine: clean(j.Machine), Priority: j.Priority.String(), Title: clean(name), Subtitle: join(j.Project, j.Machine, j.VM), Badge: clean(string(j.State)), Highlight: j.State == model.StateRunning}
 	r.ID = clean(j.ID)
-	r.Who = join(j.RequestedBy, j.Project)
+	r.Job = &jobDetails{
+		HasCommand: j.Command != "", RequestedBy: clean(j.RequestedBy), Submitter: clean(j.Submitter), Project: clean(j.Project),
+		VM: clean(j.VM), Pin: clean(j.PinMachine), Shares: clean(j.AttachedTo), Requeues: j.Requeues,
+		AskedCores: j.AskedCores, PeakMemory: j.PeakMemMB, PeakGPU: j.PeakGPUMemMB, AverageCPU: j.AvgCPUCores,
+		Sizing: clean(j.SizingHint), Clamp: clean(j.ClampNote),
+	}
+	if !j.CreatedAt.IsZero() {
+		r.Job.Created = j.CreatedAt.UnixMilli()
+	}
+	if !j.StartedAt.IsZero() {
+		r.Job.Started = j.StartedAt.UnixMilli()
+	}
+	if !j.EndedAt.IsZero() {
+		r.Job.Ended = j.EndedAt.UnixMilli()
+	}
+	who := r.Job.RequestedBy
+	if i := strings.LastIndex(who, "("); i > 0 && strings.HasSuffix(who, ")") {
+		who = strings.TrimSpace(who[:i])
+	}
+	if who == "Claude Code" {
+		who = "Claude"
+	}
+	r.Who = join(who, j.Project)
 	r.ExitCode = j.ExitCode
 	if j.AttachedTo != "" {
 		r.Tags = append(r.Tags, join("attached to "+j.AttachedTo))
 	}
 	if j.Step != "" && j.State == model.StateRunning {
+		r.Job.Step = clean(j.Step)
 		r.Tags = append(r.Tags, clean("building "+j.Step))
 	}
 	if j.VM != "" {
@@ -378,15 +429,24 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 	} else if j.Here || (j.State == model.StateRunning && j.Container == nil && j.SnapshotRef == "") {
 		r.Tags = append(r.Tags, "here")
 	}
+	if j.Here {
+		r.Job.Features = append(r.Job.Features, "here")
+	}
 	for _, f := range j.Needs.Features {
-		if strings.HasPrefix(f, "on:") || (m != nil && (f == m.OS || f == m.Arch || (m.OS == "darwin" && f == "macos"))) {
+		if strings.HasPrefix(f, "on:") {
+			continue
+		}
+		r.Job.Features = append(r.Job.Features, clean(f))
+		if m != nil && (f == m.OS || f == m.Arch || (m.OS == "darwin" && f == "macos")) {
 			continue
 		}
 		if f != j.VM {
 			r.Tags = append(r.Tags, clean(f))
 		}
 	}
-	r.Warning = clean(j.WaitReason)
+	if j.AttachedTo == "" {
+		r.Warning = clean(j.WaitReason)
+	}
 	if m != nil && m.JobsMemPSI[j.ID] >= 1 {
 		r.Warning = join(r.Warning, fmt.Sprintf("waiting for memory %.0f%%", m.JobsMemPSI[j.ID]))
 	}
@@ -427,8 +487,13 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 		if r.Kind == "queue" {
 			cpu, mem, action = "asked", "asked", "Asked"
 		}
+		r.Job.Cores = int(r.CPU)
+		r.Job.Memory = r.Memory
 		r.Facts = append(r.Facts, fmt.Sprintf("%s · %g cores · %d MB", action, r.CPU, r.Memory))
-		if m != nil && r.Kind == "job" {
+		if m != nil && j.State == model.StateRunning {
+			if m.GPUMemMeasured {
+				r.Job.GPU = m.JobsGPUMemMB[j.ID]
+			}
 			if v, ok := m.JobsCPUCores[j.ID]; ok {
 				r.MeasuredCPU = true
 				r.CPU = v

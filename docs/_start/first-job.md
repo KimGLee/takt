@@ -21,7 +21,7 @@ takt: 20261201-142210-8c1f3a2e done (exit 0; used 3.1G of 8G asked, 4.7 of 6 cor
 
 Open `http://127.0.0.1:7742` on the coordinator to watch it on the dashboard. Select a job to see who requested it, what it needs and why it might be waiting. Select a machine's name or readings to expand its charts. CPU and memory bars show usage where measured and reservations elsewhere.
 
-**GPU activity and memory are separate.** A nearly idle card can still be full. On machines with measured dedicated GPU memory, each VRAM bar shows usage and the space available for new work. Stripes show what Takt keeps free or holds for jobs still loading. A job must fit on one eligible card. Where Takt uses reservations instead, the bar says **reserved**. GPUs that share system memory use the regular memory bar.
+**GPU activity and memory are separate.** A nearly idle card can still be full. On machines with measured dedicated GPU memory, each VRAM bar shows usage and the space available for new work. Stripes show what Takt keeps free or holds for jobs still loading. A job must fit on one eligible card. VRAM 2 belongs to GPU 2. Where Takt only tracks reservations across a pool, each card shows its own usage without an estimate of available capacity. GPUs that share system memory use the regular memory bar.
 
 While the fleet has run only a few jobs, its event log starts open, with each job, the machine it ran on and how it ended.
 

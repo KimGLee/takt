@@ -114,15 +114,16 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   `takt gc --dry-run` to preview cleanup.
 - **Fleet** groups running jobs under their machines in Herdr desktop.
   Each job takes one line. The colored edge shows priority. Select the job
-  for its full name, requester, resources and any wait reason. The queue
+  for its requester, project, features, resources, timing and any wait reason.
+  Raw commands and working directories stay on the host. The queue
   sits alongside the machines above 980 px and below them otherwise.
   Its first row stays in place even when no jobs are waiting.
-  Select a machine to see CPU, memory and dedicated GPU memory (VRAM)
-  bars, per-core activity, swap, disk and network readings. Measured VRAM
-  shows what is in use, with stripes for memory kept free or held for
-  jobs still loading. Older coordinators may show usage alone.
-  Where Takt schedules by reservation, the bar says **reserved**.
-  GPUs that share system RAM need no separate memory bar.
+  Select a machine to replace its compact charts with detailed histories
+  and CPU, memory and VRAM bars. Select the histories to collapse them.
+  **Hardware details** shows per-core activity, swap and device information.
+  Each VRAM number matches its GPU. Stripes show memory kept free or held
+  for loading jobs. When per-card scheduling estimates are unavailable,
+  each bar shows physical usage alone. GPUs sharing system RAM have no VRAM bar.
   The event log opens automatically for fleets with 1 to 19 recent jobs.
   Once you close it, refreshing the data leaves it closed.
   Open **Event log** to search recent jobs and machine events. **Failed**

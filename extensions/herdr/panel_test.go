@@ -366,3 +366,27 @@ func TestFleetVRAMAndQueueReason(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestFleetLegacyMixedCards(t *testing.T) {
+	m := model.MachineStatus{Machine: model.Machine{Online: true, GPUs: []model.GPU{
+		{Vendor: "nvidia", MemMB: 24576, MemUsedMB: 8192}, {Vendor: "amd", MemMB: 2048, MemUsedMB: 15},
+	}}, VRAM: []model.VRAMBar{{TotalMB: 24576, UsedMB: 8192, HeldMB: 1024}, {TotalMB: 26624, UsedMB: 9000, Reserved: true}}}
+	v := machinePanelFor(m).VRAM
+	if len(v) != 2 || v[0].HeldMB != 1024 || v[1].Number != 2 || v[1].TotalMB != 2048 || v[1].UsedMB != 15 || !v[1].UsageOnly {
+		t.Fatal(v)
+	}
+}
+
+func TestJobDetailProjection(t *testing.T) {
+	j := model.Job{ID: "one", RequestedBy: "Claude Code (s1)", State: model.StateRunning, ReservedCores: 3, ReservedMemMB: 1024, Command: "private-field", WorkDir: "private-field", Needs: model.Needs{Features: []string{"on:host", "linux", "cuda"}}}
+	m := model.MachineStatus{Machine: model.Machine{OS: "linux", GPUMemMeasured: true, JobsGPUMemMB: map[string]int{"one": 314}, JobsCPUCores: map[string]float64{"one": 0}}}
+	r := jobRow(j, &m, time.Now())
+	if !r.MeasuredCPU || r.CPU != 0 || r.Job.Cores != 3 || r.Job.Memory != 1024 || r.Job.GPU != 314 || !r.Job.HasCommand || strings.Join(r.Job.Features, ",") != "linux,cuda" {
+		t.Fatal(r.Job)
+	}
+	j.State, j.AttachedTo, j.Reason, j.WaitReason = model.StateQueued, "two", "private-field", "private-field"
+	b, err := json.Marshal([]row{r, jobRow(j, nil, time.Now())})
+	if err != nil || strings.Contains(string(b), "private-field") {
+		t.Fatal("private job data in panel", err)
+	}
+}

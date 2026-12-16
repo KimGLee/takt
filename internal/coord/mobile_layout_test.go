@@ -482,6 +482,14 @@ document.getElementById('f').addEventListener('load', () => {
         const lane = (n) => fd.querySelector('.lane[data-machine="' + n + '"]');
         const btn = (n) => lane(n) && lane(n).querySelector('.fleet-figures[role="button"][tabindex="0"]');
         const lbls = (n) => lane(n) ? [...lane(n).querySelectorAll('.alloc .alloc-lbl')].map(e => e.textContent).join(',') : 'missing';
+        if (!isCompact) {
+          const gpu = lane('gpu-box'), hardware = gpu.querySelector('.hardware');
+          if (gpu.querySelector('.fleet-figures .oma-graph, .oma-drawer .oma-graph') || !gpu.querySelector('.lane-stats .oma-graph')) outside.push('duplicate or missing GPU host history');
+          if (hardware.open || !shown(hardware)) outside.push('missing hardware disclosure');
+          hardware.querySelector('summary').click();
+          if (!shown(hardware.querySelector('.oma-card'))) outside.push('hidden hardware cards');
+          hardware.querySelector('summary').click();
+        }
         return { gpuBtn: btn('gpu-box') ? btn('gpu-box').getAttribute('aria-expanded') : 'missing', laptopBtn: btn('laptop') ? btn('laptop').getAttribute('aria-expanded') : 'missing', historyBtns: fd.querySelectorAll('.stats-btn').length,
           dozingLine: lane('dozing') ? text(lane('dozing').querySelector('.fleet-figures')) : 'missing', laptopStats: shown(btn('laptop')) && !shown(lane('laptop').querySelector('.alloc')), statsFirst: !!lane('laptop') && !!(lane('laptop').querySelector('.lane-stats').compareDocumentPosition(lane('laptop').querySelector('.alloc')) & Node.DOCUMENT_POSITION_FOLLOWING), laptopDrawer: shown(lane('laptop') && lane('laptop').querySelector('.oma-drawer')), gpuLbls: lbls('gpu-box'),
           stacked: fd.querySelectorAll('.oma-stack').length, gpuCap: lane('gpu-box') ? text(lane('gpu-box').querySelector('.alloc')) : 'missing',
@@ -1080,7 +1088,8 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 		check(cd.DozingLine == "Asleep", "a machine going to sleep says %q", cd.DozingLine)
 		check(cd.GPUBtn == "true" && cd.LaptopBtn == "false" && !cd.LaptopDrawer, "stats strips say expanded %q and %q, laptop detail shown %v: want gpu-box open, laptop closed", cd.GPUBtn, cd.LaptopBtn, cd.LaptopDrawer)
 		check(cd.HistoryBtns == 0, "%d History buttons left: the stats strip itself opens its detail", cd.HistoryBtns)
-		check(cd.GPULbls == "CPU,Memory,VRAM" && cd.Stacked > 0, "gpu-box bar labels %q, %d stats labels written downwards: want the strip's labels vertical", cd.GPULbls, cd.Stacked)
+		check(cd.GPULbls == "CPU,Memory,VRAM 1,VRAM 2" && cd.Stacked > 0, "gpu-box bar labels %q, %d stats labels written downwards: want the strip's labels vertical", cd.GPULbls, cd.Stacked)
+		check(strings.Contains(cd.GPUCap, "1.2G of 24G used") && strings.Contains(cd.GPUCap, "940M of 4G used"), "per-card VRAM readings: %q", cd.GPUCap)
 		check(strings.Contains(cd.GPUCap, "10 of 12 cores reserved · 90% busy") && strings.Contains(cd.GPUCap, "of 32G reserved · 23.4G free"), "gpu-box bars say %q", cd.GPUCap)
 		// tower measures: its bars say what its jobs use, of the memory
 		// they may use together, and past 85% busy its CPU's pressure.
