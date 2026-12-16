@@ -21,7 +21,9 @@
     frame.sandbox = 'allow-scripts';
     frame.tabIndex = -1;
     frame.height = 440;
-    frame.src = root.querySelector('.tk-story').dataset.dashboard + '?scene=' + sections[i].dataset.scene;
+    const url = new URL(root.querySelector('.tk-story').dataset.dashboard, document.baseURI);
+    url.searchParams.set('scene', sections[i].dataset.scene);
+    frame.src = url.href;
     frame.addEventListener('load', () => update(fig));
     fig.insertBefore(frame, fig.querySelector('figcaption'));
     return frame;

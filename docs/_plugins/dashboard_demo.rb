@@ -1,5 +1,17 @@
 # frozen_string_literal: true
 
+require "digest"
+
+# Give the homepage and the dashboard it drives a common cache key.
+Jekyll::Hooks.register :site, :pre_render do |site|
+  digest = Digest::SHA256.new
+  %w[../internal/coord/dashboard.html _plugins/dashboard_demo.rb _includes/takt/demo.js
+     _includes/takt/home.html assets/js/takt-home.js assets/css/takt.css].each do |path|
+    digest.file(File.expand_path(path, site.source))
+  end
+  site.data["tour_version"] = digest.hexdigest[0, 12]
+end
+
 # Use the dashboard from this checkout, including its responsive styles.
 # Replace the live feed at build time. The frame is display-only, and its
 # content policy also prevents any requests to a coordinator.

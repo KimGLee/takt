@@ -32,7 +32,12 @@ def check(root):
         assert any(a.get("href") == guide for _, a in tags), guide
     dashboard = [a["data-dashboard"] for _, a in tags if "data-dashboard" in a]
     if has_panels:
-        assert dashboard == [base + "assets/dashboard-demo.html"], dashboard
+        assert len(dashboard) == 1 and urlsplit(dashboard[0]).path == base + "assets/dashboard-demo.html"
+        version = urlsplit(dashboard[0]).query
+        assert version.startswith("v=") and len(version) > 2
+        for asset in ("assets/js/takt-home.js", "assets/css/takt.css"):
+            assert any(a.get("href") == base + asset + "?" + version or
+                       a.get("src") == base + asset + "?" + version for _, a in tags), asset
         demo = (root / "assets/dashboard-demo.html").read_text(encoding="utf-8")
         assert "connect-src 'none'" in demo and "new EventSource(" not in demo
         assert "fetch('/api/status')" not in demo

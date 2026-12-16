@@ -29,25 +29,25 @@ function sample(step) {
   if (scene === 'fleet') {
     const ws = host('workstation', 24, 64), box = host('build-box', 12, 32);
     const mac = host('mac-mini', 10, 16, 'darwin'), vps = host('vps-1', 8, 16);
-    if (step >= 1) job(ws, 'CLI tests', 5.8, 6.5);
-    if (step >= 3) job(box, 'Release checks', 3.7, 2.9, 3);
+    if (step >= 1) job(ws, 'CLI tests', 5.8, 6.5, 2, 136);
+    if (step >= 3) job(box, 'Release checks', 3.7, 2.9, 3, 104);
     if (step >= 5) job(mac, step < 11 ? 'iOS tests' : 'iOS UI tests', 4, 8, 2, step < 11 ? 92 : 3);
-    if (step >= 7) job(vps, 'Web benchmark', 3.8, 2.2, 1);
+    if (step >= 7) job(vps, 'Web benchmark', 3.8, 2.2, 1, 21);
     if (step >= 9 && step < 11) wait('iOS UI tests', 'Xcode on mac-mini');
   } else if (scene === 'os') {
     const pc = host('build-box', 12, 32, 'windows'), mac = host('mac-mini', 10, 16, 'darwin');
     const vps = step >= 3 && host('vps-1', 8, 16);
-    if (step >= 5) job(pc, 'Windows tests', 4, 8);
+    if (step >= 5) job(pc, 'Windows tests', 4, 8, 2, 77);
     if (step >= 7) job(mac, 'iOS tests', 4, 8);
-    if (step >= 9) job(vps, 'API tests', 3, 3);
+    if (step >= 9) job(vps, 'API tests', 3, 3, 2, 8);
   } else if (scene === 'measure') {
     const m = host('laptop', 16, 32);
     expandedStats.add(m.name);
-    for (const [kind, cores, used, asked, priority] of [
-      ['Release checks', 2.6, 3.4, 10, 3], ['API tests', 2.1, 2.9, 8, 2],
-      ['Web build', 2.3, 4.6, 10, 2], ['CLI tests', 1.9, 2.7, 6, 2], ['Web benchmark', 1.5, 1.6, 5, 1]
+    for (const [kind, cores, used, asked, priority, seconds] of [
+      ['Release checks', 2.6, 3.4, 10, 3, 141], ['API tests', 2.1, 2.9, 8, 2, 85],
+      ['Web build', 2.3, 4.6, 10, 2, 49], ['CLI tests', 1.9, 2.7, 6, 2, 16], ['Web benchmark', 1.5, 1.6, 5, 1, 8]
     ]) {
-      job(m, kind, cores, used, priority).needs = { cores: 4, mem_mb: asked * 1024 };
+      job(m, kind, cores, used, priority, seconds).needs = { cores: 4, mem_mb: asked * 1024 };
     }
   } else if (scene === 'agent') {
     const box = host('build-box', 12, 32);
@@ -81,14 +81,23 @@ function sample(step) {
     const cpu = Math.round(total(m.jobs_cpu_cores) / m.cores * 100) + 3;
     m.cpu_use_pct = cpu;
     m.load_1 = cpu * m.cores / 100;
-    m.telemetry = { disk_io_known: true, net_known: true, disk_read_bps: 3200000,
-      disk_write_bps: 440000, net_rx_bps: 81000, net_tx_bps: 21000 };
+    const seed = m.name.charCodeAt(0) + m.cores;
+    m.free_disk_gb = 120 + seed * 7 % 650;
     m.mem_avail_mb = m.mem_total_mb - total(m.jobs_mem_mb) - 1843;
-    m.history = Array.from({ length: 20 }, (_, i) => ({
-      cpu_user: cpu * (.8 + .2 * Math.sin(i)), cpu_sys: 2,
-      disk_r: (i % 5 + 1) * 640000, disk_w: 440000, net_rx: (i % 4) * 27000, net_tx: 21000,
-      mem_pct: 100 * (1 - m.mem_avail_mb / m.mem_total_mb), gpu_util: m.gpus?.[0].util_pct || 0
-    }));
+    m.history = Array.from({ length: 20 }, (_, i) => {
+      const load = .8 + .2 * Math.sin(i * seed);
+      const io = Math.pow(Math.cos(seed + i * .79), 6);
+      return {
+        cpu_user: (cpu - 2) * load, cpu_sys: 2,
+        disk_r: io * 4600000, disk_w: load * 440000,
+        net_rx: load * 81000, net_tx: io * 21000,
+        mem_pct: 100 * (1 - m.mem_avail_mb / m.mem_total_mb),
+        gpu_util: (m.gpus?.[0].util_pct || 0) * load
+      };
+    });
+    const last = m.history.at(-1);
+    m.telemetry = { disk_io_known: true, net_known: true, disk_read_bps: last.disk_r,
+      disk_write_bps: last.disk_w, net_rx_bps: last.net_rx, net_tx_bps: last.net_tx };
   }
   render({ machines, running, queued, recent, median_submit_sec: 2, p90_submit_sec: 17 });
 }

@@ -2,7 +2,7 @@
 <link rel="icon" href="{{ '/assets/images/favicon.svg' | relative_url }}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{ '/assets/images/mark-512.png' | relative_url }}">
 <link rel="preload" href="{{ '/assets/fonts/inter-latin.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{ '/assets/css/takt.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/css/takt.css' | relative_url }}{% if site.data.tour_version %}?v={{ site.data.tour_version }}{% endif %}">
 <!-- Privacy-friendly analytics by Plausible -->
 <script async src="https://stats.paolino.me/js/pa-OOnwk7dljx-9XFE71Nzj4.js"></script>
 <script>

@@ -14,7 +14,7 @@
   {%- endif %}
 </header>
 
-<div class="tk-story" data-dashboard="{{ '/assets/dashboard-demo.html' | relative_url }}">
+<div class="tk-story" data-dashboard="{{ '/assets/dashboard-demo.html' | relative_url }}?v={{ site.data.tour_version }}">
 <div class="tk-pin"><div class="tk-panel"></div></div>
 <div class="tk-prose">
 
@@ -178,7 +178,7 @@
 <p class="tk-didnt-end"><a href="#install">Install Takt</a> · <a href="{{ '/first-job/' | relative_url }}">Run your first job</a> · <a href="https://github.com/crmne/takt">Source on GitHub</a></p>
 </div>
 <script src="{{ '/assets/js/takt-tabs.js' | relative_url }}" defer></script>
-<script src="{{ '/assets/js/takt-home.js' | relative_url }}" defer></script>
+<script src="{{ '/assets/js/takt-home.js' | relative_url }}?v={{ site.data.tour_version }}" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
