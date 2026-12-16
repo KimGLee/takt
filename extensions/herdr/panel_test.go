@@ -315,6 +315,13 @@ func TestDashboardDetails(t *testing.T) {
 	if machinePanelFor(m).CanWake {
 		t.Fatal("offered wake with lid closed")
 	}
+	if got := fleet(model.StatusSummary{Machines: []model.MachineStatus{m}}, now); got.Rows[0].Badge != "Asleep (lid closed)" {
+		t.Fatal(got.Rows[0].Badge)
+	}
+	m.LidClosed, m.WakeFailures = false, 3
+	if got := fleet(model.StatusSummary{Machines: []model.MachineStatus{m}}, now); got.Rows[0].Badge != "Asleep · won't wake" || got.Rows[0].Host.CanWake {
+		t.Fatal(got.Rows[0])
+	}
 }
 
 func TestDashboardReservationsAndMetrics(t *testing.T) {
@@ -341,5 +348,20 @@ func TestDashboardReservationsAndMetrics(t *testing.T) {
 	j := model.Job{State: model.StateRunning, VM: "windows", Step: "image", Needs: model.Needs{Features: []string{"windows", "on:atlas", "gpu"}}}
 	if tags := jobRow(j, &m, time.Now()).Tags; strings.Join(tags, ",") != "building image,windows,gpu" {
 		t.Fatal(tags)
+	}
+}
+
+func TestFleetVRAMAndQueueReason(t *testing.T) {
+	m := model.MachineStatus{Machine: model.Machine{Online: true, GPUs: []model.GPU{{Model: "card", MemMB: 8192, MemUsedMB: 1024}}}}
+	if v := machinePanelFor(m).VRAM; len(v) != 1 || v[0].UsedMB != 1024 || v[0].HeldMB != 0 {
+		t.Fatal("older coordinator physical reading", v)
+	}
+	m.VRAM = []model.VRAMBar{{TotalMB: 8192, UsedMB: 1024, HeldMB: 512}}
+	if v := machinePanelFor(m).VRAM; len(v) != 1 || v[0].HeldMB != 512 {
+		t.Fatal(v)
+	}
+	r := jobRow(model.Job{State: model.StateQueued, WaitShort: "Waits for GPU memory", WaitReason: "Needs 14G of GPU memory"}, nil, time.Now())
+	if r.WaitShort != "Waits for GPU memory" || r.Warning != "Needs 14G of GPU memory" {
+		t.Fatal(r)
 	}
 }

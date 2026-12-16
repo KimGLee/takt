@@ -177,6 +177,35 @@ func gpuAskMB(m model.Machine, n model.Needs) int {
 	return n.GPUMemMB
 }
 
+func gpuRoomMB(g model.GPU, u Usage) int {
+	return g.MemMB - g.MemUsedMB - GPUHeadroomMB(g.MemMB) - u.GPUCushionMB
+}
+
+// GPUCapacity uses the same headroom and loading allowance as refuseGPU.
+// A measured job must fit one card. Never add those cards' free space.
+func GPUCapacity(m model.Machine, u Usage) []model.VRAMBar {
+	var bars []model.VRAMBar
+	unmeasured := false
+	for _, g := range m.GPUs {
+		if g.Shared || g.MemMB <= 0 {
+			continue
+		}
+		if !m.GPUMemMeasured || g.Vendor != "nvidia" {
+			unmeasured = true
+			continue
+		}
+		used := min(max(g.MemUsedMB, 0), g.MemMB)
+		bars = append(bars, model.VRAMBar{Name: g.Model, TotalMB: g.MemMB, UsedMB: used,
+			HeldMB: max(0, g.MemMB-used-max(0, gpuRoomMB(g, u)))})
+	}
+	if unmeasured {
+		// The fallback compares reservations against the entire eligible
+		// pool. There is no per-card attribution for those reservations.
+		bars = append(bars, model.VRAMBar{Name: "GPU reservations", TotalMB: m.TotalGPUMemMB(), UsedMB: u.GPUMemMB, Reserved: true})
+	}
+	return bars
+}
+
 // refuseGPU says why m's GPU memory has no room for a job sized n now.
 func refuseGPU(m model.Machine, u Usage, n model.Needs) Refusal {
 	cards := measuredGPUCards(m, n)
@@ -196,11 +225,10 @@ func refuseGPU(m model.Machine, u Usage, n model.Needs) Refusal {
 	// can give, so a job alone on it starts.
 	best, room := cards[0], 0
 	for i, g := range cards {
-		if r := g.MemMB - g.MemUsedMB - GPUHeadroomMB(g.MemMB); i == 0 || r > room {
+		if r := gpuRoomMB(g, u); i == 0 || r > room {
 			best, room = g, r
 		}
 	}
-	room -= u.GPUCushionMB
 	asked := need
 	need = min(need, best.MemMB-GPUHeadroomMB(best.MemMB))
 	if room >= need {

@@ -345,13 +345,14 @@ func TestDashboardMobileNoHorizontalOverflow(t *testing.T) {
 		html := fmt.Sprintf(`<!doctype html><html><body style="margin:0"><iframe id="f" src="%s" style="width:%spx;height:900px;border:0"></iframe><script>
 document.getElementById('f').addEventListener('load', () => {
   setTimeout(async () => {
+    try {
     const fw = document.getElementById('f').contentWindow;
     const fd = fw.document;
     const shown = (el) => !!el && el.getClientRects().length > 0;
     const text = (el) => el ? el.textContent.replace(/\s+/g, ' ').trim() : 'missing';
     const clipped = [];
     fd.querySelectorAll('.jrow-name, .jrow-who, .jsize, .pill').forEach(el => {
-      if (shown(el) && !el.closest('.q-line') && el.scrollWidth > el.clientWidth + 1) clipped.push(el.textContent.trim());
+      if (shown(el) && !el.closest('.q-line, .fleet-line:not(.expanded)') && el.scrollWidth > el.clientWidth + 1) clipped.push(el.textContent.trim());
     });
     const compact = fd.getElementById('compact');
     const isCompact = shown(compact);
@@ -362,12 +363,17 @@ document.getElementById('f').addEventListener('load', () => {
     const scope = (n) => isCompact
       ? (compact.querySelector('.c-mrow[data-machine="' + n + '"]') || compact.querySelector('.c-away-item[data-machine="' + n + '"]'))
       : fd.querySelector('.lane[data-machine="' + n + '"]');
+    const settings = n => {
+      if (isCompact) return head(n);
+      fw.setMenu(n, false);
+      return scope(n).querySelector('.m-menu');
+    };
     const filled = (b) => { const bg = fw.getComputedStyle(b).backgroundColor; return !(bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)'); };
     const toggle = (h, attr, name, label, on) => {
       const t = h && h.querySelector('[' + attr + '="' + name + '"]');
       return shown(t) && t.textContent === label && t.getAttribute('aria-pressed') === String(on) && filled(t) === on;
     };
-    // The controls in their order: the Sleep and Auto box, Interactive, Use.
+    // The header exposes Wake and the menu. Older compact links retain inline controls.
     const ctlOrder = (h) => {
       const ctls = h && h.querySelector('.ctls');
       return ctls ? [...ctls.children].map(el => el.classList.contains('sleep-box') ? 'box(' + [...el.children].map(b => b.textContent).join('|') + ')' : el.textContent).join(',') : 'missing';
@@ -401,7 +407,7 @@ document.getElementById('f').addEventListener('load', () => {
         const r = el.getBoundingClientRect();
         if (!shown(el) || !r.width) return;
         if (r.right > right) outside.push('header past its card: ' + label(el));
-        else if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) outside.push('header cut short: ' + label(el));
+        else if (!el.matches('.lane-name[title]') && el.clientWidth && el.scrollWidth > el.clientWidth + 1) outside.push('header cut short: ' + label(el));
       });
     });
     // The open Can't auto-sleep card: under the head, both problems in
@@ -423,21 +429,22 @@ document.getElementById('f').addEventListener('load', () => {
     const runRow = (id) => (isCompact ? compact : fd.getElementById('lanes')).querySelector('.jrow[data-job-id="20261129-033000-' + id + '"]');
     const pills = (row) => row ? [...row.querySelectorAll('.jrow-main .pill, .q-line-main .pill')].map(p => p.textContent).join(',') : 'missing';
     const gpuStats = fd.querySelector('.lane[data-machine="gpu-box"] .lane-stats');
+    const stateText = n => text(head(n)) + ' ' + (head(n)?.querySelector('.fleet-figures')?.title || '');
     const res = {
       innerWidth: fw.innerWidth, scrollWidth: fd.documentElement.scrollWidth, clipped, outside,
-      viewBtn: fd.getElementById('view-btn').textContent,
+      viewBtn: fd.getElementById('view-btn')?.textContent || '',
       compactShown: isCompact, lanesShown: shown(fd.getElementById('lanes')), queueShown: shown(fd.querySelector('.queue-col')),
       ctls: {
         gpu: ctlOrder(head('gpu-box')), laptop: ctlOrder(head('laptop')), local: ctlOrder(head('tower')),
         studio: ctlOrder(head('mac-studio')), nuc: ctlOrder(head('nuc')), thinkpad: ctlOrder(head('thinkpad')),
         builder: ctlOrder(head('mac-builder')), vps: ctlOrder(head('vps')), mbp: ctlOrder(head('macbook-pro')),
       },
-      togglesOK: toggle(head('gpu-box'), 'data-autosleep', 'gpu-box', 'Auto-sleep', true) && toggle(head('laptop'), 'data-autosleep', 'laptop', 'Auto-sleep', false)
-        && toggle(head('laptop'), 'data-interactive', 'laptop', 'Interactive', true) && toggle(head('gpu-box'), 'data-interactive', 'gpu-box', 'Interactive', false),
-      cantOK: (() => { const b = head('mac-studio') && head('mac-studio').querySelector('.cant-sleep'); return shown(b) && fw.getComputedStyle(b).borderStyle === 'dashed' && b.getAttribute('aria-expanded') === 'false' && /is on, but can't work yet/.test(b.title) && !scope('mac-studio').querySelector('.power-card'); })(),
+      togglesOK: toggle(settings('gpu-box'), 'data-autosleep', 'gpu-box', 'Auto-sleep', true) && toggle(settings('laptop'), 'data-autosleep', 'laptop', 'Auto-sleep', false)
+        && toggle(settings('laptop'), 'data-interactive', 'laptop', 'Interactive', true) && toggle(settings('gpu-box'), 'data-interactive', 'gpu-box', 'Interactive', false),
+      cantOK: (() => { const b = head('mac-studio') && settings('mac-studio').querySelector('.cant-sleep'); return shown(b) && fw.getComputedStyle(b).borderStyle === 'dashed' && b.getAttribute('aria-expanded') === 'false' && /is on, but can't work yet/.test(b.title) && !scope('mac-studio').querySelector('.power-card'); })(),
       // With auto-sleep off, as on a machine that just joined, the same
       // dashed Auto-sleep says what stops it and that jobs run either way.
-      quietOK: (() => { const b = head('thinkpad') && head('thinkpad').querySelector('.cant-sleep'); return shown(b) && b.textContent === 'Auto-sleep' && /runs jobs either way/.test(b.title) && /can't wake it/.test(b.title); })(),
+      quietOK: (() => { const b = head('thinkpad') && settings('thinkpad').querySelector('.cant-sleep'); return shown(b) && b.textContent === 'Auto-sleep' && /runs jobs either way/.test(b.title) && /can't wake it/.test(b.title); })(),
       pausedOK: (() => {
         const s = scope('thinkpad');
         return !!s && !!s.querySelector('.dot.paused') && !/stopped since|not used/.test(s.textContent) && s.querySelectorAll('.jrow').length === 0;
@@ -447,17 +454,25 @@ document.getElementById('f').addEventListener('load', () => {
       towerKeeps: scope('tower') ? scope('tower').querySelectorAll('.strip .keep').length : 0,
       towerSegs: scope('tower') ? [...scope('tower').querySelectorAll('.strip .seg')].map(e => e.style.width + ' ' + e.title).join(' | ') : 'missing',
       towerBars: scope('tower') ? [...scope('tower').querySelectorAll('.alloc-cap')].map(text).join(' | ') : 'missing',
-      keepOK: !!scope('laptop') && !!scope('laptop').querySelector('.strip .keep') && !scope('gpu-box').querySelector('.strip .keep'),
-      powerOK: cardOK(scope('thinkpad'), head('thinkpad')),
+      keepOK: (() => {
+        const laptop = scope('laptop');
+        if (!laptop) return false;
+        const btn = laptop.querySelector('.fleet-figures');
+        if (!isCompact) btn.click();
+        const ok = !!laptop.querySelector('.strip .keep') && !scope('gpu-box').querySelector('.alloc .keep, .c-bar .keep');
+        if (!isCompact) laptop.querySelector('.fleet-figures').click();
+        return ok;
+      })(),
+      powerOK: cardOK(scope('thinkpad'), settings('thinkpad')),
       vmDiskOK: (() => {
-        const tag = head('mac-studio') && head('mac-studio').querySelector('.vm-disk-tag');
-        return shown(tag) && tag.textContent === 'Linux VM 2%% free' && !head('gpu-box').querySelector('.vm-disk-tag');
+        const tag = head('mac-studio') && scope('mac-studio').querySelector('.vm-disk-tag');
+        return shown(tag) && tag.textContent === 'Linux VM 2%% free' && !scope('gpu-box').querySelector('.vm-disk-tag');
       })(),
       // Nothing makes a cloud VM sleep and wake: no Auto-sleep and no card,
       // even asked for one (power=vps).
       vmOK: (() => {
         const s = scope('vps');
-        return !!s && !s.querySelector('.power-card') && !head('vps').querySelector('.cant-sleep, [data-autosleep]')
+        return !!s && !s.querySelector('.power-card') && !settings('vps').querySelector('.cant-sleep, [data-autosleep]')
           && !/setup-interactive/.test(s.textContent);
       })(),
       stats: gpuStats ? text(gpuStats) : 'missing',
@@ -465,10 +480,10 @@ document.getElementById('f').addEventListener('load', () => {
       // always, and their detail a click on those figures away (no button).
       card: (() => {
         const lane = (n) => fd.querySelector('.lane[data-machine="' + n + '"]');
-        const btn = (n) => lane(n) && lane(n).querySelector('.lane-stats[role="button"][tabindex="0"]');
+        const btn = (n) => lane(n) && lane(n).querySelector('.fleet-figures[role="button"][tabindex="0"]');
         const lbls = (n) => lane(n) ? [...lane(n).querySelectorAll('.alloc .alloc-lbl')].map(e => e.textContent).join(',') : 'missing';
         return { gpuBtn: btn('gpu-box') ? btn('gpu-box').getAttribute('aria-expanded') : 'missing', laptopBtn: btn('laptop') ? btn('laptop').getAttribute('aria-expanded') : 'missing', historyBtns: fd.querySelectorAll('.stats-btn').length,
-          dozingLine: lane('dozing') ? text(lane('dozing').querySelector('.tl-empty')) : 'missing', laptopStats: shown(lane('laptop') && lane('laptop').querySelector('.lane-stats')), statsFirst: !!lane('laptop') && !!(lane('laptop').querySelector('.lane-stats').compareDocumentPosition(lane('laptop').querySelector('.alloc')) & Node.DOCUMENT_POSITION_FOLLOWING), laptopDrawer: shown(lane('laptop') && lane('laptop').querySelector('.oma-drawer')), gpuLbls: lbls('gpu-box'),
+          dozingLine: lane('dozing') ? text(lane('dozing').querySelector('.fleet-figures')) : 'missing', laptopStats: shown(btn('laptop')) && !shown(lane('laptop').querySelector('.alloc')), statsFirst: !!lane('laptop') && !!(lane('laptop').querySelector('.lane-stats').compareDocumentPosition(lane('laptop').querySelector('.alloc')) & Node.DOCUMENT_POSITION_FOLLOWING), laptopDrawer: shown(lane('laptop') && lane('laptop').querySelector('.oma-drawer')), gpuLbls: lbls('gpu-box'),
           stacked: fd.querySelectorAll('.oma-stack').length, gpuCap: lane('gpu-box') ? text(lane('gpu-box').querySelector('.alloc')) : 'missing',
           // A machine that measures its jobs: its bars and the two Takt
           // figures in its cards say what they use; gpu-box's what they reserved.
@@ -478,9 +493,9 @@ document.getElementById('f').addEventListener('load', () => {
       statesOK: !!scope('mac-studio').querySelector('.dot.warn') && /45%%/.test(scope('mac-studio').textContent)
         && /needs setup|Docker/.test(scope('laptop').textContent)
         && !!scope('nuc').querySelector('.dot.asleep')
-        && !!scope('mac-builder').querySelector('.dot.offline') && /offline since/.test(scope('mac-builder').textContent)
-        && !!scope('macbook-air').querySelector('.dot.offline') && /off since/.test(scope('macbook-air').textContent) && !/login/.test(scope('macbook-air').textContent),
-      longHeads: ['zenbook-windows', 'workstation-old', 'render-node-basement-gpu'].map(n => text(head(n))),
+        && !!scope('mac-builder').querySelector('.dot.offline') && /offline since/.test(stateText('mac-builder'))
+        && !!scope('macbook-air').querySelector('.dot.offline') && /off since/.test(stateText('macbook-air')) && !/login/.test(stateText('macbook-air')),
+      longHeads: ['zenbook-windows', 'workstation-old', 'render-node-basement-gpu'].map(stateText),
       gpuRows: scope('gpu-box') ? scope('gpu-box').querySelectorAll('.jrow:not(.session)').length : 0,
       session: (() => {
         const r = scope('gpu-box') && scope('gpu-box').querySelector('.jrow.session');
@@ -526,6 +541,7 @@ document.getElementById('f').addEventListener('load', () => {
       return b.textContent + (b.disabled ? '(off: ' + r.querySelector('.mm-why').textContent + ')' : on === 'true' ? '(on)' : on === 'false' ? '(off)' : '');
     }).join(',') : 'missing';
     const menuBtnOf = (n) => head(n) && head(n).querySelector('[data-menu="' + n + '"]');
+    if (!isCompact) fw.setMenu('gpu-box', false);
     const gm = menuOf('gpu-box');
     res.menu = {
       open: shown(gm) && menuBtnOf('gpu-box').getAttribute('aria-expanded') === 'true' && !!(menuBtnOf('gpu-box').compareDocumentPosition(gm) & fw.Node.DOCUMENT_POSITION_FOLLOWING),
@@ -548,7 +564,7 @@ document.getElementById('f').addEventListener('load', () => {
         val('sleep-after').value = '1800';
         val('sleep-after').dispatchEvent(new fw.Event('change', { bubbles: true }));
         await new Promise(r => setTimeout(r, 40));
-        const auto = head('gpu-box').querySelector('[data-autosleep]');
+        const auto = scope('gpu-box').querySelector('[data-autosleep]');
         res.menu.valueSet = asked === '/api/auto-sleep-after 1 {"machine":"gpu-box","seconds":1800}' && !!val('sleep-after') && val('sleep-after').value === '1800'
           && !!auto && /after 30 minutes idle/.test(auto.title);
       }
@@ -598,12 +614,21 @@ document.getElementById('f').addEventListener('load', () => {
     const rooms = [...q.querySelectorAll('.q-room')];
     const images = [...q.querySelectorAll('[data-job-id] .q-noimage')];
     const lines = [...q.querySelectorAll('.q-line')];
+    // Test the expanded summary separately from the command and full wait reason.
+    const queueSummary = id => {
+      const row = qRow(id);
+      if (!row) return 'missing';
+      return [...row.children].filter(e => !e.matches('.jdetails')).map(text).join(' ');
+    };
+    const queueCards = [...q.querySelectorAll('.fleet-line')];
+    const tall = [...fd.querySelectorAll('.fleet-line:not(.expanded)')].filter(el => shown(el) && el.getBoundingClientRect().height > 36);
+    queueCards.forEach(el => el.click());
     res.queue = {
       rooms: rooms.length, roomText: text(rooms[0]), images: images.map(text),
       sharedOwnWhy: ['q-s1', 'q-s2', 'q-s3'].filter(id => qRow(id) && shown(qRow(id).querySelector('.q-why'))).length,
       sharedWhyText: ['q-s1'].map(id => qRow(id) && qRow(id).querySelector('.q-why') ? qRow(id).querySelector('.q-why').textContent : '').join(),
-      canary: qRow('q-canary') ? qRow('q-canary').innerText.replace(/\s+/g, ' ') : 'missing',
-      worktree: qRow('q-s1') ? qRow('q-s1').innerText.replace(/\s+/g, ' ') : 'missing',
+      canary: queueSummary('q-canary'),
+      worktree: queueSummary('q-s1'),
       named: qRow('q-s3') ? qRow('q-s3').innerText : 'missing',
       q1Pills: pills(qRow('q1')),
       items: q.querySelectorAll('.q-item').length, lines: lines.length,
@@ -612,6 +637,8 @@ document.getElementById('f').addEventListener('load', () => {
       calm: [...q.querySelectorAll('.q-why')].every(el => fw.getComputedStyle(el).color === fw.getComputedStyle(fd.body).color)
         && rooms.every(el => { const bg = fw.getComputedStyle(el).backgroundColor; return bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)'; }),
     };
+    queueCards.forEach(el => el.click());
+    res.queue.tallLines.push(...tall.map(text));
     const roomBtn = rooms[0] && rooms[0].querySelector('.q-room-btn');
     if (roomBtn) {
       const closed = !rooms[0].querySelector('.q-room-parts') && roomBtn.getAttribute('aria-expanded') === 'false';
@@ -662,7 +689,7 @@ document.getElementById('f').addEventListener('load', () => {
     // card closes and the Auto toggle takes its place.
     let checkOK = false;
     if (scope('mac-studio')) {
-      scope('mac-studio').querySelector('.cant-sleep').dispatchEvent(new fw.MouseEvent('click', { bubbles: true }));
+      settings('mac-studio').querySelector('.cant-sleep').dispatchEvent(new fw.MouseEvent('click', { bubbles: true }));
       const card = scope('mac-studio').querySelector('.power-card');
       const said = !!card && /USB adapter/.test(card.textContent) && scope('mac-studio').querySelector('.cant-sleep').getAttribute('aria-expanded') === 'true';
       let asked = '';
@@ -672,7 +699,7 @@ document.getElementById('f').addEventListener('load', () => {
       };
       card.querySelector('[data-check-again="mac-studio"]').dispatchEvent(new fw.MouseEvent('click', { bubbles: true }));
       await new Promise(r => setTimeout(r, 60));
-      const t = scope('mac-studio').querySelector('[data-autosleep="mac-studio"]');
+      const t = settings('mac-studio').querySelector('[data-autosleep="mac-studio"]');
       checkOK = said && asked === '/api/check-again 1 {"machine":"mac-studio"}' && !scope('mac-studio').querySelector('.power-card')
         && shown(t) && t.getAttribute('aria-pressed') === 'true'; // its auto-sleep was on all along
     }
@@ -743,7 +770,7 @@ document.getElementById('f').addEventListener('load', () => {
     el.id = 'overflow-result';
     el.textContent = JSON.stringify(res);
     document.body.appendChild(el);
-  }, 450);
+  } catch (e) { document.body.prepend(e.stack); } }, 450);
 });
 </script></body></html>`, src, width)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -904,7 +931,7 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 	dom := string(out)
 	start := strings.Index(dom, `<pre id="overflow-result">`)
 	if start < 0 {
-		t.Fatalf("missing overflow-result in %s view at %dpx %s", view, width, theme)
+		t.Fatalf("missing overflow-result in %s view at %dpx %s: %.650s", view, width, theme, dom)
 	}
 	rest := dom[start+len(`<pre id="overflow-result">`):]
 	end := strings.Index(rest, `</pre>`)
@@ -931,26 +958,31 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 	check(len(m.Clipped) == 0, "job text clipped: %q", m.Clipped)
 	check(m.QueueShown, "queue with queued jobs is hidden")
 	if view == "full" {
-		check(m.ViewBtn == "Compact" && m.LanesShown && !m.CompactShown, "button %q, lanes shown %v, compact shown %v", m.ViewBtn, m.LanesShown, m.CompactShown)
+		check(m.ViewBtn == "" && m.LanesShown && !m.CompactShown, "button %q, lanes shown %v, compact shown %v", m.ViewBtn, m.LanesShown, m.CompactShown)
 	} else {
-		check(m.ViewBtn == "Full" && !m.LanesShown && m.CompactShown, "button %q, lanes shown %v, compact shown %v", m.ViewBtn, m.LanesShown, m.CompactShown)
+		check(m.ViewBtn == "" && !m.LanesShown && m.CompactShown, "button %q, lanes shown %v, compact shown %v", m.ViewBtn, m.LanesShown, m.CompactShown)
 	}
 
 	// The controls, in order. Sleep is disabled while gpu-box runs jobs, but there.
 	c := m.Ctls
-	check(c.GPU == "Auto-sleep,Interactive,⋯", "gpu-box controls %q", c.GPU)
-	check(c.Laptop == "Auto-sleep,Interactive,⋯", "laptop controls %q", c.Laptop)
-	check(c.Local == "Interactive,⋯", "the coordinator's controls %q", c.Local)
-	check(c.Studio == "Auto-sleep,Interactive,⋯", "mac-studio controls %q", c.Studio)
-	check(c.VPS == "Interactive,⋯", "a cloud VM's controls %q, want no Auto-sleep", c.VPS)
-	check(c.MBP == "Interactive,⋯", "a Mac with no built-in Ethernet: controls %q, want no Auto-sleep", c.MBP)
+	if view == "full" {
+		check(c.GPU == "⋯" && c.Laptop == "⋯" && c.Local == "⋯" && c.Studio == "⋯" && c.VPS == "⋯" && c.MBP == "⋯" && c.Thinkpad == "⋯", "unexpected inline controls %+v", c)
+		check(c.Nuc == "Wake,⋯", "asleep nuc controls %q", c.Nuc)
+	} else {
+		check(c.GPU == "Auto-sleep,Interactive,⋯", "gpu-box controls %q", c.GPU)
+		check(c.Laptop == "Auto-sleep,Interactive,⋯", "laptop controls %q", c.Laptop)
+		check(c.Local == "Interactive,⋯", "the coordinator's controls %q", c.Local)
+		check(c.Studio == "Auto-sleep,Interactive,⋯", "mac-studio controls %q", c.Studio)
+		check(c.VPS == "Interactive,⋯", "a cloud VM's controls %q, want no Auto-sleep", c.VPS)
+		check(c.MBP == "Interactive,⋯", "a Mac with no built-in Ethernet: controls %q, want no Auto-sleep", c.MBP)
+		check(c.Nuc == "Wake,Auto-sleep,Interactive,⋯", "asleep nuc controls %q", c.Nuc)
+		check(c.Thinkpad == "Auto-sleep,Interactive,⋯", "stopped thinkpad controls %q", c.Thinkpad)
+	}
 	ns := m.NoSleep
 	check(ns.MBP == "Can't sleep and wake: no built-in Ethernet", "macbook-pro's menu says %q", ns.MBP)
 	check(ns.VPS == "Can't sleep and wake: it's a virtual machine", "vps's menu says %q", ns.VPS)
 	check(ns.Local == "Never sleeps: it runs the coordinator", "the coordinator's menu says %q", ns.Local)
 	check(ns.GPU == "", "gpu-box's menu says %q, want nothing about sleep", ns.GPU)
-	check(c.Nuc == "Wake,Auto-sleep,Interactive,⋯", "asleep nuc controls %q", c.Nuc)
-	check(c.Thinkpad == "Auto-sleep,Interactive,⋯", "stopped thinkpad controls %q", c.Thinkpad)
 	check(c.Builder == "", "offline mac-builder has controls %q, want none", c.Builder)
 	// The ⋯ menu: what the machine runs, with what it can't have greyed.
 	mm := m.Menu
@@ -1025,10 +1057,10 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 		cd := m.Card
 		check(cd.LaptopStats, "laptop's stats strip is hidden: a machine's stats always show")
 		check(cd.StatsFirst, "laptop's stats strip isn't above its reservation bars")
-		check(cd.DozingLine == "Going to sleep: Takt wakes it when a job needs it", "a machine going to sleep says %q", cd.DozingLine)
+		check(cd.DozingLine == "Asleep", "a machine going to sleep says %q", cd.DozingLine)
 		check(cd.GPUBtn == "true" && cd.LaptopBtn == "false" && !cd.LaptopDrawer, "stats strips say expanded %q and %q, laptop detail shown %v: want gpu-box open, laptop closed", cd.GPUBtn, cd.LaptopBtn, cd.LaptopDrawer)
 		check(cd.HistoryBtns == 0, "%d History buttons left: the stats strip itself opens its detail", cd.HistoryBtns)
-		check(cd.GPULbls == "CPU,Memory" && cd.Stacked > 0, "gpu-box bar labels %q, %d stats labels written downwards: want the strip's labels vertical", cd.GPULbls, cd.Stacked)
+		check(cd.GPULbls == "CPU,Memory,VRAM" && cd.Stacked > 0, "gpu-box bar labels %q, %d stats labels written downwards: want the strip's labels vertical", cd.GPULbls, cd.Stacked)
 		check(strings.Contains(cd.GPUCap, "10 of 12 cores reserved · 90% busy") && strings.Contains(cd.GPUCap, "of 32G reserved · 23.4G free"), "gpu-box bars say %q", cd.GPUCap)
 		// tower measures: its bars say what its jobs use, of the memory
 		// they may use together, and past 85% busy its CPU's pressure.
@@ -1089,6 +1121,7 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 	if view == "compact" {
 		check(q.Lines == 9 && q.Items == 9 && len(q.TallLines) == 0, "compact queue: %d lines of %d jobs, taller than one line: %q", q.Lines, q.Items, q.TallLines)
 	} else {
+		check(len(q.TallLines) == 0, "rows taller than one line: %q", q.TallLines)
 		check(q.Lines == 0 && q.Items == 9, "full queue: %d rows, %d compact lines", q.Items, q.Lines)
 	}
 	check(m.Log.JobPills == "cuda", "the failed job's pills in the log %q", m.Log.JobPills)

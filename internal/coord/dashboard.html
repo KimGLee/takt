@@ -1076,6 +1076,70 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
 .fr-text { min-width: 0; overflow-wrap: anywhere; }
 .fr-text code { font: 500 12px/1.4 "JetBrains Mono", monospace; background: var(--track); padding: 1px 5px; border-radius: 4px; }
 .fr-text .wake-btn { margin-left: 6px; vertical-align: 1px; }
+/* The lane, not the browser, determines which columns have room. */
+.board.no-queue { grid-template-columns: minmax(0, 1fr); }
+.board.no-queue .queue-col { display: none; }
+.lanes { gap: 0; }
+.lane, .queue-col, #log-list, #compact { container-type: inline-size; }
+.lane { padding: 10px 0; }
+.lane-head { flex-wrap: nowrap; gap: 8px; margin: 0; min-height: 28px; }
+.lane-id { flex: 1; align-items: center; }
+.lane-id > .dot { margin: 0; flex: none; }
+.lane-name, .fleet-line:not(.expanded) :is(.jrow-name,.jrow-who) {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lane-name { font-size: 14px; }
+.lane-head .menu-btn { border-color: transparent; background: none; color: var(--muted); }
+.lane-head .menu-btn:hover { background: var(--track); color: var(--text); }
+.lane-head .ctls:empty { display: none; }
+.lane-head .ctls { gap: 4px; }
+@media (hover: hover) {
+  .lane-head:not(:hover):not(:focus-within) [data-wake] { opacity: 0; }
+}
+.fleet-figures {
+  display: flex; gap: 16px; align-items: center; cursor: pointer;
+  font: 500 11px/1.4 "JetBrains Mono", monospace; color: var(--muted);
+}
+.fleet-figures:hover { color: var(--text); }
+.fleet-figures span { display: flex; gap: 5px; align-items: center; white-space: nowrap; }
+.fleet-figures b { color: var(--text); font-weight: 500; }
+.fleet-figures .alert { color: var(--amber); }
+.fleet-figures .oma-graph { width: 36px; height: 15px; }
+.lane-stats { margin-top: 8px; }
+.lane .jobrows, .q-list { gap: 4px; }
+.lane .jobrows:not(:empty) { margin-top: 6px; }
+.fleet-line {
+  align-items: center; gap: 10px; min-height: 32px; border: 0;
+  border-left: 3px solid var(--prio-c); border-radius: 6px;
+  padding: 6px 10px; background: color-mix(in srgb, var(--text) 4%, var(--bg));
+}
+.fleet-line:is(:hover, :focus-visible, .expanded, .hl) { background: var(--track); }
+.fleet-line:not(.expanded) { flex-wrap: nowrap; }
+.fleet-line:not(.expanded) .jrow-main { flex: 1 1 0; flex-wrap: nowrap; }
+.fleet-line:not(.expanded) .jrow-name { flex: 1; }
+.fleet-line:not(.expanded) .jrow-who { flex: 0 0 140px; }
+.fleet-line:not(.expanded) .jrow-meta { flex: none; gap: 10px; flex-wrap: nowrap; }
+.fleet-line:not(.expanded) .jsize { min-width: 118px; text-align: right; }
+.fleet-line:not(.expanded) .elapsed { min-width: 48px; text-align: right; }
+.fleet-line:not(.expanded) :is(.wait-prefix, .prio, .pill, .q-noimage, .log-extra) { display: none; }
+.fleet-line:not(.expanded) :is(.jrow-why,.q-why,.jrow-stall) {
+  flex: none; max-width: 155px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 11px; color: var(--muted);
+}
+.fleet-line.expanded :is(.jrow-name,.jrow-who) { overflow-wrap: anywhere; }
+@container (max-width: 799px) {
+  .fleet-figures .optional { display: none; }
+}
+@container (max-width: 659px) {
+  .fleet-line:not(.expanded) :is(.jrow-who,.jsize) { display: none; }
+  .fleet-line:not(.expanded) :is(.jrow-why,.q-why,.jrow-stall) { display: none; }
+  .fleet-line:not(.expanded,.log-row,.q-item) .jrow-meta:has(.jrow-why,.jrow-stall)::before { content: "!"; color: var(--amber); }
+  .fleet-figures { gap: 10px; }
+  .fleet-line.q-item:not(.expanded) .q-why { display: block; max-width: 32cqi; color: var(--muted); }
+}
+@container (max-width: 449px) { .fleet-figures .oma-graph { display: none; } }
+@container (max-width: 409px) { .fleet-figures .gpu { display: none; } }
+@container (max-width: 299px) { .fleet-figures .mem { display: none; } }
 </style>
 </head>
 <body>
@@ -1097,7 +1161,6 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
       <span class="brand-name">takt</span>
     </div>
     <div class="hdr-right">
-      <button type="button" class="theme-btn" id="view-btn">Compact</button>
       <span class="live-pill"><span id="live-dot" class="live-dot wait"></span><span id="live-txt">connecting</span></span>
     </div>
   </header>
@@ -1148,24 +1211,9 @@ if (params.get('theme') === 'dark' || params.get('theme') === 'light') {
 if (params.get('log') === 'open') {
   document.getElementById('log-panel').open = true;
 }
-// Full or compact view: remembered per browser, and ?view= overrides it for one load.
-const viewKey = 'takt.view';
-let view = 'full';
-try { const v = localStorage.getItem(viewKey); if (v === 'compact' || v === 'full') view = v; } catch (_) {}
-if (params.get('view') === 'compact' || params.get('view') === 'full') view = params.get('view');
-function applyView() {
-  document.documentElement.setAttribute('data-view', view);
-  const b = document.getElementById('view-btn');
-  b.textContent = view === 'compact' ? 'Full' : 'Compact';
-  b.title = view === 'compact' ? 'Show each machine in full' : 'Show one row per machine';
-}
-applyView();
-document.getElementById('view-btn').addEventListener('click', () => {
-  view = view === 'compact' ? 'full' : 'compact';
-  try { localStorage.setItem(viewKey, view); } catch (_) {}
-  applyView();
-  if (lastStatus) render(lastStatus);
-});
+// Older bookmarked compact dashboards still open in their requested layout.
+const view = params.get('view') === 'compact' ? 'compact' : 'full';
+document.documentElement.dataset.view = view;
 
 const prioCode = {3:'P0', 2:'P1', 1:'P2', 0:'P3'};
 const prioCls  = {3:'p0', 2:'p1', 1:'p2', 0:'p3'};
@@ -1535,9 +1583,9 @@ function noSleepWhy(m) {
 // machine whose Auto-sleep can't work until someone fixes something shows
 // it dashed, opening the card with the fix; one nothing can sleep and wake,
 // the coordinator's own machine too, has none.
-function machineCtls(m) {
+function machineCtls(m, settings = false) {
   const { asleep, off } = machineState(m);
-  let sleep = '';
+  let sleep = '', wake = '';
   if (sleepState(m) !== 'none') {
     const auto = !m.sleep_why_not ? autoBtn(m) : '';
     if (asleep && m.lid_closed) {
@@ -1547,11 +1595,13 @@ function machineCtls(m) {
       // Takt gave up waking it: a Wake button that can't work only misleads.
       sleep = auto;
     } else if (asleep) {
-      sleep = `<button class="wake-btn" type="button" data-wake="${esc(m.name)}" title="Wake it now with a magic packet">Wake</button>${auto}`;
+      sleep = auto;
+      wake = `<button class="wake-btn" type="button" data-wake="${esc(m.name)}" title="Wake it now with a magic packet">Wake</button>`;
     } else if (off && m.power && m.power.wakeable && m.power.mac) {
       // Shut down, not asleep: a magic packet turns it on only if its
       // firmware wakes from off.
-      sleep = `<button class="wake-btn" type="button" data-wake="${esc(m.name)}" title="It was shut down. Wake-on-LAN may turn it on if its firmware allows">Wake</button>${auto}`;
+      sleep = auto;
+      wake = `<button class="wake-btn" type="button" data-wake="${esc(m.name)}" title="It was shut down. Wake-on-LAN may turn it on if its firmware allows">Wake</button>`;
     } else if (!m.sleep_why_not) {
       sleep = auto;
     } else if (m.online) {
@@ -1560,7 +1610,8 @@ function machineCtls(m) {
   }
   // An offline or off machine has nothing to set.
   const desk = (m.online || asleep) ? interactiveBtn(m) : '';
-  return `<span class="ctls">${sleep}${desk}${menuBtn(m)}</span>`;
+  if (settings) return sleep + desk;
+  return `<span class="ctls">${wake}${view === 'compact' ? sleep + desk : ''}${menuBtn(m)}</span>`;
 }
 // Auto-sleep that can't work until the person fixes something Takt can't:
 // dashed, and a click opens the card that says what to do.
@@ -1745,6 +1796,7 @@ function menuHTML(m) {
     ? `Off: commands on ${m.name} run jobs only on ${m.name}`
     : `Commands on ${m.name} may send jobs to every machine`)}</span></div>`;
   return `<div class="m-menu" id="menu-${esc(m.name)}" role="group" aria-label="${esc(`Settings for ${name}`)}">
+    ${view === 'compact' ? '' : `<div class="mm-head">${esc([name, osLabel(m)].filter(Boolean).join(' · '))}</div><div class="ctls">${machineCtls(m,true)}</div>`}
     <div class="mm-row">${use}</div>${submit}${noSleep}
     ${menuValuesHTML(m)}
     <div class="mm-sep"></div>
@@ -1879,8 +1931,9 @@ if (initExpand) initExpand.split(',').forEach(x => x && expandedStats.add(x));
 // closes their detail. The strip element stays across redraws, so focus
 // stays on it.
 function toggleStats(e) {
-  const b = e.target.closest && e.target.closest('.lane-stats[data-stats]');
-  if (!b) return;
+  const b = e.target.closest?.('[data-stats]') ||
+    e.target.closest?.('.lane-name')?.closest('.lane-head')?.querySelector('[data-stats]');
+  if (!b || e.altKey) return;
   if (e.type === 'keydown') {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
@@ -1889,6 +1942,7 @@ function toggleStats(e) {
   if (expandedStats.has(name)) expandedStats.delete(name);
   else expandedStats.add(name);
   if (lastStatus) render(lastStatus);
+  if (e.type === 'keydown') document.querySelector(`.fleet-figures[data-stats="${CSS.escape(name)}"]`)?.focus({preventScroll:true});
 }
 document.addEventListener('click', toggleStats);
 document.addEventListener('keydown', toggleStats);
@@ -2080,6 +2134,37 @@ function gpuCapTags(g) {
   const caps = g.caps || [];
   if (!caps.length) return `<div class="gpu-caps"><span class="gpu-cap none">no job can use it yet</span></div>`;
   return `<div class="gpu-caps">${caps.map(c => `<span class="gpu-cap">${esc(c)}</span>`).join('')}</div>`;
+}
+
+// Keep a single reading per resource in the header. Telemetry history
+// belongs to GPU 0, so never draw it against a different GPU's load.
+function fleetFigures(m, count) {
+  const {st, off, asleep, paused, offLabel} = machineState(m);
+  const title = [machineLabel(m), osLabel(m)];
+  if (offLabel) title.push(offLabel);
+  if (asleep) title.push('asleep since ' + fmtHHMM(m.asleep_since) + (m.lid_closed ? ' (lid closed)' : m.wake_failures >= 3 ? " · won't wake" : ''));
+  const status = off ? 'Off' : asleep || st === 'asleep' ? 'Asleep' : paused ? 'jobs off' : st !== 'ready' ? st : !count ? 'Idle' : '';
+  const live = m.online && !status;
+  const h = m.history || [], t = m.telemetry || {};
+  function metric(cls, name, value, samples, colors) {
+    const graph = samples ? svgHistoryGraph(samples, colors, {ceiling:100,width:36,height:15}) : '';
+    return `<span class="${cls}">${name}${graph}<b>${esc(value)}</b></span>`;
+  }
+  let body = paused ? notUsedTag(m) : `<span class="${st === 'needs setup' || st === 'getting ready' ? 'alert' : ''}">${esc(status)}</span>`;
+  if (asleep && m.lid_closed) {
+    body = '<span>Asleep (lid closed)</span>';
+  } else if ((asleep || off) && (m.wake_failures || 0) >= 3) {
+    body = `<span>${off ? 'Off' : 'Asleep'} · won't wake</span>`;
+  } else if (live) {
+    body = metric('cpu','CPU',Math.round(m.cpu_use_pct || 0)+'%', [h.map(p=>p.cpu_user),h.map(p=>p.cpu_sys)], ['var(--oma-s2)','var(--oma-s1)']);
+    if (m.mem_total_mb) body += metric('mem','MEM',Math.round(100-100*(m.mem_avail_mb||0)/m.mem_total_mb)+'%', [h.map(p=>p.mem_pct)], ['var(--oma-s2)']);
+    const gpu = (m.gpus || []).filter(g => g.util_known || g.util_pct > 0).sort((a,b)=>(b.util_pct||0)-(a.util_pct||0))[0];
+    if (gpu) body += metric('gpu','GPU',(gpu.util_pct||0)+'%',gpu === m.gpus[0] ? [h.map(p=>p.gpu_util)] : null,['var(--oma-s3)']);
+    if (m.free_disk_gb) body += metric('optional','DSK',m.free_disk_gb+'G free');
+    if (netKnown(t)) body += metric('optional','NET','↓ '+fmtRate(t.net_rx_bps));
+  }
+  const action = m.online ? `data-stats="${esc(m.name)}" role="button" tabindex="0" aria-expanded="${expandedStats.has(m.name)}" aria-label="Statistics for ${esc(m.name)}"` : '';
+  return `<span class="fleet-figures" ${action} title="${esc(title.filter(Boolean).join(' · '))}">${body}</span>`;
 }
 
 function renderOmaStrip(m) {
@@ -2409,6 +2494,19 @@ const cpuPressureShown = (m) => !!m.cpu_psi_measured && (m.cpu_use_pct || 0) >= 
 // (of the memory they may use together, where the machine keeps a budget);
 // a reserved bar what they reserved, with how busy the machine really is.
 // The machine's live figures show above them, always.
+function vramBars(cards) {
+  return cards.map((v,i) => {
+    const total = v.total_mb, held = v.held_mb || 0, used = v.used_mb;
+    const available = Math.max(0, total - used - held);
+    const caption = fmtMem(used) + ' of ' + fmtMem(total) + (v.reserved ? ' reserved' : ' used · ' + fmtMem(available) + ' available');
+    const tip = [v.name, caption, held && fmtMem(held)+' kept free or held for loading jobs'].filter(Boolean).join(' · ');
+    return `<span class="alloc-lbl" title="${esc(v.name)}">VRAM${cards.length > 1 ? ' '+(i+1) : ''}</span>
+      <div class="strip" aria-label="${esc(tip)}" title="${esc(tip)}">
+        <span style="background:var(--oma-s3);width:${Math.min(100,used/total*100)}%"></span>
+        ${keepHTML(held,total,total-used,tip)}
+      </div><span class="alloc-cap">${esc(caption)}</span>`;
+  }).join('');
+}
 function renderAlloc(m, rows) {
   const a = allocParts(m, rows);
   const num = (s) => `<span class="num">${esc(s)}</span>`;
@@ -2427,7 +2525,7 @@ function renderAlloc(m, rows) {
     ${cpuCap}
     <span class="alloc-lbl">Memory</span>
     <div class="strip" aria-label="${stripLabel(a.memLive, 'memory')}">${a.memSegs}</div>
-    ${memCap}`;
+    ${memCap}${vramBars(m.vram || [])}`;
 }
 
 // A job's size as its row says it: "2 cores 6G".
@@ -2521,7 +2619,7 @@ function jobRow(j, o) {
   const pcls = prioCls[j.priority] || 'p1';
   const exp = expandedJobs.has(j.id);
   const who = whoLine(j);
-  return `<div class="jrow ${pcls}${o.cls ? ' ' + o.cls : ''}${exp ? ' expanded' : ''}" data-job-id="${esc(j.id)}" tabindex="0" role="button" aria-expanded="${exp}">
+  return `<div title="${esc([prioCode[j.priority], cleanName(j), j.wait_reason].filter(Boolean).join(' · '))}" class="jrow fleet-line ${pcls}${o.cls ? ' ' + o.cls : ''}${exp ? ' expanded' : ''}" data-job-id="${esc(j.id)}" tabindex="0" role="button" aria-expanded="${exp}">
     <div class="jrow-main">
       <span class="prio ${pcls}" title="${esc(prioHelp[j.priority] || '')}">${prioCode[j.priority] || 'P1'}</span>
       <span class="jrow-name">${esc(cleanName(j))}</span>
@@ -2544,7 +2642,7 @@ function renderJobRow(f) {
       // Its machine went offline: it holds nothing there, and says when it
       // goes back to the queue.
       : f.j.wait_reason ? `<span class="jrow-why" title="${esc(f.j.wait_reason)}">${esc(f.j.wait_reason)}</span>`
-      : runSizeHTML(f)) + stallHTML + `<span>${fmtDur(f.elapsed)}</span>`,
+      : runSizeHTML(f)) + stallHTML + `<span class="elapsed">${fmtDur(f.elapsed)}</span>`,
   });
 }
 
@@ -2605,7 +2703,7 @@ function renderEventLog(st) {
     ? ((st && st.events) || []).filter(ev => !dismissedEvents.has(ev.id) && (!q || `${ev.machine||''} ${ev.text||''}`.toLowerCase().includes(q)))
     : [];
   const what = logFilterState === 'failed' ? 'failed' : logFilterState === 'all' ? 'recent' : logFilterState;
-  document.getElementById('log-count').textContent = `${filtered.length} ${what} of the last ${recent.length} jobs${events.length ? ` · ${events.length} machine ${events.length === 1 ? 'event' : 'events'}` : ''}`;
+  document.getElementById('log-count').textContent = `${filtered.length} ${what} of the last ${recent.length} ${recent.length === 1 ? 'job' : 'jobs'}${events.length ? ` · ${events.length} machine ${events.length === 1 ? 'event' : 'events'}` : ''}`;
   const list = document.getElementById('log-list');
   const byName = new Map(((st && st.machines) || []).map(m => [m.name, m]));
   if (!filtered.length && !events.length) {
@@ -2630,10 +2728,10 @@ function logJobRow(j, m) {
   const reason = j.reason || (j.state === 'done' ? '' : `exit ${j.exit_code}`);
   const meta = `<span class="st-badge ${esc(j.state)}">${esc(j.state)}</span>`
     + sizeHTML(cores, mem)
-    + (dur ? `<span>${esc(dur)}</span>` : '')
-    + (j.machine ? `<span>${esc(shortMachine(m, j.machine) + (j.vm ? ` (${j.vm})` : ''))}</span>` : '')
-    + `<span>${esc(fmtHHMMSS(jobAt(j)))}</span>`
-    + (reason ? `<span class="jrow-why" title="${esc(reason)}">${esc(reason)}</span>` : '');
+    + (dur ? `<span class="elapsed">${esc(dur)}</span>` : '')
+    + (j.machine ? `<span class="log-extra">${esc(shortMachine(m, j.machine) + (j.vm ? ` (${j.vm})` : ''))}</span>` : '')
+    + `<span class="log-extra">${esc(fmtHHMMSS(jobAt(j)))}</span>`
+    + (reason ? `<span class="jrow-why log-extra" title="${esc(reason)}">${esc(reason)}</span>` : '');
   return jobRow(j, { m, cls: 'log-row', meta });
 }
 
@@ -2845,7 +2943,8 @@ function renderQueue(queued, nowMs) {
     const mem = j.reserved_mem_mb || (j.needs && j.needs.mem_mb) || 512;
     const waited = j.created_at ? Math.max(0, (nowMs - Date.parse(j.created_at)) / 1000) : 0;
     const why = j.wait_short || j.wait_reason || 'Waits';
-    const whyHTML = `<span class="q-why" title="${esc(j.wait_reason || why)}">${esc(why)}</span>`;
+    const terse = why.replace(/^(waits for|waiting for) /i,'');
+    const whyHTML = `<span class="q-why" title="${esc(j.wait_reason || why)}">${!compact && terse !== why ? '<span class="wait-prefix">'+esc(why.slice(0,why.length-terse.length))+'</span>' : ''}${esc(compact ? why : terse)}</span>`;
     if (compact) {
       const exp = expandedJobs.has(j.id);
       return `<div class="q-item q-line ${pcls}${exp ? ' expanded' : ''}" data-job-id="${esc(j.id)}" tabindex="0" role="button" aria-expanded="${exp}">
@@ -2862,7 +2961,7 @@ function renderQueue(queued, nowMs) {
     }
     return jobRow(j, {
       m: null, here: !!j.here, cls: 'q-item',
-      meta: `${whyHTML}${sizeHTML(cores, mem)}<span>wait ${fmtDur(waited)}</span>${noImageWhy(j)}`,
+      meta: `${whyHTML}${sizeHTML(cores, mem)}<span class="elapsed">${fmtDur(waited)}</span>${noImageWhy(j)}`,
     });
   }).join('');
 }
@@ -3305,7 +3404,7 @@ function render(st) {
       laneEl = document.createElement('section');
       laneEl.className = 'lane';
       laneEl.setAttribute('data-machine', m.name);
-      laneEl.innerHTML = `<div class="lane-head" tabindex="0"></div><div class="menu-slot"></div><div class="ready-list"></div><div class="power-slot"></div><div class="lane-stats"></div><div class="oma-drawer"></div><div class="alloc"></div><div class="jobrows"></div><div class="exit-row"></div>`;
+      laneEl.innerHTML = `<div class="lane-head" tabindex="0"></div><div class="menu-slot"></div><div class="ready-list"></div><div class="power-slot"></div><div class="lane-stats"></div><div class="alloc"></div><div class="oma-drawer"></div><div class="jobrows"></div><div class="exit-row"></div>`;
     }
     const want = prevLane ? prevLane.nextElementSibling : lanesEl.firstElementChild;
     if (laneEl !== want) lanesEl.insertBefore(laneEl, want);
@@ -3314,26 +3413,13 @@ function render(st) {
     laneEl.querySelector('.lane-head').setAttribute('aria-label', `${machineLabel(m)}: Alt+Up or Alt+Down moves it`);
 
     const mRun = running.filter(j => j.machine === m.name);
-    const { offLabel, st, dotClass } = machineState(m);
-    const stateTag = (st === 'getting ready' || st === 'needs setup')
-      ? `<span class="warn-tag">${esc(st)}</span>`
-      : st === 'asleep'
-        ? (m.lid_closed
-          ? `<span class="asleep-tag" title="Its lid was closed. It takes jobs again once someone opens it.">asleep since ${esc(fmtHHMM(m.asleep_since))} (lid closed)</span>`
-          : (m.wake_failures || 0) >= 3
-          ? `<span class="asleep-tag" title="It didn't come back after 3 magic packets. It takes jobs again once it connects: open its lid or press its power button.">asleep since ${esc(fmtHHMM(m.asleep_since))} · won't wake</span>`
-          : `<span class="asleep-tag">asleep since ${esc(fmtHHMM(m.asleep_since))}</span>`)
-        : '';
-    const usedTag = (machineState(m).paused ? notUsedTag(m) : '') + vmDiskTag(m);
-
+    const { dotClass } = machineState(m);
     setHTML(laneEl.querySelector('.lane-head'), `
       <div class="lane-id">
         <span class="dot ${dotClass}"></span>
-        <span class="lane-titles">
-          <span class="lane-name">${esc(machineLabel(m))}</span>${m.os ? `<span class="os-tag">${esc(osLabel(m))}</span>` : ''}
-          ${offLabel ? `<span class="offline-tag">${esc(offLabel)}</span>` : ''}${stateTag}${usedTag}${machineCtls(m)}
-        </span>
-      </div>`);
+        <span class="lane-name" title="${esc(machineLabel(m))}">${esc(m.name)}</span>
+      </div>
+      ${fleetFigures(m, mRun.length)}${machineCtls(m)}`);
 
     let menuEl = laneEl.querySelector('.menu-slot');
     if (!menuEl) {
@@ -3348,7 +3434,7 @@ function render(st) {
       readyEl.className = 'ready-list';
       laneEl.querySelector('.lane-head').after(readyEl);
     }
-    setHTML(readyEl, m.online ? (m.readiness || []).map(renderReadyItem).join('') : '');
+    setHTML(readyEl, m.online ? vmDiskTag(m) + (m.readiness || []).map(renderReadyItem).join('') : '');
     // Rewritten only when it changes, so a selection in it (a fix being
     // copied by hand) survives the redraws.
     const powerEl = laneEl.querySelector('.power-slot');
@@ -3358,17 +3444,16 @@ function render(st) {
       powerEl.dataset.html = powerHTML;
     }
 
-    // Its live figures, always (Carmine: never hide a machine's stats);
-    // a click on them opens their detail below.
+    // The header holds the live summary. Build the full readings only on demand.
     const open = m.online && expandedStats.has(m.name);
     const statsEl = laneEl.querySelector('.lane-stats');
-    statsEl.style.display = m.online ? '' : 'none';
+    statsEl.style.display = open ? '' : 'none';
     statsEl.dataset.stats = m.name;
     statsEl.setAttribute('role', 'button');
     statsEl.tabIndex = 0;
     statsEl.setAttribute('aria-expanded', String(open));
     statsEl.setAttribute('aria-label', `${machineLabel(m)}: ${open ? 'hide' : 'show'} detailed stats`);
-    setHTML(statsEl, m.online ? renderOmaStrip(m) : '');
+    setHTML(statsEl, open ? renderOmaStrip(m) : '');
     const drawerEl = laneEl.querySelector('.oma-drawer');
     drawerEl.classList.toggle('open', open);
     const rows = mRun.map(j => jobFacts(j, m, nowMs));
@@ -3376,18 +3461,16 @@ function render(st) {
 
     const allocEl = laneEl.querySelector('.alloc');
     // An offline machine holds no room: its jobs' rows say what they wait for.
-    allocEl.style.display = m.online ? '' : 'none';
-    setHTML(allocEl, m.online ? renderAlloc(m, rows) : '');
+    allocEl.style.display = open ? '' : 'none';
+    setHTML(allocEl, open ? renderAlloc(m, rows) : '');
     const sessHTML = m.online ? sessionRows(m) : '';
-    setHTML(laneEl.querySelector('.jobrows'), rows.length || sessHTML
-      ? rows.map(renderJobRow).join('') + sessHTML
-      : (m.online ? `<div class="tl-empty">${st === 'ready' ? 'Idle' : st === 'jobs off' ? 'Jobs off: runs nothing until Run jobs here is on again (its ⋯ menu)' : st === 'asleep' ? 'Going to sleep: Takt wakes it when a job needs it' : 'Takes no jobs until it is ready'}</div>` : '')); // the head already says since when it is offline
+    setHTML(laneEl.querySelector('.jobrows'), rows.map(renderJobRow).join('') + sessHTML);
   });
 
   existingLanes.forEach((el, name) => { if (!seenMachines.has(name)) el.remove(); });
   moveSmoothly(laneRects, lanesEl.children);
   newlyExited.forEach(x => spawnExitChip(x.machine, x.label, x.state));
-  renderCompact(running, machines, nowMs);
+  if (view === 'compact') renderCompact(running, machines, nowMs);
   document.getElementById('board').classList.toggle('no-queue', !queued.length);
 
   const qEl = document.getElementById('q-list');

@@ -24,13 +24,14 @@ func (d *detailCard) ring(name string, used, total int) {
 }
 
 type machinePanel struct {
-	Busy        float64 `json:"busy"`
-	Free        int     `json:"free"`
-	ReservedCPU int     `json:"reserved_cpu,omitempty"`
-	ReservedMem int     `json:"reserved_mem,omitempty"`
-	CPULive     bool    `json:"cpu_live,omitempty"`
-	MemLive     bool    `json:"mem_live,omitempty"`
-	CPUPressure float64 `json:"cpu_pressure,omitempty"`
+	VRAM        []model.VRAMBar `json:"vram,omitempty"`
+	Busy        float64         `json:"busy"`
+	Free        int             `json:"free"`
+	ReservedCPU int             `json:"reserved_cpu,omitempty"`
+	ReservedMem int             `json:"reserved_mem,omitempty"`
+	CPULive     bool            `json:"cpu_live,omitempty"`
+	MemLive     bool            `json:"mem_live,omitempty"`
+	CPUPressure float64         `json:"cpu_pressure,omitempty"`
 
 	OS          string             `json:"os"`
 	Budget      int                `json:"budget,omitempty"`
@@ -61,6 +62,16 @@ func machinePanelFor(m model.MachineStatus) *machinePanel {
 		KeepCores: m.KeepCores, KeepMem: m.KeepMemMB, SleepAfter: m.SleepAfterSec, Runs: m.Runs,
 	}
 	p.OS = map[string]string{"darwin": "macOS", "linux": "Linux", "windows": "Windows"}[m.OS]
+	p.VRAM = m.VRAM
+	// Older coordinators only report physical readings. Never infer
+	// available capacity without the scheduler's loading allowance.
+	if m.Online && len(m.VRAM) == 0 {
+		for _, g := range m.GPUs {
+			if !g.Shared && g.MemMB > 0 && (g.MemUsedMB > 0 || m.GPUMemMeasured && g.Vendor == "nvidia") {
+				p.VRAM = append(p.VRAM, model.VRAMBar{Name: clean(g.Model), TotalMB: g.MemMB, UsedMB: g.MemUsedMB})
+			}
+		}
+	}
 	p.Busy = m.CPUUsePct
 	p.Free = m.MemAvailMB
 	p.CPULive = m.CPUPSIMeasured

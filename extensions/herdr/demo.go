@@ -28,7 +28,7 @@ func sampleFleet(now time.Time) snapshot {
 	}
 	return fleet(model.StatusSummary{
 		MedianSubmitSec: 5, P90SubmitSec: 32, Machines: []model.MachineStatus{
-			{Machine: model.Machine{Name: "atlas", History: history, GPUs: []model.GPU{{Model: "RTX 4090", UtilKnown: true, UtilPct: 16}}, FreeDiskGB: 608, Telemetry: &model.MachineTelemetry{DiskIOKnown: true, DiskReadBPS: 600000, DiskWriteBPS: 126000, NetKnown: true, NetRxBPS: 12000}, Load1: 5.1, Online: true, OS: "linux", Arch: "amd64", Cores: 24, CPUUsePct: 72, MemTotalMB: 65536, MemAvailMB: 24064}, RunningJobs: 1},
+			{Machine: model.Machine{Name: "atlas", History: history, GPUMemMeasured: true, GPUs: []model.GPU{{Vendor: "nvidia", Model: "RTX 4090", MemMB: 24576, MemUsedMB: 12288, UtilKnown: true, UtilPct: 16}}, FreeDiskGB: 608, Telemetry: &model.MachineTelemetry{DiskIOKnown: true, DiskReadBPS: 600000, DiskWriteBPS: 126000, NetKnown: true, NetRxBPS: 12000}, Load1: 5.1, Online: true, OS: "linux", Arch: "amd64", Cores: 24, CPUUsePct: 72, MemTotalMB: 65536, MemAvailMB: 24064}, VRAM: []model.VRAMBar{{Name: "RTX 4090", TotalMB: 24576, UsedMB: 12288, HeldMB: 1024}}, RunningJobs: 1},
 			{Machine: model.Machine{Name: "mini", AutoSleep: true, Load1: 2.4, Online: true, OS: "darwin", Arch: "arm64", Cores: 10, CPUUsePct: 41, MemTotalMB: 16384, MemAvailMB: 9152}, RunningJobs: 1},
 			{Machine: model.Machine{Name: "notebook", OS: "windows", Arch: "amd64", State: "asleep"}},
 		},
@@ -37,6 +37,6 @@ func sampleFleet(now time.Time) snapshot {
 			{ID: "test-18", Kind: "Unit tests", Priority: model.PriorityShip, Needs: model.Needs{Cores: 8, MemMB: 12288}, Project: "journal", Machine: "atlas", State: model.StateRunning, StartedAt: now.Add(-4 * time.Minute)},
 			{ID: "build-19", Kind: "Xcode build", Priority: model.PriorityCheck, Needs: model.Needs{Cores: 6, MemMB: 4096}, Project: "studio", Machine: "mini", State: model.StateRunning, StartedAt: now.Add(-2 * time.Minute)},
 		},
-		Queued: []model.Job{{ID: "test-20", Kind: "Integration tests", Priority: model.PriorityExplore, CreatedAt: now.Add(-3 * time.Minute), Needs: model.Needs{Cores: 8, MemMB: 16384}, Project: "engine", State: model.StateQueued, WaitReason: "Waiting for a free GPU"}},
+		Queued: []model.Job{{ID: "test-20", Kind: "Integration tests", Priority: model.PriorityExplore, CreatedAt: now.Add(-3 * time.Minute), Needs: model.Needs{Cores: 8, MemMB: 16384}, Project: "engine", State: model.StateQueued, WaitShort: "Waits for GPU memory", WaitReason: "Needs 14G of GPU memory. 11G available on atlas."}},
 	}, now)
 }

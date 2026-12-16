@@ -126,3 +126,32 @@ func TestPlainGPUFeatureIsCuda(t *testing.T) {
 		t.Fatal("cuda is no alias")
 	}
 }
+
+func TestGPUCapacityMatchesAdmission(t *testing.T) {
+	m := model.Machine{GPUMemMeasured: true, GPUs: []model.GPU{
+		{Vendor: "nvidia", Model: "A", MemMB: 24576, MemUsedMB: 12288},
+		{Vendor: "nvidia", Model: "B", MemMB: 4096, MemUsedMB: 3996},
+		{Shared: true},
+	}}
+	u := Usage{GPUCushionMB: 2048}
+	bars := GPUCapacity(m, u)
+	if len(bars) != 2 || bars[0].HeldMB != 3072 || bars[1].HeldMB != 100 {
+		t.Fatal(bars)
+	}
+	room := bars[0].TotalMB - bars[0].UsedMB - bars[0].HeldMB
+	if r := refuseGPU(m, u, model.Needs{GPUMemMB: room}); r != (Refusal{}) {
+		t.Fatal(r)
+	}
+	if r := refuseGPU(m, u, model.Needs{GPUMemMB: room + 1}); !r.Busy {
+		t.Fatal("admitted above the displayed available capacity")
+	}
+	m.GPUMemMeasured = false
+	bars = GPUCapacity(m, Usage{GPUMemMB: 1024})
+	if len(bars) != 1 || !bars[0].Reserved || bars[0].UsedMB != 1024 || bars[0].TotalMB != 28672 {
+		t.Fatal(bars)
+	}
+	m.GPUs = m.GPUs[2:]
+	if bars := GPUCapacity(m, u); len(bars) != 0 {
+		t.Fatal("shared memory counted twice", bars)
+	}
+}

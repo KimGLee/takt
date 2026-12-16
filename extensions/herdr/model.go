@@ -58,6 +58,7 @@ type row struct {
 	Hint      string  `json:"hint,omitempty"`
 	Badge     string  `json:"badge,omitempty"`
 	Highlight bool    `json:"highlight,omitempty"`
+	WaitShort string  `json:"wait_short,omitempty"`
 	Warning   string  `json:"warning,omitempty"`
 	Stats     []stat  `json:"stats,omitempty"`
 	Meters    []meter `json:"meters,omitempty"`
@@ -306,6 +307,14 @@ func fleet(st model.StatusSummary, now time.Time) snapshot {
 		r := row{Group: model.MachineGroup(state), Host: machinePanelFor(*m), Kind: "machine", Cores: m.Cores, TotalMB: m.MemTotalMB, Title: clean(m.Name), Subtitle: join(m.OS, m.Arch, count(m.RunningJobs, "job")), Badge: clean(state), Highlight: state == model.StateReady}
 		if !m.Online && !m.AsleepSince.IsZero() {
 			r.At = m.AsleepSince.UnixMilli()
+			r.Badge = "Asleep"
+			if m.LidClosed {
+				r.Badge += " (lid closed)"
+			} else if m.WakeFailures >= 3 {
+				r.Badge += " · won't wake"
+			}
+		} else if !m.Online && !m.ShutDownAt.IsZero() && m.WakeFailures >= 3 {
+			r.Badge = "Off · won't wake"
 		}
 		if m.AutoSleep {
 			r.Hint = "Auto-sleep"
@@ -387,7 +396,7 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 	}
 	if j.State == model.StateQueued {
 		r.Kind = "queue"
-		r.Warning = clean(j.WaitReason)
+		r.WaitShort = clean(j.WaitShort)
 		if !j.CreatedAt.IsZero() {
 			r.Hint = "wait " + fleetDuration(now.Sub(j.CreatedAt))
 		}

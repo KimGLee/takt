@@ -1259,11 +1259,23 @@ type Event struct {
 	Retryable bool      `json:"retryable,omitempty"`
 }
 
+// VRAMBar reports one measured card or the shared reservation count for
+// dedicated cards that Takt cannot measure. Held memory is unavailable to
+// new jobs while the driver and newly started work need it.
+type VRAMBar struct {
+	Name     string `json:"name"`
+	TotalMB  int    `json:"total_mb"`
+	UsedMB   int    `json:"used_mb"`
+	HeldMB   int    `json:"held_mb,omitempty"`
+	Reserved bool   `json:"reserved,omitempty"`
+}
+
 type MachineStatus struct {
 	Machine
-	ReservedCores int `json:"reserved_cores"`
-	ReservedMemMB int `json:"reserved_mem_mb"`
-	RunningJobs   int `json:"running_jobs"`
+	VRAM          []VRAMBar `json:"vram,omitempty"`
+	ReservedCores int       `json:"reserved_cores"`
+	ReservedMemMB int       `json:"reserved_mem_mb"`
+	RunningJobs   int       `json:"running_jobs"`
 	// InteractiveOn is m.InteractiveMode(); InteractiveCores and InteractiveMemMB are what
 	// Takt keeps unbooked there for the person using it.
 	InteractiveOn    bool `json:"interactive_on,omitempty"`

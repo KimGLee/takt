@@ -1829,6 +1829,9 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 			item.SleepWhyNot = m.Power.WhyNot()
 		}
 		u := usageByMachine[m.Name]
+		if m.Online {
+			item.VRAM = sched.GPUCapacity(m, u)
+		}
 		item.RunningJobs, item.ReservedCores, item.ReservedMemMB = u.Jobs, u.Cores, u.MemMB
 		if t, ok := c.TunnelFor(m.Name); ok {
 			from := c.selfName()

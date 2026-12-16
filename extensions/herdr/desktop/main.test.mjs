@@ -36,7 +36,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares };", { context });
+  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, jobInfo };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -234,4 +234,20 @@ test("small fleets open the log once and respect a manual collapse", async () =>
   view.toggleLog();
   await refresh(2);
   assert.equal(view.logOpen, false);
+});
+
+test("Fleet keeps one reading per resource and the busiest GPU", async () => {
+  const { helpers } = await setup();
+  const stats = ["CPU","MEM","GPU","GPU","DSK","NET"].map((name,i) => ({name,value:i+"%"}));
+  assert.deepEqual(Array.from(helpers.summaryStats(stats, 472), s => s.value), ["0%","1%","3%"]);
+  assert.deepEqual(Array.from(helpers.summaryStats(stats, 980), s => s.name), ["CPU","MEM","GPU","DSK","NET"]);
+});
+
+test("Fleet counts machine events separately and preserves full job details", async () => {
+  const { helpers } = await setup();
+  const jobs = Array(50).fill({kind:"recent"});
+  const results = [...jobs, ...Array(3).fill({kind:"event"})];
+  assert.equal(helpers.logSummary(results, results, "failed"), "50 failed of the last 50 jobs · 3 events");
+  const info = helpers.jobInfo({title:"Build", priority:"P1", tags:["cuda"], warning:"Needs 14G of GPU memory", facts:["worker"]});
+  assert.deepEqual(Array.from(info), ["Build","P1 · cuda","Needs 14G of GPU memory","worker"]);
 });
