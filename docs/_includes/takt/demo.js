@@ -50,7 +50,7 @@ function sample(step) {
       job(m, kind, cores, used, priority, seconds).needs = { cores: 4, mem_mb: asked * 1024 };
     }
   } else if (scene === 'agent') {
-    const box = host('build-box', 12, 32);
+    const box = host('workstation', 12, 32);
     expandedStats.add(box.name);
     if (step >= 5 && step < 7) {
       const tests = job(box, 'API tests', 3.3, 1.2);

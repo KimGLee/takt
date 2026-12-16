@@ -326,7 +326,8 @@
 .tk .VPMetricButton { text-decoration: none; }
 .tk .tk-shot a { display: block; cursor: zoom-in; }
 .tk-shot:focus-within { outline: 2px solid var(--tk-accent-text); }
-.tk :is(section,header) { scroll-margin-top: calc(var(--tk-nav-bottom) + 16px); }
+.tk #cleanup { margin-top: 40px; }
+.tk :is(section,header,#cleanup) { scroll-margin-top: calc(var(--tk-nav-bottom) + 16px); }
 .tk-prose p code { white-space: normal; overflow-wrap: anywhere; }
 .tk-didnt-end { text-align:center; margin:60px auto 0; }
 .tk-faq p { color:var(--tk-soft); }

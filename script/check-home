@@ -28,6 +28,10 @@ def check(root):
     has_panels = (root / "herdr-panels/index.html").exists()
     assert ("herdr" in ids) == has_panels, "Homepage and Herdr guide must ship together"
     if has_panels:
+        assert scenes[:2] == ["measure", "agent"], "Show local jobs and setup before adding machines"
+        assert "cleanup" in ids and "fleet" in ids
+        order = [a.get("id") for _, a in tags]
+        assert order.index("cleanup") < order.index("fleet"), "Explain scratch cleanup before fleet setup"
         guide = base + "herdr-panels/"
         assert any(a.get("href") == guide for _, a in tags), guide
     dashboard = [a["data-dashboard"] for _, a in tags if "data-dashboard" in a]

@@ -3,8 +3,8 @@ layout: home
 title: Takt
 markdown_styles: false
 seo:
-  title: "Run Claude Code and Codex in parallel on your own machines"
-description: "Takt is an open-source job scheduler for coding agents. Queue builds and tests on one laptop or offload them to your Mac mini, Linux server or Windows PC."
+  title: "Run Claude Code and Codex in parallel without slowing down"
+description: "Takt protects coding agent sessions, isolates builds and tests, and cleans up scratch files. Schedule jobs on one computer or share work across machines."
 permalink: /
 ---
 
