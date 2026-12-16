@@ -2,7 +2,7 @@
 // command on the client or move a pending confirmation to a different host.
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { panes, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
+import { layout, layouts, shared, appHome, readTextFile, closeOverlay, panes, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
 
 const views = ["fleet", "accounts"];
 const providers = ["claude", "codex", "pi", "opencode", "copilot", "grok", "agy", "cursor", "amp"];
@@ -284,9 +284,93 @@ function lane(panel, machine, jobs, width, t) {
   return block;
 }
 
+// The palette can open an overlay even without a visible Takt pane.
+function sidebarPlan(tree) {
+  const nodes = [];
+  function visit(n) {
+    nodes.push(n);
+    for (const child of n.children || []) visit(child);
+  }
+  visit(tree);
+  const dock = nodes.find(n => n.id === "takt");
+  if (dock && dock.content?.mod !== "takt") throw Error("Another block uses the ID takt.");
+  if (!dock && nodes.some(n => n.content?.mod === "takt")) throw Error("This layout already has a custom Takt block.");
+  const workspace = nodes.find(n => n.content?.tab === "active");
+  const row = tree.type === "row" ? tree : nodes.find(n => n.type === "row" && n.children.includes(workspace));
+  if (dock) {
+    const parent = nodes.find(n => n.children?.includes(dock));
+    if (!parent || parent.children.length < 2) throw Error("This layout needs a workspace beside Takt.");
+    parent.children.splice(parent.children.indexOf(dock),1);
+    if (parent.id === "takt-row" && parent.children.length === 1 && tree.children?.includes(parent))
+      tree.children[tree.children.indexOf(parent)] = parent.children[0];
+  } else {
+    const block = {id:"takt",type:"block",size:{px:354},min:260,max:800,resizable:true,content:{mod:"takt"}};
+    if (row) row.children.push(block);
+    else if (tree.type === "column" && tree.children.includes(workspace) && !nodes.some(n => n.id === "takt-row"))
+      tree.children[tree.children.indexOf(workspace)] = {id:"takt-row",type:"row",children:[workspace,block]};
+    else throw Error("Choose a layout with a horizontal workspace to add Takt.");
+  }
+  return {tree, remove:!!dock};
+}
+
+function sidebar(panel, t) {
+  const root = v_flex().size_full().p(16).gap(12).bg(t.surface).text_color(t.foreground).text_size(13)
+    .child(div().font_semibold().child("Takt sidebar"));
+  const close = () => closeOverlay(panel.overlay);
+  if (panel.problem) return root.child(div().child(panel.problem)).child(button("close","Close",close,t));
+  if (!panel.installed) return root.child(div().child("Reading layouts…"));
+  const name = shared("layout");
+  const shipped = !!panel.installed["layout:"+name];
+  let plan;
+  try { plan = sidebarPlan(layout()); }
+  catch (e) { return root.child(div().child(e.message)).child(button("close","Close",close,t)); }
+  const action = plan.remove ? "Remove from sidebar" : "Add to sidebar";
+  const buttons = h_flex().items_center().justify_end().gap(6).child(button("cancel","Cancel",close,t));
+  if (plan.remove) buttons.child(button("toggle","Toggle",() => { run("layout.toggle",{id:"takt"}); close(); },t));
+  buttons.child(button("apply",shipped ? "Duplicate and add" : action, cx => {
+    if (shared("layout") !== name || panel.busy) return;
+    const apply = () => {
+      const current = sidebarPlan(layout());
+      if (current.remove !== plan.remove) throw Error("The layout changed. Reopen Takt sidebar.");
+      run("layout.set",{layout:current.tree});
+      close();
+    };
+    if (!shipped) return apply();
+    let copy = name+"-copy";
+    for (let n=2; layouts().includes(copy); n++) copy = name+"-copy-"+n;
+    panel.busy = true;
+    run("layout.clone",{name,as:copy});
+    // Herdr switches layouts after the command returns. Only edit the
+    // requested copy once it is active, even on a slow machine.
+    let attempts = 0;
+    const afterSwitch = cx => {
+      if (shared("layout") === copy) return apply();
+      if (shared("layout") === name && ++attempts < 30) return cx.timer.after(100, afterSwitch);
+      panel.problem = "Could not switch to the copy. Reopen Takt sidebar on your preferred layout.";
+      cx.notify();
+    };
+    cx.timer.after(100, afterSwitch);
+  },t).bg(t.raised));
+  return root.child(div().flex_1().text_color(t.muted).child(shipped
+    ? "Herdr will copy "+name+" with your settings and add Takt to the right. The copy won’t receive automatic layout updates."
+    : plan.remove ? "Remove Takt from "+name+" or toggle its visibility. Other layouts stay unchanged."
+    : "Show Fleet and Accounts on the right across all tabs in "+name+".")).child(buttons);
+}
+
+
 export default class Takt extends View {
   init(_props, cx) {
     const props = currentProps();
+    if (props?.overlay) {
+      this.overlay = props.overlay;
+      cx.spawn(async cx => {
+        try {
+          this.installed = JSON.parse(await readTextFile(appHome()+"/installed.json") || "{}");
+        } catch { this.problem = "Could not read the Herdr layout list."; }
+        cx.notify();
+      });
+      return;
+    }
     this.view = views.includes(props?.view) ? props.view : views[0];
     this.demo = props?.demo === true;
     this.docked = props?.docked ?? !props?.view;
@@ -684,6 +768,7 @@ export default class Takt extends View {
   }
 
   render(cx) {
+    if (this.overlay) return sidebar(this,palette());
     const host = target();
     if (this.host !== host) {
       this.reset(host, this.view);

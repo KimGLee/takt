@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 
+	"takt.now/takt/extensions/herdr/desktop"
 	"takt.now/takt/internal/install"
 	"takt.now/takt/internal/worker"
 )
@@ -15,6 +16,9 @@ func runHerdr(args []string) {
 	}
 	noArgs("herdr setup", args[1:])
 	home := userHome()
+	if err := desktop.Ensure(home); err != nil {
+		fmt.Fprintln(os.Stderr, "takt: Herdr desktop:", err)
+	}
 	if err := install.InstallLaunchers(home, worker.AgentProgram()); err != nil {
 		fatal(err)
 	}

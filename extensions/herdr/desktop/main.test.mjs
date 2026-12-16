@@ -19,6 +19,7 @@ async function setup(props = {}, checking = false) {
     "gpui-kit": { View: class {}, div: null, svg: null, image: null, PathBuilder: null },
     "gpui-base": { h_flex: null, v_flex: null, InputState: { new: () => ({ on() {}, value: () => "" }) }, Input: null },
     "herdr": {
+      layout:null, layouts:null, shared:null, appHome:null, readTextFile:null, closeOverlay:null,
       checking: () => checking,
       window: () => ({ visible: true }),
       theme: () => ({}),
@@ -36,7 +37,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, statSpace, jobColumns, jobInfo };", { context });
+  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, statSpace, jobColumns, sidebarPlan, jobInfo };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -262,4 +263,17 @@ test("short names make space for more Fleet readings and job details", async () 
   assert.ok(h.jobColumns(j,354).owner);
   assert.equal(h.jobColumns({...j,title:"long".repeat(12)},322).size,false);
   assert.ok(h.jobColumns({...j,title:"long".repeat(12)},472).size);
+});
+
+test("sidebar round trips personal layouts and rejects collisions",async () => {
+  const {helpers:{sidebarPlan}} = await setup();
+  for (const type of ["row","column"]) {
+    const tree = {type,options:{custom:true}, children:[{id:"mine",size:{px:88}},{id:"work",content:{tab:"active"}}]};
+    const before = JSON.stringify(tree);
+    assert.equal(sidebarPlan(tree).remove,false);
+    assert.equal(sidebarPlan(tree).remove,true);
+    assert.equal(JSON.stringify(tree),before);
+  }
+  assert.throws(()=>sidebarPlan({type:"row",children:[{id:"takt"}]}),/Another/);
+  assert.throws(()=>sidebarPlan({type:"row",children:[{id:"mine",content:{mod:"takt"}}]}),/already/);
 });

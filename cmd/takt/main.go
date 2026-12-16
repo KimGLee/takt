@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"takt.now/takt/extensions/herdr/desktop"
 	"takt.now/takt/internal/config"
 	"takt.now/takt/internal/coord"
 	"takt.now/takt/internal/gitship"
@@ -303,6 +304,9 @@ func runServe(stateDir string, args []string) {
 		c.StartTunnels(ctx) // reverse SSH tunnels to machines that can't reach this one
 		if home, err := os.UserHomeDir(); err == nil {
 			install.RefreshSkills(home) // an update brings its own skill
+			if err := desktop.Ensure(home); err != nil {
+				fmt.Fprintln(os.Stderr, "takt: Herdr desktop:", err)
+			}
 		}
 	}
 	go c.CollectRegistryGarbage(ctx)

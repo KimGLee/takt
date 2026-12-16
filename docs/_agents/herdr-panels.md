@@ -25,15 +25,17 @@ takt panel --demo
 
 ## Herdr desktop
 
-Run this on the computer with the Herdr window.
+Takt’s agent setup installs the extension when it finds a local Herdr
+Desktop profile. It leaves the layout alone. If you installed Herdr later,
+run this on the computer with the Herdr window.
 
 ```sh
 takt panel install desktop
 ```
 
-In Herdr's command palette, search for **Takt Accounts**
-or **Takt Fleet**. Each opens a split beside the selected pane. On layouts
-that automatically dock new mods you may already have a copy on the right.
+In Herdr’s command palette, choose **Takt Sidebar** to keep one pane
+across tabs. **Takt Accounts** and **Takt Fleet** each open a split beside
+the selected pane in just the current tab.
 
 The panel follows the selected space. Confirmations show the target machine.
 For a remote space, install Takt on that agent host too. Check which Takt
@@ -50,26 +52,23 @@ move to another host, an outstanding switch confirmation is discarded.
 
 ### Keep one panel across tabs
 
-A split belongs to one tab. To keep the panel visible across tabs, use
-**Duplicate layout** in Herdr on the layout you use. This carries over
-your saved sizes, visibility and options. Herdr switches to the copy and
-keeps the original available. The copy no longer gets automatic layout
-updates. If you already have a personal layout, you can edit it directly.
+Open **Takt Sidebar** in the command palette on the layout you use.
 
-For a layout with a row at its root, add this block after the workspace
-in that row’s `children` array. Check for an existing Takt block first.
+- On a built-in layout, **Duplicate and add** copies your saved sizes,
+  visibility and options and switches to that copy. The original stays
+  available and continues receiving Herdr’s layout updates. The personal
+  copy does not receive those updates.
+- On a personal layout, **Add to sidebar** adds Takt on the right.
+- Open **Takt Sidebar** again to toggle visibility or remove the pane
+  from that layout. You can reopen this menu while the pane is hidden.
 
-```json
-{
-  "id": "takt", "type": "block", "size": {"px": 354},
-  "min": 260, "max": 800, "resizable": true,
-  "content": {"mod": "takt"}
-}
-```
+The sidebar opens on Fleet and follows the selected space. CPU and memory
+history stay visible on narrow panes when space permits. Shorter machine
+and job names leave more room for charts and resource details.
 
-The dock opens on Fleet, shows the Takt logo beside the tabs and follows the selected space. Toggle it with
-`herdr-app do layout.toggle '{"id":"takt"}'`. Switch back to the main
-layout at any time.
+Remove the sidebar before running `takt panel uninstall desktop`.
+Takt remembers that choice during setup and upgrades. To enable the
+extension again, run `takt panel install desktop`.
 
 ## Herdr TUI
 

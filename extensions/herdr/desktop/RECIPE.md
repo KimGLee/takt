@@ -8,8 +8,9 @@ with two tabs or several panes side by side.
 
 ## What you see
 
-The panel opens on the right at 354 logical pixels on layouts that dock
-mods automatically. A shared dock shows the Takt logo beside the tabs. Herdr labels unnamed Takt splits with a four-stroke text mark
+Choose Takt Sidebar in the palette to add a 354 logical pixel pane on the
+right, toggle visibility or remove it. Confirm duplication for a built-in
+layout. Installation leaves the layout alone. A shared dock shows the Takt logo beside the tabs. Herdr labels unnamed Takt splits with a four-stroke text mark
 and the app name. Two equal tabs sit above a scrollable list
 of rows separated by hairlines. The footer shows counts for the selected
 view. Use Herdr's surface, text, raised and border colors, 13px body type,
@@ -34,7 +35,7 @@ Refreshing a remote host that cannot be reached shows an error on that host.
 
 ## Built from
 
-Use one GPUI Kit view in `mods/takt/main.js` and two palette entries in
+Use one GPUI Kit view in `mods/takt/main.js` and three palette entries in
 `mod.json`. Read `props().view` for `accounts` or `fleet`.
 Use `theme()`, `spaces()`, `window()`, `checking()` and `exec()` from
 `herdr`. Provider icons come from

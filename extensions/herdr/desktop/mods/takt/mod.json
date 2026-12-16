@@ -1,9 +1,11 @@
 {
   "title": "Takt",
-  "place": "right",
+  "place": "none",
+  "overlay": {"width": 360, "height": 170},
   "size": 354,
   "palette": [
     { "title": "Takt Accounts", "command": "pane.split", "args": { "direction": "right", "mod": "takt", "props": { "view": "accounts" } }, "words": "usage switch limits" },
-    { "title": "Takt Fleet", "command": "pane.split", "args": { "direction": "right", "mod": "takt", "props": { "view": "fleet" } }, "words": "jobs machines queue" }
+    { "title": "Takt Fleet", "command": "pane.split", "args": { "direction": "right", "mod": "takt", "props": { "view": "fleet" } }, "words": "jobs machines queue" },
+    { "title": "Takt Sidebar", "command": "mod.open", "args": { "name": "takt" }, "words": "add toggle remove dock shared layout" }
   ]
 }

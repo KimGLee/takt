@@ -13,6 +13,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"takt.now/takt/extensions/herdr/desktop"
 	"takt.now/takt/internal/accounts"
 	"takt.now/takt/internal/model"
 )
@@ -163,14 +164,14 @@ func TestHerdrEntryPoints(t *testing.T) {
 	if err := toml.Unmarshal(manifest, &plugin); err != nil {
 		t.Fatal(err)
 	}
-	data, err := files.ReadFile("desktop/mods/takt/mod.json")
+	data, err := desktop.Files.ReadFile("mods/takt/mod.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(data, &mod); err != nil {
 		t.Fatal(err)
 	}
-	if plugin.ID != "takt" || len(plugin.Panes) != len(views) || len(mod.Palette) != len(views) {
+	if plugin.ID != "takt" || len(plugin.Panes) != len(views) || len(mod.Palette) != len(views)+1 || mod.Palette[len(views)].Command != "mod.open" {
 		t.Fatal(plugin, mod)
 	}
 	for i, view := range views {
@@ -223,7 +224,7 @@ func TestBundleUpgrade(t *testing.T) {
 	old := fstest.MapFS{"main.js": &fstest.MapFile{Data: []byte("old")}}
 	updated := fstest.MapFS{"main.js": &fstest.MapFile{Data: []byte("updated")}}
 	for _, src := range []fs.FS{old, updated} {
-		if err := syncBundle(dir, src, true, nil); err != nil {
+		if err := desktop.SyncBundle(dir, src, true, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -234,10 +235,10 @@ func TestBundleUpgrade(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "notes"), []byte("mine"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncBundle(dir, updated, false, nil); err != nil {
+	if err := desktop.SyncBundle(dir, updated, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncBundle(dir, updated, true, nil); err != nil {
+	if err := desktop.SyncBundle(dir, updated, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "notes")); err != nil || string(b) != "mine" {

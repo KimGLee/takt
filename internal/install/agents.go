@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"takt.now/takt/extensions/herdr/desktop"
 )
 
 // Teaching this machine's coding agents to use Takt: every install path
@@ -148,6 +150,9 @@ func (s AgentSetup) Summary() string {
 // adds the hooks once.
 func SetupAgents(home, takt string) (AgentSetup, error) {
 	res, err := InstallAgents(home, takt, AgentInstall{})
+	if panelErr := desktop.Ensure(home); panelErr != nil {
+		res.Notes = append(res.Notes, "Herdr desktop: "+panelErr.Error())
+	}
 	if launchErr := InstallLaunchers(home, takt); launchErr != nil {
 		res.Notes = append(res.Notes, "could not prepare automatic agent sessions: "+launchErr.Error())
 	} else {

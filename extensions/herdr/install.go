@@ -1,8 +1,6 @@
 package panel
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -11,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"takt.now/takt/extensions/herdr/desktop"
 )
 
-//go:embed desktop/mods/takt/main.js desktop/mods/takt/mod.json desktop/mods/takt/mark-*.svg tui/herdr-plugin.toml
+//go:embed tui/herdr-plugin.toml
 var files embed.FS
 
 func Configure(target string, install bool) error {
@@ -38,26 +38,28 @@ func Configure(target string, install bool) error {
 }
 
 func configure(kind string, install bool) error {
-	var path string
-	source := "desktop/mods/takt"
 	if kind == "desktop" {
-		base := os.Getenv("HERDR_APP_HOME")
-		if base == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return err
-			}
-			base = filepath.Join(home, ".config", "herdr-app")
-		}
-		path = filepath.Join(base, "mods", "takt")
-	} else {
-		base, err := os.UserConfigDir()
+		home, err := os.UserHomeDir()
 		if err != nil {
 			return err
 		}
-		path = filepath.Join(base, "takt", "herdr-tui")
-		source = "tui"
+		path, err := desktop.Configure(home, install)
+		if err != nil {
+			return err
+		}
+		if install {
+			fmt.Printf("Installed Takt for Herdr desktop in %s\n", path)
+		} else {
+			fmt.Println("Removed Takt for Herdr desktop")
+		}
+		return nil
 	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(base, "takt", "herdr-tui")
+	source := "tui"
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("need an absolute config folder")
 	}
@@ -65,20 +67,15 @@ func configure(kind string, install bool) error {
 	if err != nil {
 		return err
 	}
-	linked := false
-	if kind == "tui" {
-		existing, err := linkedPlugin()
-		if err != nil {
-			return err
-		}
-		if existing != "" {
-			if filepath.Clean(existing) != path {
-				return fmt.Errorf("a different Takt plugin is already linked at %s", existing)
-			}
-			linked = true
-		}
+	existing, err := linkedPlugin()
+	if err != nil {
+		return err
 	}
-	if err := syncBundle(path, bundle, install, func() error {
+	linked := existing != ""
+	if linked && filepath.Clean(existing) != path {
+		return fmt.Errorf("a different Takt plugin is already linked at %s", existing)
+	}
+	if err := desktop.SyncBundle(path, bundle, install, func() error {
 		if linked {
 			return plugin("unlink", "takt")
 		}
@@ -86,7 +83,7 @@ func configure(kind string, install bool) error {
 	}); err != nil {
 		return err
 	}
-	if install && kind == "tui" && !linked {
+	if install && !linked {
 		if err := plugin("link", path, "--enabled"); err != nil {
 			return err
 		}
@@ -132,127 +129,4 @@ func linkedPlugin() (string, error) {
 		}
 	}
 	return "", nil
-}
-
-// The digest tracks exactly which files this installer wrote. Refuse an
-// upgrade or removal if a user edited them or already has a mod by this name.
-const receipt = ".takt-installed"
-
-func owned(path string, src []fs.DirEntry) (bool, error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if !info.IsDir() {
-		return false, fmt.Errorf("not a folder: %s", path)
-	}
-
-	// Herdr writes editor support files into each mod. Ignore those when
-	// checking ownership so an uninstalled mod can be installed again.
-	marker := filepath.Join(path, receipt)
-	fi, err := os.Lstat(marker)
-	missing := errors.Is(err, os.ErrNotExist)
-	for _, entry := range src {
-		info, err := os.Lstat(filepath.Join(path, entry.Name()))
-		if missing && errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if missing || err != nil || !info.Mode().IsRegular() {
-			return false, fmt.Errorf("leaving existing files at %s untouched", path)
-		}
-	}
-	if missing {
-		return false, nil
-	}
-	if err != nil || !fi.Mode().IsRegular() {
-		return false, fmt.Errorf("unexpected installer receipt at %s", path)
-	}
-	digest, err := digestFiles(os.DirFS(path), src)
-	got, readErr := os.ReadFile(marker)
-	if err != nil || readErr != nil || !bytes.Equal(got, digest) {
-		return false, fmt.Errorf("leaving edited files at %s untouched", path)
-	}
-	return true, nil
-}
-
-func syncBundle(path string, bundle fs.FS, install bool, unlink func() error) error {
-	src, err := fs.ReadDir(bundle, ".")
-	if err != nil {
-		return err
-	}
-	installed, err := owned(path, src)
-	if err != nil {
-		return err
-	}
-	if !install {
-		if unlink != nil {
-			if err := unlink(); err != nil {
-				return err
-			}
-		}
-		if !installed {
-			return nil
-		}
-		for _, e := range src {
-			if err := os.Remove(filepath.Join(path, e.Name())); err != nil {
-				return err
-			}
-		}
-		if err := os.Remove(filepath.Join(path, receipt)); err != nil {
-			return err
-		}
-		if rest, err := os.ReadDir(path); err != nil || len(rest) != 0 {
-			return err
-		}
-		return os.Remove(path)
-	}
-	digest, err := digestFiles(bundle, src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(path, 0700); err != nil {
-		return err
-	}
-	for _, e := range src {
-		b, err := fs.ReadFile(bundle, e.Name())
-		if err != nil {
-			return err
-		}
-		if err := writeAtomic(path, e.Name(), b); err != nil {
-			return err
-		}
-	}
-	return writeAtomic(path, receipt, digest)
-}
-
-func digestFiles(fsys fs.FS, entries []fs.DirEntry) ([]byte, error) {
-	h := sha256.New()
-	for _, entry := range entries {
-		name := entry.Name()
-		b, err := fs.ReadFile(fsys, name)
-		if err != nil {
-			return nil, err
-		}
-		fmt.Fprintf(h, "%s %x\n", name, sha256.Sum256(b))
-	}
-	return []byte(fmt.Sprintf("%x\n", h.Sum(nil))), nil
-}
-
-func writeAtomic(dir, name string, b []byte) error {
-	f, err := os.CreateTemp(dir, ".takt-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(b)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), filepath.Join(dir, name))
 }
