@@ -1,13 +1,13 @@
 <div class="tk-install{% if include.class %} {{ include.class }}{% endif %}" data-tabs>
-  <div class="tk-tabs" role="tablist">
-    <button type="button" role="tab" aria-selected="true" data-tab="linux" data-os="linux">Linux</button>
-    <button type="button" role="tab" aria-selected="false" data-tab="macos" data-os="macos">macOS</button>
-    <button type="button" role="tab" aria-selected="false" data-tab="windows" data-os="windows">Windows</button>
+  <div class="tk-tabs" role="tablist" aria-label="Operating system">
+    <button type="button" role="tab" aria-selected="true" id="tab-linux" aria-controls="cmd-linux" data-tab="linux" data-os="linux">Linux</button>
+    <button type="button" role="tab" aria-selected="false" id="tab-macos" aria-controls="cmd-macos" data-tab="macos" data-os="macos">macOS</button>
+    <button type="button" role="tab" aria-selected="false" id="tab-windows" aria-controls="cmd-windows" data-tab="windows" data-os="windows">Windows</button>
   </div>
   <div class="tk-cmd">
-    <code data-pane="linux">curl -fsSL https://takt.now/install | sh</code>
-    <code data-pane="macos" hidden>curl -fsSL https://takt.now/install | sh</code>
-    <code data-pane="windows" hidden>irm https://takt.now/install.ps1 | iex</code>
-    <button type="button" class="tk-copy">Copy</button>
+    <code role="tabpanel" id="cmd-linux" aria-labelledby="tab-linux" data-pane="linux">curl -fsSL https://takt.now/install | sh</code>
+    <code role="tabpanel" id="cmd-macos" aria-labelledby="tab-macos" data-pane="macos" hidden>curl -fsSL https://takt.now/install | sh</code>
+    <code role="tabpanel" id="cmd-windows" aria-labelledby="tab-windows" data-pane="windows" hidden>irm https://takt.now/install.ps1 | iex</code>
+    <button type="button" class="tk-copy" aria-live="polite">Copy</button>
   </div>
 </div>

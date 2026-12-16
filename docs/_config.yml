@@ -158,11 +158,20 @@ jekyll_vitepress:
     scroll_offset: 134
   versions:
     next: true
-    # Files every release is built with, whatever its own copy holds, so
-    # the released docs at / get the current homepage hero, link preview, analytics and
-    # the privacy page that describes them.
+    # Publish the current homepage with the stable docs too. The presence
+    # of the Herdr guide determines whether to show preview labels.
     overlay:
       - index.md
+      - _includes/takt/home.html
+      - _includes/takt/screenshot.html
+      - _includes/takt/install_box.html
+      - _data/home_jobs.yml
+      - assets/css/takt.css
+      - assets/js/takt-tabs.js
+      - assets/images/stable-light.webp
+      - assets/images/stable-dark.webp
+      - assets/images/herdr-light.png
+      - assets/images/herdr-dark.png
       - _plugins/social_image.rb
       - assets/images/og.png
       - _includes/jekyll_vitepress/head_end.html

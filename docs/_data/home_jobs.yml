@@ -1,0 +1,15 @@
+- id: ios
+  command: takt run --feature xcode -- xcodebuild build
+  machine: mac-mini
+  runner: macOS · Xcode
+  result: Build succeeded
+- id: gpu
+  command: takt run --feature cuda -- pytest tests/gpu
+  machine: workstation
+  runner: Linux · CUDA
+  result: GPU tests passed
+- id: windows
+  command: takt run --feature windows -- cargo test
+  machine: windows-pc
+  runner: Windows · Rust
+  result: Tests passed

@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Check a Jekyll homepage after building the stable overlay or /next/."""
+from html.parser import HTMLParser
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+
+
+class Home(HTMLParser):
+    def __init__(self, path):
+        super().__init__()
+        self.tags = []
+        self.feed(path.read_text(encoding="utf-8"))
+
+    def handle_starttag(self, name, attrs):
+        self.tags.append((name, dict(attrs)))
+
+
+def check(root):
+    tags = Home(root / "index.html").tags
+    assert sum(name == "h1" for name, _ in tags) == 1, "Expected one headline"
+    canonical, = [a["href"] for name, a in tags if name == "link" and a.get("rel") == "canonical"]
+    base = urlsplit(canonical).path
+    ids = {a["id"] for _, a in tags if "id" in a}
+    preview = not (root / "herdr-panels/index.html").exists()
+    guide = "/next/herdr-panels/" if preview else base + "herdr-panels/"
+    assert any(a.get("href") == guide for _, a in tags), guide
+    for name, attrs in tags:
+        if "data-tab" in attrs:
+            assert attrs["aria-controls"] in ids, attrs
+        url = attrs.get("src") or attrs.get("href", "")
+        if url.startswith("#") and len(url) > 1:
+            assert url[1:] in ids, url
+        if name in ("img", "script", "link") and url.startswith("/") and not url.startswith("//"):
+            path = urlsplit(url).path
+            assert path.startswith(base) and (root / path.removeprefix(base)).is_file(), url
+    print(f"Checked {canonical}")
+
+
+for directory in sys.argv[1:] or ["docs/_site"]:
+    check(Path(directory))
