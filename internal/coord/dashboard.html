@@ -1083,7 +1083,8 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
 .lane, .queue-col, #log-list, #compact { container-type: inline-size; }
 .lane { padding: 10px 0; }
 .lane-head { flex-wrap: nowrap; gap: 8px; margin: 0; min-height: 28px; }
-.lane-id { flex: 1; align-items: center; }
+.lane-id { flex: 0 1 auto; max-width: 36%; align-items: center; }
+.lane-head:not(:has(.fleet-figures[data-stats])) .lane-id { max-width: 100%; }
 .lane-id > .dot { margin: 0; flex: none; }
 .lane-name, .fleet-line:not(.expanded) :is(.jrow-name,.jrow-who) {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1100,6 +1101,8 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
   display: flex; gap: 16px; align-items: center; cursor: pointer;
   font: 500 11px/1.4 "JetBrains Mono", monospace; color: var(--muted);
 }
+.fleet-figures { margin-left: auto; }
+.fleet-figures[data-stats] { container: readings / inline-size; flex: 1; justify-content: flex-end; }
 .fleet-figures:hover { color: var(--text); }
 .fleet-figures span { display: flex; gap: 5px; align-items: center; white-space: nowrap; }
 .fleet-figures b { color: var(--text); font-weight: 500; }
@@ -1128,18 +1131,35 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
 }
 .fleet-line.expanded :is(.jrow-name,.jrow-who) { overflow-wrap: anywhere; }
 @container (max-width: 799px) {
-  .fleet-figures .optional { display: none; }
+  .fleet-figures { gap: 8px; }
 }
 @container (max-width: 659px) {
-  .fleet-line:not(.expanded) :is(.jrow-who,.jsize) { display: none; }
+  .fleet-line:not(.expanded) .jrow-who { flex-basis: min(112px, 22cqi); }
+  .fleet-line:not(.expanded) .jsize { min-width: 0; font-size: 11px; }
+  .fleet-line:not(.expanded) .jrow-meta { gap: 6px; }
   .fleet-line:not(.expanded) :is(.jrow-why,.q-why,.jrow-stall) { display: none; }
   .fleet-line:not(.expanded,.log-row,.q-item) .jrow-meta:has(.jrow-why,.jrow-stall)::before { content: "!"; color: var(--amber); }
-  .fleet-figures { gap: 10px; }
+
   .fleet-line.q-item:not(.expanded) .q-why { display: block; max-width: 32cqi; color: var(--muted); }
 }
-@container (max-width: 449px) { .fleet-figures .oma-graph { display: none; } }
-@container (max-width: 409px) { .fleet-figures .gpu { display: none; } }
-@container (max-width: 299px) { .fleet-figures .mem { display: none; } }
+@container (max-width: 509px) {
+  .fleet-line:not(.expanded,.short-title) .jrow-who { display: none; }
+}
+@container (max-width: 399px) {
+  .fleet-line:not(.expanded,.short-title) .jsize { display: none; }
+}
+@container (max-width: 329px) {
+  .fleet-line:not(.expanded) .jrow-who { display: none; }
+}
+@container (max-width: 269px) {
+  .fleet-line:not(.expanded) .jsize { display: none; }
+}
+@container readings (max-width: 559px) { .fleet-figures .optional:last-child { display: none; } }
+@container readings (max-width: 439px) { .fleet-figures .optional { display: none; } }
+@container readings (max-width: 309px) { .fleet-figures .oma-graph { width: 21px; } }
+@container readings (max-width: 254px) { .fleet-figures .gpu { display: none; } }
+@container readings (max-width: 169px) { .fleet-figures .mem { display: none; } }
+@container readings (max-width: 85px) { .fleet-figures .oma-graph { display: none; } }
 </style>
 </head>
 <body>
@@ -2138,12 +2158,12 @@ function gpuCapTags(g) {
 
 // Keep a single reading per resource in the header. Telemetry history
 // belongs to GPU 0, so never draw it against a different GPU's load.
-function fleetFigures(m, count) {
+function fleetFigures(m) {
   const {st, off, asleep, paused, offLabel} = machineState(m);
   const title = [machineLabel(m), osLabel(m)];
   if (offLabel) title.push(offLabel);
   if (asleep) title.push('asleep since ' + fmtHHMM(m.asleep_since) + (m.lid_closed ? ' (lid closed)' : m.wake_failures >= 3 ? " · won't wake" : ''));
-  const status = off ? 'Off' : asleep || st === 'asleep' ? 'Asleep' : paused ? 'jobs off' : st !== 'ready' ? st : !count ? 'Idle' : '';
+  const status = off ? 'Off' : asleep || st === 'asleep' ? 'Asleep' : paused ? 'jobs off' : st !== 'ready' ? st : '';
   const live = m.online && !status;
   const h = m.history || [], t = m.telemetry || {};
   function metric(cls, name, value, samples, colors) {
@@ -2619,7 +2639,7 @@ function jobRow(j, o) {
   const pcls = prioCls[j.priority] || 'p1';
   const exp = expandedJobs.has(j.id);
   const who = whoLine(j);
-  return `<div title="${esc([prioCode[j.priority], cleanName(j), j.wait_reason].filter(Boolean).join(' · '))}" class="jrow fleet-line ${pcls}${o.cls ? ' ' + o.cls : ''}${exp ? ' expanded' : ''}" data-job-id="${esc(j.id)}" tabindex="0" role="button" aria-expanded="${exp}">
+  return `<div title="${esc([prioCode[j.priority], cleanName(j), j.wait_reason].filter(Boolean).join(' · '))}" class="jrow fleet-line ${cleanName(j).length <= 16 ? 'short-title ' : ''}${pcls}${o.cls ? ' ' + o.cls : ''}${exp ? ' expanded' : ''}" data-job-id="${esc(j.id)}" tabindex="0" role="button" aria-expanded="${exp}">
     <div class="jrow-main">
       <span class="prio ${pcls}" title="${esc(prioHelp[j.priority] || '')}">${prioCode[j.priority] || 'P1'}</span>
       <span class="jrow-name">${esc(cleanName(j))}</span>
@@ -3419,7 +3439,7 @@ function render(st) {
         <span class="dot ${dotClass}"></span>
         <span class="lane-name" title="${esc(machineLabel(m))}">${esc(m.name)}</span>
       </div>
-      ${fleetFigures(m, mRun.length)}${machineCtls(m)}`);
+      ${fleetFigures(m)}${machineCtls(m)}`);
 
     let menuEl = laneEl.querySelector('.menu-slot');
     if (!menuEl) {

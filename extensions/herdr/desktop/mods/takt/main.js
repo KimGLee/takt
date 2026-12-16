@@ -61,20 +61,32 @@ function jobInfo(j) {
 }
 
 // Use the row's available width. A wide dashboard can still have a narrow queue.
+function jobColumns(j, width) {
+  // Leave room for the title and elapsed time. Shrink long titles on
+  // wider rows so one verbose job cannot hide all its resource readings.
+  const title = Math.min(196, Math.max(50, j.title.length * 7));
+  let room = width - title - (j.hint ? 90 : 30) - (j.kind === "recent" ? 64 : 0);
+  const size = j.kind !== "queue" && !j.warning && room >= 120;
+  if (size) room -= 120;
+  else if (j.warning || j.kind === "queue") room -= Math.min(200,width*.35);
+  return {size, owner: room >= 82 ? Math.min(140,room-10) : 0};
+}
+
 function jobCard(j, width, t) {
+  const columns = jobColumns(j, width);
   const recent = j.kind === "recent";
   const line = h_flex().flex_1().min_w(0).items_center().h(32).gap(10).px(10)
     .rounded(6).bg(t.dark ? "#ffffff0b" : "#0000000a").hover(s => s.bg(t.hover)).tooltip(jobInfo(j).join("\n"))
     .child(label(j.title).flex_1().font_medium());
-  if (width >= 660) line.child(label(j.who || "").w(140).text_size(12).text_color(t.muted));
+  if (columns.owner) line.child(label(j.who || "").w(columns.owner).text_size(12).text_color(t.muted));
   if (recent) line.child(label(j.badge).text_size(11).text_color(j.badge === "done" ? t.green : t.amber));
   if (j.kind === "queue") {
     const why = (j.wait_short || j.warning || "").replace(/^(waits for|waiting for) /i,"");
     if (why) line.child(label(why).max_w(Math.min(190,width*.32)).text_size(11).text_color(t.muted));
   } else if (j.warning) line.child(label(width >= 560 ? j.warning : "!").max_w(160).text_color(t.amber));
-  else if (width >= 660) {
-    line.child(mono(j.memory ? +(j.cpu || 0).toFixed(1) + (j.cpu === 1 ? " core" : " cores") : "shared").w(74).text_right().text_color(t.muted))
-      .child(mono(j.memory ? memory(j.memory) : "").w(50).text_right().text_color(t.muted));
+  else if (columns.size) {
+    line.child(mono(j.memory ? +(j.cpu || 0).toFixed(1) + (j.cpu === 1 ? " core" : " cores") : "shared").w(65).text_right().text_color(t.muted))
+      .child(mono(j.memory ? memory(j.memory) : "").w(40).text_right().text_color(t.muted));
   }
   if (j.hint) line.child(mono(j.hint.replace(/^wait /,"")).flex_none().w(51).text_right().text_color(t.muted));
   return div().relative().flex_none().rounded(6).overflow_hidden()
@@ -154,8 +166,8 @@ function vramBar(card, index, count, width, t) {
   return width <= 640 ? v_flex().gap(2).child(row).child(text.ml(64)) : row.child(text);
 }
 
-function spark(stat, t) {
-  const samples = stat.samples || [];
+function spark(stat, t, compact) {
+  const samples = (stat.samples || []).slice(compact ? -11 : -20);
   const scale = ["DSK","NET"].includes(stat.name) ? Math.max(1,...samples.map(([a,b]) => a+b)) : 100;
   const chart = h_flex().items_end().gap(1).flex_none().h(15);
   const height = n => Math.max(0, Math.min(15, Math.round(15*n/scale)));
@@ -167,12 +179,16 @@ function spark(stat, t) {
   return samples.length ? chart : div().h(1).w(28).bg(t.border);
 }
 
-function summaryStats(stats, width) {
+function statSpace(width, name) {
+  return width - 58 - Math.min(name.length * 8, width * .32);
+}
+
+function summaryStats(stats, room) {
   const selected = [];
   for (const name of ["CPU","MEM","GPU","DSK","NET"]) {
     const choices = stats.filter(s => s.name === name);
     if (!choices.length) continue;
-    if (selected.length >= (width < 300 ? 1 : width < 410 ? 2 : width < 800 ? 3 : 5)) break;
+    if (selected.length >= (room < 155 ? 1 : room < 242 ? 2 : room < 440 ? 3 : room < 580 ? 4 : 5)) break;
     selected.push(choices.reduce((a,b) => parseFloat(b.value) > parseFloat(a.value) ? b : a));
   }
   return selected;
@@ -230,12 +246,15 @@ function lane(panel, machine, jobs, width, t) {
     })
     .child(div().flex_none().size(8).rounded(4).bg(machine.highlight ? t.green : h?.readiness?.length ? t.amber : t.muted))
     .child(label(machine.title).flex_1().font_semibold().text_size(14));
-  if (machine.highlight && jobs.length && machine.stats?.length) {
-    for (const stat of summaryStats(machine.stats || [], width)) {
+  if (machine.highlight && machine.stats?.length) {
+    const room = statSpace(width, machine.title);
+    const stats = summaryStats(machine.stats, room);
+    const compact = room < stats.length * 105;
+    for (const stat of stats) {
       const value = stat.value.split(" · ")[0];
       title.child(h_flex().flex_none().gap(4).items_center().tooltip([stat.name,stat.value,stat.hint].filter(Boolean).join(" · "))
         .child(label(stat.name).text_size(10).text_color(t.muted))
-        .when(width >= 440, el => el.child(spark(stat,t))).child(mono(value)));
+        .when(room >= stats.length * 80, el => el.child(spark(stat,t,compact))).child(mono(value)));
     }
   } else {
     title.child(label(machine.highlight ? jobs.length ? "Running" : "Idle" : machine.badge).text_size(12).text_color(h?.readiness?.length ? t.amber : t.muted));

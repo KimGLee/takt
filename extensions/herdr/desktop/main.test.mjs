@@ -36,7 +36,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, jobInfo };", { context });
+  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, statSpace, jobColumns, jobInfo };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -239,7 +239,7 @@ test("small fleets open the log once and respect a manual collapse", async () =>
 test("Fleet keeps one reading per resource and the busiest GPU", async () => {
   const { helpers } = await setup();
   const stats = ["CPU","MEM","GPU","GPU","DSK","NET"].map((name,i) => ({name,value:i+"%"}));
-  assert.deepEqual(Array.from(helpers.summaryStats(stats, 472), s => s.value), ["0%","1%","3%"]);
+  assert.deepEqual(Array.from(helpers.summaryStats(stats, helpers.statSpace(360,"flow")), s => s.value), ["0%","1%","3%"]);
   assert.deepEqual(Array.from(helpers.summaryStats(stats, 980), s => s.name), ["CPU","MEM","GPU","DSK","NET"]);
 });
 
@@ -250,4 +250,16 @@ test("Fleet counts machine events separately and preserves full job details", as
   assert.equal(helpers.logSummary(results, results, "failed"), "50 failed of the last 50 jobs · 3 events");
   const info = helpers.jobInfo({title:"Build", priority:"P1", tags:["cuda"], warning:"Needs 14G of GPU memory", facts:["worker"]});
   assert.deepEqual(Array.from(info), ["Build","P1 · cuda","Needs 14G of GPU memory","worker"]);
+});
+
+test("short names make space for more Fleet readings and job details", async () => {
+  const {helpers: h} = await setup();
+  const stats = ["CPU","MEM","GPU"].map(name => ({name,value:"1%"}));
+  assert.equal(h.summaryStats(stats,h.statSpace(360,"long-host-name")).length,2);
+  assert.ok(h.statSpace(322,"flow") >= 210);
+  const j = {title:"Build", hint:"4m"};
+  assert.ok(h.jobColumns(j,322).size);
+  assert.ok(h.jobColumns(j,354).owner);
+  assert.equal(h.jobColumns({...j,title:"long".repeat(12)},322).size,false);
+  assert.ok(h.jobColumns({...j,title:"long".repeat(12)},472).size);
 });
