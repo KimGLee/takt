@@ -139,14 +139,15 @@
   function fit() {
     panel.style.transform = '';
     if (!wide.matches || !current || current.parentNode !== panel) return;
-    var top = parseFloat(getComputedStyle(panel).top) || 0;
-    var room = window.innerHeight - top - 12;
+    // Cap the sticky box too, so it stays pinned through the last scene.
+    var room = parseFloat(getComputedStyle(panel).maxHeight);
     var h = current.offsetHeight;
     if (h > room) panel.style.transform = 'scale(' + (room / h).toFixed(4) + ')';
   }
   window.addEventListener('resize', fit);
   // The job rows can make the active scene taller as it plays.
-  new ResizeObserver(fit).observe(panel);
+  var sizes = new ResizeObserver(fit);
+  scenes.forEach(function (fig) { sizes.observe(fig); });
 
   // Desktop: the scene follows the section whose heading has passed a line a
   // third of the way down the viewport. Switching needs the heading to clear

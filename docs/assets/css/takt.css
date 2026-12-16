@@ -205,6 +205,7 @@
 .tk-sub { margin: 24px auto 0; max-width: 40em; color: var(--tk-muted); font-size: 19px; line-height: 1.55; }
 
 /* The story: a pinned panel on the left, prose on the right. */
+.tk { --tk-nav-bottom: calc(var(--vp-layout-top-height, 0px) + var(--vp-nav-height, 64px)); }
 .tk-story { margin-top: 96px; }
 .tk-pin { display: none; }
 .tk-prose section { padding: 8px 0 56px; }
@@ -227,7 +228,11 @@
   .tk.js .tk-story { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 64px; }
   .tk.js .tk-pin { display: block; }
   .tk:not(.js) .tk-story { max-width: 760px; margin-left: auto; margin-right: auto; }
-  .tk-panel { position: sticky; top: calc(var(--vp-nav-height, 64px) + 20px); }
+  .tk-panel {
+    position: sticky;
+    top: calc(var(--tk-nav-bottom) + 16px);
+    max-height: calc(100vh - var(--tk-nav-bottom) - 28px);
+  }
   .tk.js .tk-panel .tk-scene { display: none; }
   .tk.js .tk-panel .tk-scene.active { display: block; }
   .tk.js .tk-prose section { min-height: 72vh; padding: 24px 0 40px; }
@@ -321,7 +326,7 @@
 .tk .VPMetricButton { text-decoration: none; }
 .tk .tk-shot a { display: block; cursor: zoom-in; }
 .tk-shot:focus-within { outline: 2px solid var(--tk-accent-text); }
-.tk :is(section,header) { scroll-margin-top: 76px; }
+.tk :is(section,header) { scroll-margin-top: calc(var(--tk-nav-bottom) + 16px); }
 .tk-prose p code { white-space: normal; overflow-wrap: anywhere; }
 .tk-didnt-end { text-align:center; margin:60px auto 0; }
 .tk-faq p { color:var(--tk-soft); }
