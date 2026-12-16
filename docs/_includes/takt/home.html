@@ -2,8 +2,8 @@
 <header class="tk-hero" id="install">
   <img class="tk-mark light-only" src="{{ '/assets/images/mark-light.svg' | relative_url }}" alt="" width="72" height="72">
   <img class="tk-mark dark-only" src="{{ '/assets/images/mark-dark.svg' | relative_url }}" alt="" width="72" height="72">
-  <h1>Run more coding agents.<br>Keep your laptop&nbsp;fast.</h1>
-  <p class="tk-sub">Claude Code and Codex can start more builds and tests in a minute than your laptop can handle. Takt queues them, runs what fits and sends the rest to other computers you own.</p>
+  <h1>Run more coding agents.<br>Keep your computer&nbsp;fast.</h1>
+  <p class="tk-sub">Claude Code and Codex can start more builds and tests in a minute than your computer can handle. Takt queues them, runs what fits and sends the rest to other computers you own.</p>
 
   {% include takt/install_box.html %}
   <p class="tk-star">{% include github_star_button.html show_count=true %}{% include github_sponsor_button.html %}</p>
@@ -14,45 +14,19 @@
   {%- endif %}
 </header>
 
-<div class="tk-story">
+<div class="tk-story" data-dashboard="{{ '/assets/dashboard-demo.html' | relative_url }}">
 <div class="tk-pin"><div class="tk-panel"></div></div>
 <div class="tk-prose">
 
 <section id="fleet" data-scene="fleet">
   <figure class="tk-scene" data-title="5 agents, 4 hosts">
     <div class="tk-term">
-      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">agent 1 $</span> <span class="t">takt run --name "cli: tests" -- cargo test</span></p>
-      <p class="step cmd" data-seq="3" data-d="150"><span class="ps">agent 2 $</span> <span class="t">takt run --name "release: checks" --priority P0 -- bin/release-check</span></p>
-      <p class="step cmd" data-seq="5" data-d="150"><span class="ps">agent 3 $</span> <span class="t">takt run --name "ios: tests" --feature xcode -- xcodebuild test</span></p>
-      <p class="step cmd" data-seq="7" data-d="150"><span class="ps">agent 4 $</span> <span class="t">takt run --name "web: bench" --priority P2 -- npm run bench</span></p>
-      <p class="step cmd" data-seq="9" data-d="150"><span class="ps">agent 5 $</span> <span class="t">takt run --name "ios: ui tests" --feature xcode -- xcodebuild test -scheme UITests</span></p>
-      <p class="step res flip" data-f="mac" data-seq="11" data-d="2200"><span class="ps">agent 3 $</span> takt: 20261201-143601-0b7d22e8 done (exit 0; used 5.4G of 8G asked, 3.6 of 4 cores, 1m51s, [checkout 1.2s, run 1m48s] on mac-mini)</p>
-    </div>
-    <div class="tk-lanes">
-      <div class="tk-dash-sum"><span><b data-running>4</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>2s</b></span></div>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot"></i><b>workstation</b></div>
-        <div class="lane-stats" data-machine='{"name":"workstation","os":"linux","cores":24,"mem_total_mb":65536,"free_disk_gb":612,"gpus":[{"vendor":"nvidia","model":"GeForce RTX 4090","mem_mb":24576,"caps":["cuda","nvenc","vulkan","opengl"],"util_known":true}],"base":{"cpu":9,"mem":47000,"gpu":4,"vram":1500,"dr":300000,"dw":600000,"rx":60000,"tx":20000}}'></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="2" data-d="150" style="--w:24.2%"></i><i class="keep" style="--w:17.5%"></i></span><em><span class="until" data-u="ws">jobs use <b>0.0</b> of 24 cores</span><span class="step flip" data-f="ws" data-seq="2" data-d="0">jobs use <b>5.8</b> of 24 cores</span></em></div>
-        <p class="job p1 step" data-seq="2" data-d="0" data-load='{"cpu":24,"mem":6656,"dr":2000000,"dw":9000000}'><span class="tk-priority">P1 </span>cli: tests<em>5.8 cores 6.5G</em></p>
-      </div>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-seq="4" data-d="150" style="--w:30.8%"></i><i class="keep" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip" data-f="bb" data-seq="4" data-d="0">jobs use <b>3.7</b> of 12 cores</span></em></div>
-        <p class="job p0 step" data-seq="4" data-d="0"><span class="tk-priority">P0 </span>release: checks<em>3.7 cores 2.9G</em></p>
-      </div>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot"></i><b>mac-mini</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:40%"></i></span><em><span class="until" data-u="mm"><b>0</b> of 10 cores reserved · 3% busy</span><span class="step flip" data-f="mm" data-seq="6" data-d="0"><b>4</b> of 10 cores reserved · 38% busy</span></em></div>
-        <p class="job p1 step until" data-u="mac" data-seq="6" data-d="0"><span class="tk-priority">P1 </span>ios: tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
-        <p class="job p1 step" data-seq="12" data-d="400"><span class="tk-priority">P1 </span>ios: ui tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
-      </div>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot"></i><b>vps-1</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p2 step" data-seq="8" data-d="150" style="--w:47.5%"></i><i class="keep" style="--w:3.75%"></i></span><em><span class="until" data-u="vps">jobs use <b>0.0</b> of 8 cores</span><span class="step flip" data-f="vps" data-seq="8" data-d="0">jobs use <b>3.8</b> of 8 cores</span></em></div>
-        <p class="job p2 step" data-seq="8" data-d="0"><span class="tk-priority">P2 </span>web: bench<em>3.8 cores 2.2G</em></p>
-      </div>
-      <div class="tk-queue-slot"><p class="tk-q p1 step until" data-u="mac" data-seq="10" data-d="200"><span class="tk-priority">P1 </span>ios: ui tests <em>Xcode on mac-mini</em></p></div>
+      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">agent 1 $</span> <span class="t">takt run --name "CLI tests" -- cargo test</span></p>
+      <p class="step cmd" data-seq="3" data-d="150"><span class="ps">agent 2 $</span> <span class="t">takt run --name "Release checks" --priority P0 -- bin/release-check</span></p>
+      <p class="step cmd" data-seq="5" data-d="150"><span class="ps">agent 3 $</span> <span class="t">takt run --name "iOS tests" --feature xcode -- xcodebuild test</span></p>
+      <p class="step cmd" data-seq="7" data-d="150"><span class="ps">agent 4 $</span> <span class="t">takt run --name "Web benchmark" --priority P2 -- npm run bench</span></p>
+      <p class="step cmd" data-seq="9" data-d="150"><span class="ps">agent 5 $</span> <span class="t">takt run --name "iOS UI tests" --feature xcode -- xcodebuild test -scheme UITests</span></p>
+      <p class="step res" data-seq="11" data-d="2200"><span class="ps">agent 3 $</span> takt: 20261201-143601-0b7d22e8 done (exit 0; used 5.4G of 8G asked, 3.6 of 4 cores, 1m51s, [checkout 1.2s, run 1m48s] on mac-mini)</p>
     </div>
     <figcaption>Five agents submit work to four machines. The fifth waits for the Mac and starts when the first iOS run ends. Machine stats follow <a href="https://github.com/crmne/omastats" target="_blank" rel="noreferrer">OmaStats</a>.</figcaption>
   </figure>
@@ -72,30 +46,11 @@
       <p class="step dim" data-seq="2" data-d="500">takt: installing Takt on vps-1 for the whole machine (sudo there asks for your password once) and joining it as vps-1…</p>
       <p class="step res" data-seq="3" data-d="1600">takt: vps-1 joined; it runs jobs now</p>
       <p class="step dim" data-seq="3" data-d="100">  can run: linux, amd64, docker (8 cores, 16 GB)</p>
-      <p class="step cmd" data-seq="5" data-d="700"><span class="ps">workstation $</span> <span class="t">takt run --name "cli: windows" --feature windows -- cargo test</span></p>
-      <p class="step cmd" data-seq="7" data-d="300"><span class="ps">workstation $</span> <span class="t">takt run --name "ios: tests" --feature xcode -- xcodebuild test</span></p>
-      <p class="step cmd" data-seq="9" data-d="300"><span class="ps">workstation $</span> <span class="t">takt run --name "api: tests" -- go test ./...</span></p>
+      <p class="step cmd" data-seq="5" data-d="700"><span class="ps">workstation $</span> <span class="t">takt run --name "Windows tests" --feature windows -- cargo test</span></p>
+      <p class="step cmd" data-seq="7" data-d="300"><span class="ps">workstation $</span> <span class="t">takt run --name "iOS tests" --feature xcode -- xcodebuild test</span></p>
+      <p class="step cmd" data-seq="9" data-d="300"><span class="ps">workstation $</span> <span class="t">takt run --name "API tests" -- go test ./...</span></p>
     </div>
-    <div class="tk-lanes">
-      <div class="tk-dash-sum"><span><b data-running>2</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>3s</b></span></div>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="6" data-d="150" style="--w:33.3%"></i><i class="keep until" data-u="bb" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip" data-f="bb" data-seq="6" data-d="0"><b>4</b> of 12 cores reserved · 34% busy</span></em></div>
-        <p class="job p1 step" data-seq="6" data-d="0"><span class="tk-priority">P1 </span>cli: windows<span class="vm">Windows VM</span><em>4 cores 8G</em></p>
-      </div>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot"></i><b>mac-mini</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="8" data-d="150" style="--w:40%"></i></span><em><span class="until" data-u="mm"><b>0</b> of 10 cores reserved · 3% busy</span><span class="step flip" data-f="mm" data-seq="8" data-d="0"><b>4</b> of 10 cores reserved · 38% busy</span></em></div>
-        <p class="job p1 step" data-seq="8" data-d="0"><span class="tk-priority">P1 </span>ios: tests<span class="vm">macOS VM</span><em>4 cores 8G</em></p>
-      </div>
-      <div class="tk-lane step" data-seq="4" data-d="300">
-        <div class="tk-lh"><i class="dot"></i><b>vps-1</b></div>
-        <p class="tk-note">reached through an SSH tunnel from workstation (vps-1)</p>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step" data-seq="10" data-d="150" style="--w:38.75%"></i><i class="keep" style="--w:3.75%"></i></span><em><span class="until" data-u="vps">jobs use <b>0.0</b> of 8 cores</span><span class="step flip" data-f="vps" data-seq="10" data-d="0">jobs use <b>3.1</b> of 8 cores</span></em></div>
-        <p class="job p1 step" data-seq="10" data-d="0"><span class="tk-priority">P1 </span>api: tests<em>3.1 cores 1.1G</em></p>
-      </div>
-    </div>
-    <figcaption><code>takt join</code> installs Takt on the VPS over SSH and keeps a reverse SSH tunnel open to it, so you can use it without opening a port at home. This example uses preconfigured Windows and macOS VMs. The Linux tests run on the new VPS.</figcaption>
+    <figcaption><code>takt join</code> installs Takt on the VPS over SSH and keeps a reverse SSH tunnel open to it, so you can use it without opening a port at home. The Windows PC and Mac already have the tools they need. The Linux tests run on the new VPS.</figcaption>
   </figure>
   <h2>Every computer you own helps</h2>
   <p>You’re editing an iOS app on Linux. Your Mac mini has Xcode. Run <code>takt run --feature xcode -- xcodebuild test</code> and the Mac tests the code you’re editing, right down to the changes you haven’t committed. The output comes back to your Linux terminal.</p>
@@ -105,31 +60,7 @@
 
 <section data-scene="measure">
   <figure class="tk-scene" data-title="Memory use">
-    <div class="tk-lanes">
-      <div class="tk-lane step" data-d="300">
-        <p class="tk-qhead">Reserved sizes, added up<span>3 running · 2 waiting</span></p>
-        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-d="0" style="--w:33.33%"></i><i class="p1 step" data-d="0" style="--w:33.33%"></i><i class="p1 step" data-d="0" style="--w:33.33%"></i></span><em><b>12</b> of 12 cores reserved · 62% busy</em></div>
-        <div class="tk-al">MEM<span class="strip"><i class="p0 step" data-d="0" style="--w:31.25%"></i><i class="p1 step" data-d="0" style="--w:25%"></i><i class="p1 step" data-d="0" style="--w:31.25%"></i></span><em><b>28G</b> of 32G reserved · 19.3G free</em></div>
-        <p class="job p0"><span class="tk-priority">P0 </span>release: checks<em>4 cores 10G</em></p>
-        <p class="job p1"><span class="tk-priority">P1 </span>api: tests<em>4 cores 8G</em></p>
-        <p class="job p1"><span class="tk-priority">P1 </span>web: build<em>4 cores 10G</em></p>
-        <p class="tk-q p1"><span class="tk-priority">P1 </span>cli: tests <em>4 GB memory unreserved, needs 6 GB</em></p>
-        <p class="tk-q p2"><span class="tk-priority">P2 </span>web: bench <em>4 GB memory unreserved, needs 5 GB</em></p>
-      </div>
-      <div class="tk-lane step" data-d="1800">
-        <p class="tk-qhead">Measured use, as Takt counts<span>5 running · 0 waiting</span></p>
-        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p0 step" data-d="0" style="--w:21.7%"></i><i class="p1 step" data-d="0" style="--w:17.5%"></i><i class="p1 step" data-d="0" style="--w:19.2%"></i><i class="p1 step" data-d="0" style="--w:15.8%"></i><i class="p2 step" data-d="0" style="--w:12.5%"></i><i class="keep" style="--w:3.3%"></i></span><em>jobs use <b>10.4</b> of 12 cores · pressure 8%</em></div>
-        <div class="tk-al">MEM<span class="strip"><i class="p0 step" data-d="0" style="--w:10.6%"></i><i class="p1 step" data-d="0" style="--w:9.1%"></i><i class="p1 step" data-d="0" style="--w:14.4%"></i><i class="p1 step" data-d="0" style="--w:8.4%"></i><i class="p2 step" data-d="0" style="--w:5%"></i><i class="keep" style="--w:10.6%"></i></span><em>jobs use <b>15.2G</b> of their 28.6G</em></div>
-        <p class="job p0"><span class="tk-priority">P0 </span>release: checks<em>2.6 cores 3.4G</em></p>
-        <p class="job p1"><span class="tk-priority">P1 </span>api: tests<em>2.1 cores 2.9G</em></p>
-        <p class="job p1"><span class="tk-priority">P1 </span>web: build<em>2.3 cores 4.6G</em></p>
-        <p class="job p1"><span class="tk-priority">P1 </span>cli: tests<em>1.9 cores 2.7G</em></p>
-        <p class="job p2"><span class="tk-priority">P2 </span>web: bench<em>1.5 cores 1.6G</em></p>
-      </div>
-    </div>
-    <figcaption>One Linux machine, five jobs. The first three reserve 28 GB, leaving two waiting even with 19.3 GB free. When Takt counts measured use, all five fit.</figcaption>
+    <figcaption>The five jobs on this laptop asked for 39 GB in total. Together they’re using 15.2 GB.</figcaption>
   </figure>
   <h2>More fits on your laptop than you’d think</h2>
   <p>Three jobs have asked for 28 GB of RAM between them. They’re using 10.9 GB. If you went by what the agents asked for, two more jobs would have to wait.</p>
@@ -145,19 +76,10 @@
       <p class="step res" data-seq="2" data-d="150">  Agents:       Claude Code (skill + MCP), Codex (skill + MCP), Cursor (skill + MCP)</p>
       <p class="step" data-seq="3" data-d="1200"><span class="ag">&gt;</span> add rate limiting to the API</p>
       <p class="step" data-seq="4" data-d="900"><span class="ag">●</span> Limiter added. Running the tests through Takt.</p>
-      <p class="step" data-seq="5" data-d="600"><span class="ag">●</span> Bash(takt run --name "api: tests" --mem 3G -- go test ./...)</p>
+      <p class="step" data-seq="5" data-d="600"><span class="ag">●</span> Bash(takt run --name "API tests" --mem 3G -- go test ./...)</p>
       <p class="step dim" data-seq="7" data-d="1800">  ⎿  ok    example.com/api/http   2.011s</p>
-      <p class="step res flip" data-f="a1" data-seq="7" data-d="200">     takt: 20261201-145212-c09d4e71 done (exit 0; used 1.2G of 3G asked, 3.3 of 4 cores, 46s, [ship 0.2s, checkout 0.6s, run 45s] on build-box)</p>
+      <p class="step res" data-seq="7" data-d="200">     takt: 20261201-145212-c09d4e71 done (exit 0; used 1.2G of 3G asked, 3.3 of 4 cores, 46s, [ship 0.2s, checkout 0.6s, run 45s] on build-box)</p>
       <p class="step" data-seq="8" data-d="800"><span class="ag">●</span> Tests pass on build-box. They used 1.2G of the 3G I asked for, so I'll ask for 2G next time.</p>
-    </div>
-    <div class="tk-lanes">
-      <div class="tk-dash-sum"><span><b data-running>0</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>1s</b></span></div>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot"></i><b>build-box</b></div>
-        <div class="tk-al">CPU<span class="strip"><i class="p1 step until" data-u="a1" data-seq="6" data-d="150" style="--w:28.3%"></i><i class="keep" style="--w:3.3%"></i></span><em><span class="until" data-u="bb">jobs use <b>0.0</b> of 12 cores</span><span class="step flip until" data-f="bb" data-u="a1" data-seq="6" data-d="0">jobs use <b>3.4</b> of 12 cores</span><span class="step" data-seq="7" data-d="0">jobs use <b>0.0</b> of 12 cores</span></em></div>
-        <p class="job p1 step until" data-u="a1" data-seq="6" data-d="0"><span class="tk-priority">P1 </span>api: tests<em>3.4 cores 1.1G</em></p>
-        <p class="tk-chip ok step" data-seq="7" data-d="0">api: tests done</p>
-      </div>
     </div>
     <figcaption>The Go tests ran on build-box. They used 1.2 GB of the 3 GB requested.</figcaption>
   </figure>
@@ -170,22 +92,11 @@
 <section data-scene="wake">
   <figure class="tk-scene" data-title="Wake-on-LAN">
     <div class="tk-term">
-      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">~/src/video $</span> <span class="t">takt run --name "video: render" --feature nvenc -- script/render</span></p>
+      <p class="step cmd" data-seq="1" data-d="200"><span class="ps">~/src/video $</span> <span class="t">takt run --name "Video render" --feature nvenc -- script/render</span></p>
       <p class="step cmd" data-seq="5" data-d="3200"><span class="ps">gpu-box $</span> <span class="t">takt machine set gpu-box --interactive on</span></p>
-      <p class="step dim flip" data-f="int" data-seq="6" data-d="300">takt: gpu-box is in Interactive mode. Takt keeps 2 cores and 4 GB free for you there, and runs its jobs at the lowest priority, including the ones already running.</p>
+      <p class="step dim" data-seq="6" data-d="300">takt: gpu-box is in Interactive mode. Takt keeps 2 cores and 4 GB free for you there, and runs its jobs at the lowest priority, including the ones already running.</p>
     </div>
-    <div class="tk-lanes">
-      <div class="tk-dash-sum"><span><b data-running>1</b> running · <b data-queued>0</b> queued</span><span>wait p50 <b>41s</b></span></div>
-      <p class="tk-q p1 step until" data-u="wake" data-seq="2" data-d="300"><span class="tk-priority">P1 </span>video: render <em>waking gpu-box</em></p>
-      <div class="tk-lane">
-        <div class="tk-lh"><i class="dot asleep until" data-u="wake"></i><i class="dot step flip" data-f="wake" data-seq="3" data-d="2400"></i><b>gpu-box</b><span>Linux</span><span class="tag quiet until" data-u="wake">asleep since 03:12</span><span class="tag until" data-u="wake">Wake</span><span class="tag on">Auto-sleep</span><span class="tag step until" data-u="int" data-seq="3" data-d="0">Interactive</span><span class="tag on step" data-seq="6" data-d="0">Interactive</span><span class="tag">⋯</span></div>
-        <div class="lane-stats step" data-seq="3" data-d="0" data-warm="0" data-machine='{"name":"gpu-box","os":"linux","cores":16,"mem_total_mb":32768,"free_disk_gb":412,"gpus":[{"vendor":"nvidia","model":"GeForce RTX 3080","mem_mb":10240,"caps":["cuda","nvenc","vulkan","opengl"],"util_known":true}],"base":{"cpu":2,"mem":2600,"gpu":0,"vram":0,"dr":50000,"dw":80000,"rx":8000,"tx":4000}}'></div>
-        <div class="tk-al step" data-seq="4" data-d="300">CPU<span class="strip"><i class="p1" style="--w:43.75%"></i><i class="keep" style="--w:2%"></i><i class="keep step" data-seq="6" data-d="300" style="--w:12.5%"></i></span><em>jobs use <b>7.0</b> of 16 cores</em></div>
-        <div class="tk-al step" data-seq="4" data-d="0">MEM<span class="strip"><i class="p1" style="--w:30%"></i><i class="keep" style="--w:12.9%"></i><i class="keep step" data-seq="6" data-d="0" style="--w:7.5%"></i></span><em><span class="until" data-u="int">jobs use <b>9.6G</b> of their 27.9G</span><span class="step" data-seq="6" data-d="0">jobs use <b>9.6G</b> of their 25.5G</span></em></div>
-        <p class="job p1 step" data-seq="4" data-d="0" data-load='{"cpu":44,"mem":9830,"gpu":86,"vram":7400,"dr":40000000,"dw":25000000,"rx":300000,"tx":100000}'><span class="tk-priority">P1 </span>video: render<em>7.0 cores 9.6G</em></p>
-        <p class="tk-note step" data-seq="6" data-d="0">jobs here run at the lowest CPU and IO priority</p>
-      </div>
-    </div>
+    <span class="step" hidden data-seq="3" data-d="1700"></span>
     <figcaption>The only machine with the right GPU is asleep. Takt wakes it with Wake-on-LAN and starts the job there. Then someone sits down at it, and Takt keeps cores and memory free for them.</figcaption>
   </figure>
   <h2>Machines sleep, and wake for work</h2>
@@ -265,7 +176,6 @@
 
 <p class="tk-didnt-end"><a href="#install">Install Takt</a> · <a href="{{ '/first-job/' | relative_url }}">Run your first job</a> · <a href="https://github.com/crmne/takt">Source on GitHub</a></p>
 </div>
-<script src="{{ '/assets/js/takt-stats.js' | relative_url }}" defer></script>
 <script src="{{ '/assets/js/takt-tabs.js' | relative_url }}" defer></script>
 <script src="{{ '/assets/js/takt-home.js' | relative_url }}" defer></script>
 <script type="application/ld+json">

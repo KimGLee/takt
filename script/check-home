@@ -30,6 +30,15 @@ def check(root):
     if has_panels:
         guide = base + "herdr-panels/"
         assert any(a.get("href") == guide for _, a in tags), guide
+    dashboard = [a["data-dashboard"] for _, a in tags if "data-dashboard" in a]
+    if has_panels:
+        assert dashboard == [base + "assets/dashboard-demo.html"], dashboard
+        demo = (root / "assets/dashboard-demo.html").read_text(encoding="utf-8")
+        assert "connect-src 'none'" in demo and "new EventSource(" not in demo
+        assert "fetch('/api/status')" not in demo
+        assert "function render(st)" in demo and "function renderJobRow(" in demo
+        for scene in scenes:
+            assert f"scene === '{scene}'" in demo, scene
     for name, attrs in tags:
         if "data-tab" in attrs and (has_panels or "aria-controls" in attrs):
             assert attrs["aria-controls"] in ids, attrs

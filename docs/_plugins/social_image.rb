@@ -6,7 +6,7 @@ Jekyll::Hooks.register :site, :after_init do |site|
   seo = theme["seo"] ||= {}
   seo["image"] = {
     "path" => "/assets/images/og.png",
-    "alt" => "Takt job dashboard beside the headline “Run more coding agents. Keep your laptop fast.”",
+    "alt" => "Takt job dashboard beside the headline “Run more coding agents. Keep your computer fast.”",
     "width" => 1200,
     "height" => 630
   }

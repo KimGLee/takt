@@ -1,24 +1,48 @@
 // Takt home page: the scenes that replay what Takt prints.
 // A scene plays once, when it comes into view; seen again, it shows its last
-// frame. Without JavaScript, or with reduced motion, every scene shows its
-// last frame.
+// frame. Reduced motion shows the final state. Without JS the commands
+// and captions are still readable.
 (function () {
   var root = document.querySelector('.tk');
   if (!root) return;
 
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  root.classList.add('js');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var wide = window.matchMedia('(min-width: 1080px)');
   var panel = root.querySelector('.tk-panel');
   var sections = Array.prototype.slice.call(root.querySelectorAll('section[data-scene]'));
   var scenes = sections.map(function (s) { return s.querySelector('.tk-scene'); });
 
-  // Each scene: its [data-d] elements in document order, each shown data-d ms
-  // after the one before. A .cmd line types its command first.
-  scenes.forEach(function (fig) {
-    fig.querySelectorAll('.cmd .t').forEach(function (t) { t.dataset.text = t.textContent; });
+  // The frame runs the shipped dashboard with a synthetic status feed.
+  // A sandboxed document has an opaque origin. Send only a step and theme.
+  const frames = scenes.map((fig, i) => {
+    const frame = document.createElement('iframe');
+    frame.title = fig.dataset.title;
+    frame.sandbox = 'allow-scripts';
+    frame.tabIndex = -1;
+    frame.height = 440;
+    frame.src = root.querySelector('.tk-story').dataset.dashboard + '?scene=' + sections[i].dataset.scene;
+    frame.addEventListener('load', () => update(fig));
+    fig.insertBefore(frame, fig.querySelector('figcaption'));
+    return frame;
   });
+  function update(fig, step) {
+    if (step !== undefined) fig.dataset.step = step;
+    fig.querySelector('iframe').contentWindow?.postMessage({
+      step: Number(fig.dataset.step ?? (reduce ? 99 : 0)),
+      dark: document.documentElement.classList.contains('dark')
+    }, '*');
+  }
+  window.addEventListener('message', event => {
+    const frame = frames.find(f => f.contentWindow === event.source);
+    const height = event.data?.height;
+    if (frame && Number.isInteger(height) && height > 0 && height < 3000 && +frame.height !== height) frame.height = height;
+  });
+  new MutationObserver(() => scenes.forEach(fig => update(fig)))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  if (reduce) return;
+  root.classList.add('js');
+  scenes.forEach(fig => fig.querySelectorAll('.cmd .t').forEach(t => t.dataset.text = t.textContent));
 
   function reset(fig) {
     fig.querySelectorAll('[data-d]').forEach(function (el) { el.classList.remove('on', 'typing'); });
@@ -35,19 +59,6 @@
       .map(function (s) { return s.el; });
   }
 
-  // The dashboard summary counts the jobs and queue lines on screen.
-  function count(fig) {
-    var shown = function (sel) {
-      return Array.prototype.filter.call(fig.querySelectorAll(sel), function (el) { return el.getClientRects().length > 0; }).length;
-    };
-    // An "until" element goes once a "flip" of its group (data-u = data-f) has played.
-    var flipped = {};
-    fig.querySelectorAll('.flip.on').forEach(function (el) { flipped[el.dataset.f || 'a'] = true; });
-    fig.querySelectorAll('.until').forEach(function (el) { el.classList.toggle('gone', !!flipped[el.dataset.u || 'a']); });
-    fig.querySelectorAll('[data-running]').forEach(function (el) { el.textContent = shown('.job'); });
-    fig.querySelectorAll('[data-queued]').forEach(function (el) { el.textContent = shown('.tk-q'); });
-  }
-
   // The last frame at once: every step shown, every command typed.
   function finish(fig) {
     run++;
@@ -57,7 +68,7 @@
       var t = el.classList.contains('cmd') && el.querySelector('.t');
       if (t) t.textContent = t.dataset.text;
     });
-    count(fig);
+    update(fig, 99);
     fig.querySelectorAll('.tk-term').forEach(function (term) { term.scrollTop = term.scrollHeight; });
   }
 
@@ -69,7 +80,7 @@
     var token = ++run;
     reset(fig);
     var steps = ordered(fig);
-    count(fig);
+    update(fig, 0);
     var i = 0;
     function next() {
       if (token !== run) return;
@@ -79,7 +90,7 @@
         if (token !== run) return;
         var t = el.classList.contains('cmd') && el.querySelector('.t');
         el.classList.add('on');
-        count(fig);
+        if (!t) update(fig, el.dataset.seq);
         fig.querySelectorAll('.tk-term').forEach(function (term) { term.scrollTop = term.scrollHeight; });
         if (!t) return next();
         var text = t.dataset.text, n = 0;
@@ -88,28 +99,17 @@
           if (token !== run) return;
           t.textContent = text.slice(0, ++n);
           if (n < text.length) setTimeout(type, 7);
-          else setTimeout(function () { el.classList.remove('typing'); next(); }, 250);
+          else setTimeout(function () {
+            if (token !== run) return;
+            el.classList.remove('typing');
+            update(fig, el.dataset.seq);
+            next();
+          }, 250);
         })();
       }, +el.dataset.d);
     }
     next();
   }
-
-  // Wrap each scene's content in a header like the dashboard's, a body and its caption.
-  var marks = Array.prototype.map.call(root.querySelectorAll('.tk-hero .tk-mark'), function (img) {
-    return '<img class="' + img.className.replace('tk-mark', '').trim() + '" src="' + img.getAttribute('src') + '" alt="" width="18" height="18">';
-  }).join('');
-  scenes.forEach(function (fig) {
-    var cap = fig.querySelector('figcaption');
-    var body = document.createElement('div');
-    body.className = 'tk-body';
-    Array.prototype.slice.call(fig.children).forEach(function (c) { if (c !== cap) body.appendChild(c); });
-    var head = document.createElement('div');
-    head.className = 'tk-head';
-    head.innerHTML = '<span class="tk-brand">' + marks + 'takt</span><span class="tk-title">' + fig.dataset.title + '</span><span class="tk-live"><i></i>demo</span>';
-    fig.insertBefore(head, cap);
-    fig.insertBefore(body, cap);
-  });
 
   var current = null;
   var panelSeen = false;
@@ -120,7 +120,7 @@
     fig.classList.add('active');
     fit();
     // Desktop: wait until the pinned panel is on screen.
-    if (wide.matches && !panelSeen) { reset(fig); count(fig); return; }
+    if (wide.matches && !panelSeen) { reset(fig); update(fig, 0); return; }
     play(fig);
   }
 
