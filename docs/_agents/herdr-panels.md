@@ -25,7 +25,7 @@ desktop window and return to the same terminal from
 
 Keep the [job dashboard]({{ '/dashboard/' | relative_url }}) and [agent usage limits]({{ '/accounts/' | relative_url }}) beside your code. In Herdr Desktop, choose **Takt Sidebar** to share one pane across tabs. Open separate Fleet and Accounts splits to see both at once. Accounts works on a single computer without a coordinator.
 
-{% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="Takt Fleet and Accounts in Herdr showing sample builds, subscription usage and reset times" %}
+{% include takt/screenshot.html name="herdr" %}
 
 Try the terminal version with sample data. This preview reads no accounts,
 sessions or fleet information and disables switching.

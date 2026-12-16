@@ -158,11 +158,14 @@ jekyll_vitepress:
     scroll_offset: 134
   versions:
     next: true
-    # Keep the homepage, its assets and social preview with each release.
-    # Only analytics and its privacy notice are shared across versions.
+    # Share Herdr captures without replacing the release homepage or social card.
     overlay:
       - _includes/jekyll_vitepress/head_end.html
       - _reference/network-and-privacy.md
+      - _includes/takt/screenshot.html
+      - _includes/takt/figure.html
+      - assets/images/workspace
+      - releases/0.2.0.md
 
 plugins:
   - jekyll-vitepress-theme

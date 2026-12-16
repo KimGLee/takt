@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-**Run more coding agents. Keep your laptop fast.**
+**Run more coding agents. Keep your computer fast.**
 
 Your fifth agent has no idea what the first four are doing. Takt gives Claude Code, Codex and other coding agents one queue for builds and tests. It checks CPU, memory and GPU capacity before starting work, on one computer or across every machine you own.
 
@@ -26,6 +26,25 @@ Your fifth agent has no idea what the first four are doing. Takt gives Claude Co
 - **Learns job sizes.** Leave out `--mem` and Takt forecasts from history; over-ask and it tells the agent what the job really uses. A job that hits its limit runs again with more.
 - **Any GPU.** Jobs ask for a capability (`cuda`, `nvenc`, `vaapi`, `vulkan`, `metal`...), not a vendor.
 - **Agent-native.** A CLI that blocks until the job ends, an MCP server, and hooks that move heavy commands into jobs and give each session a scratch folder Takt cleans up.
+
+## Takt in Herdr
+
+Start an agent in [Herdr](docs/_agents/herdr-panels.md) and follow its jobs in the sidebar. In this demo, Claude Code sends an Xcode build to the Mac mini while Linux runs the API tests.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/workspace/fleet-dark.png">
+  <img alt="Herdr demo with eight agents, an Xcode build on a Mac mini and a job waiting for GPU memory" src="docs/assets/images/workspace/fleet-light.png">
+</picture>
+
+<details>
+<summary>See usage limits and account switching</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/workspace/accounts-dark.png">
+  <img alt="Takt Accounts in Herdr with sample usage limits, reset times and account switching" src="docs/assets/images/workspace/accounts-light.png">
+</picture>
+
+</details>
 
 ## Install
 

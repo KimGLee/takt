@@ -1,0 +1,7 @@
+<figure class="tk-shot">
+  {% assign variants = "light,dark" | split: "," %}
+  {% for variant in variants %}
+    {% capture path %}/assets/images/{{ include.name }}-{{ variant }}.{{ include.format }}{% endcapture %}
+    <a class="theme-image {{ variant }}" href="{{ path | relative_url }}"><img src="{{ path | relative_url }}" width="{{ include.width }}" height="{{ include.height }}" alt="{{ include.alt | escape }}" loading="lazy" decoding="async"></a>
+  {% endfor %}
+</figure>

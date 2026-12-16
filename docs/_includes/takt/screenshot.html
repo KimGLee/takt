@@ -1,7 +1,9 @@
-<figure class="tk-shot">
-  {% assign variants = "light,dark" | split: "," %}
-  {% for variant in variants %}
-    {% capture path %}/assets/images/{{ include.name }}-{{ variant }}.{{ include.format }}{% endcapture %}
-    <a class="theme-image {{ variant }}" href="{{ path | relative_url }}"><img src="{{ path | relative_url }}" width="{{ include.width }}" height="{{ include.height }}" alt="{{ include.alt | escape }}" loading="lazy" decoding="async"></a>
-  {% endfor %}
-</figure>
+{% if include.name == "herdr" %}
+  {% include takt/figure.html name="workspace/fleet" format="png" width="2680" height="1592" alt="Herdr demo with eight agents, an Xcode build on a Mac mini and a job waiting for GPU memory in Takt Fleet" %}
+  <details>
+    <summary>See usage limits and account switching in Herdr</summary>
+    {% include takt/figure.html name="workspace/accounts" format="png" width="2680" height="1592" alt="Takt Accounts in Herdr with sample profiles, reset times and automatic switching enabled for Claude Code" %}
+  </details>
+{% else %}
+  {% include takt/figure.html name=include.name format=include.format width=include.width height=include.height alt=include.alt %}
+{% endif %}
