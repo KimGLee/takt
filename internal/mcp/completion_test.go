@@ -18,12 +18,27 @@ func TestCompletionSubscription(t *testing.T) {
 	if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: completionURI}); err != nil {
 		t.Fatal(err)
 	}
-	text, bad := callText(t, cs, "run", map[string]any{"command": "true", "features": []string{"cuda"}})
-	var r struct {
-		ID string `json:"job_id"`
+	// The first block is the job response. Later blocks are notes, including
+	// the shallow checkout notice on GitHub Actions.
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{
+		Name: "run", Arguments: map[string]any{"command": "true", "features": []string{"cuda"}},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if bad || json.Unmarshal([]byte(text), &r) != nil || r.ID == "" {
-		t.Fatal(text)
+	if res.IsError || len(res.Content) == 0 {
+		t.Fatalf("run failed: %+v", res.Content)
+	}
+	text, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("expected job response, got %T", res.Content[0])
+	}
+	var r struct {
+		ID  string `json:"job_id"`
+		URI string `json:"completion_uri"`
+	}
+	if err := json.Unmarshal([]byte(text.Text), &r); err != nil || r.ID == "" || r.URI != completionURI {
+		t.Fatalf("invalid job response: %s (%v)", text.Text, err)
 	}
 	if err := c.Cancel(r.ID, "test"); err != nil {
 		t.Fatal(err)
