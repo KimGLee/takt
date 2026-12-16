@@ -8,7 +8,10 @@ import (
 )
 
 func TestIsolatedCodex(t *testing.T) {
-	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := filepath.Join(home, ".codex", "packages", "app-server-daemon")
 	local := filepath.Join(home, "tools")
 	release := filepath.Join(root, "releases", "sample")

@@ -41,6 +41,8 @@ jobs:
         run: node --experimental-vm-modules --test extensions/herdr/desktop/main.test.mjs
       - name: Exercise process limits, scratch, account profiles and panels
         run: go test ./internal/protect ./internal/scratch ./internal/accounts ./extensions/herdr/...
+      - name: Check isolated Codex launches and missing helpers
+        run: go test -v ./cmd/takt -run 'Test(IsolatedCodex|CodexInteractiveScope)$'
       - name: Check launcher installation, upgrades and removal
         run: go test -v ./internal/install -run TestLauncher
       - name: Start an agent through PowerShell with a synthetic profile
