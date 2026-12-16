@@ -168,6 +168,7 @@ jekyll_vitepress:
       - _data/home_jobs.yml
       - assets/css/takt.css
       - assets/js/takt-tabs.js
+      - assets/js/takt-replay.js
       - assets/images/stable-light.webp
       - assets/images/stable-dark.webp
       - assets/images/herdr-light.png

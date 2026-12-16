@@ -8,21 +8,48 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
 {% endif %}
 <div class="tk">
 <header class="tk-hero" id="install">
-  <div>
-    <p class="tk-kicker">Open-source infrastructure for coding agents</p>
-    <h1>Run more <br>coding agents. <br><span>Keep your <br>laptop fast.</span></h1>
-    <p class="tk-sub">Your fifth agent can’t see the four builds already running. Takt can. It queues builds and tests from Claude Code and Codex, runs what fits on your laptop and puts idle computers to work.</p>
-    {% include takt/install_box.html %}
-    <div class="tk-actions">
-      <a href="{{ '/installing/' | relative_url }}">Install guide</a>
-      <a href="#herdr">{% if panels %}Takt for Herdr{% else %}Herdr preview{% endif %}</a>
-      {% include github_star_button.html show_count=true %}
-    </div>
-    {% if site.data.launch.post_url and site.data.launch.post_url != "" %}
-      <a href="{{ site.data.launch.post_url }}">{{ site.data.launch.post_title }}</a>
-    {% endif %}
+  <img class="tk-mark light-only" src="{{ '/assets/images/mark-light.svg' | relative_url }}" alt="" width="72" height="72">
+  <img class="tk-mark dark-only" src="{{ '/assets/images/mark-dark.svg' | relative_url }}" alt="" width="72" height="72">
+  <h1>Run more coding agents.<br>Keep your laptop&nbsp;fast.</h1>
+  <p class="tk-sub">Your fifth agent has no idea what the first four are doing. Takt does. It queues builds and tests from Claude Code and Codex, runs what fits on your laptop and puts idle computers to work.</p>
+
+  {% include takt/install_box.html %}
+  <p class="tk-star">{% include github_star_button.html show_count=true %}{% include github_sponsor_button.html %}</p>
+  <p class="tk-after">Free and open source · <a href="{{ '/installing/' | relative_url }}">Install guide</a> · <a href="{{ '/overview/' | relative_url }}">Docs</a></p>
+  <p class="tk-after"><a href="#dashboard">See the dashboard</a> · <a href="#herdr">{% unless panels %}Preview{% else %}Explore{% endunless %} Takt for Herdr</a></p>
+  {%- if site.data.launch.post_url and site.data.launch.post_url != "" %}
+  <p class="tk-post"><a href="{{ site.data.launch.post_url }}">{{ site.data.launch.post_title }}</a></p>
+  {%- endif %}
+</header>
+
+<section id="how" class="tk-feature">
+  <div class="tk-copyblock">
+    <p class="tk-kicker">One computer is enough</p>
+    <h2>Claude is running the tests. Codex just hit Enter.</h2>
+    <p>You get one test run. Both agents get the result and the artifacts. Takt checks the command, the project snapshot, the environment and the job settings before it joins the two requests.</p>
+    <p>Install Takt and start a fresh agent session. The <a href="{{ '/hook/' | relative_url }}">Claude Code and Codex hooks</a> catch heavy commands. You can also use the CLI or connect an agent to the <a href="{{ '/mcp/' | relative_url }}">MCP server</a>.</p>
+    <a class="tk-link" href="{{ '/agents/' | relative_url }}">Set up your agents</a>
   </div>
-  <div class="tk-sim">
+  <div class="tk-visual">
+    <div class="tk-terminal tk-replay">
+      <div class="tk-top"><strong>web / example</strong><button type="button" hidden>↻ Replay</button></div>
+      <div class="tk-request"><b>Claude Code</b><code>takt run -- bin/rails test</code><span>Started <strong>job 42</strong></span></div>
+      <div class="tk-request"><b>Codex</b><code>takt run -- bin/rails test</code><span>Attached to <strong>job 42</strong></span></div>
+      <div class="tk-result"><strong>✓ 418 tests passed</strong><span>1 run · 2 agents</span></div>
+    </div>
+    <p class="tk-caption">Change the code or the test environment and you get a separate run.</p>
+  </div>
+</section>
+
+<section id="fleet" class="tk-feature">
+  <div class="tk-copyblock">
+    <p class="tk-kicker">Five jobs, one queue</p>
+    <h2>There’s a perfectly good computer asleep upstairs.</h2>
+    <p>Your laptop is running API tests and a type check. Now Codex wants to launch a browser, Claude needs a GPU and someone has to build the iOS app.</p>
+    <p>Give Takt access to your other machines. It can <a href="{{ '/sleep-and-wake/' | relative_url }}">wake your workstation</a> for the GPU and browser tests and send the iOS build to a Mac with Xcode. You keep working in the same terminal.</p>
+    <a class="tk-link" href="{{ '/add-machines/' | relative_url }}">Put a spare machine to work</a>
+  </div>
+  <div class="tk-visual">
     <fieldset class="tk-preview">
       <legend class="tk-sr">Compare the same five jobs with one or three computers</legend>
       <div class="tk-switch">
@@ -58,30 +85,7 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
         </div>
       </div>
     </fieldset>
-    <p class="tk-caption">Interactive example · Compare the same five jobs with and without a fleet.</p>
-  </div>
-</header>
-
-<nav class="tk-jump" aria-label="Explore Takt">
-  <a href="#how">How it works</a><a href="#dashboard">Dashboard</a><a href="#herdr">Herdr &amp; accounts</a><a href="#cleanup">Session cleanup</a><a href="#faq">FAQ</a>
-</nav>
-
-<section id="how" class="tk-feature">
-  <div class="tk-copyblock">
-    <p class="tk-kicker">One computer is enough</p>
-    <h2>Two agents ask for the same tests. Run them once.</h2>
-    <p>Claude Code starts your test suite. A minute later, Codex asks for the same command on the same code. When the snapshot, environment and job settings match, Takt shares the run. Both agents get the result and the artifacts.</p>
-    <p>Install Takt and start a fresh agent session. The <a href="{{ '/hook/' | relative_url }}">Claude Code and Codex hooks</a> catch heavy commands. You can also use the CLI or connect an agent to the <a href="{{ '/mcp/' | relative_url }}">MCP server</a>.</p>
-    <a class="tk-link" href="{{ '/agents/' | relative_url }}">Set up your agents</a>
-  </div>
-  <div class="tk-visual">
-    <div class="tk-terminal">
-      <div class="tk-top"><strong>checkout / web</strong><span>Example</span></div>
-      <div class="tk-request"><b>Claude Code</b><code>takt run -- bin/rails test</code><span>Started <strong>job 42</strong></span></div>
-      <div class="tk-request"><b>Codex</b><code>takt run -- bin/rails test</code><span>Attached to <strong>job 42</strong></span></div>
-      <div class="tk-result"><strong>✓ 418 tests passed</strong><span>1 run · 2 agents</span></div>
-    </div>
-    <p class="tk-caption">Change the code or the test environment and you get a separate run.</p>
+    <p class="tk-caption">Example · Switch between one laptop and three machines.</p>
   </div>
 </section>
 
@@ -111,8 +115,8 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
 <section id="herdr" class="tk-feature">
   <div class="tk-copyblock">
     <p class="tk-kicker">Takt for Herdr{% unless panels %} · Preview{% endunless %}</p>
-    <h2>How much Claude or Codex do I have left?</h2>
-    <p>Check session and weekly usage, see when each limit resets and <a href="{{ guides }}/accounts/">switch accounts</a> before starting your next task. Switching is manual by default. You can opt into automatic switching between profiles from the same provider.</p>
+    <h2>Will I hit my limit halfway through this refactor?</h2>
+    <p>See your Claude Code and Codex usage limits side by side, check when they reset and <a href="{{ guides }}/accounts/">switch accounts</a> before starting your next task. Switching is manual by default. You can opt into automatic switching between profiles from the same provider.</p>
     <p>Keep Fleet and Accounts in the Herdr sidebar across tabs. Through Herdr Core you can check your remote agent host and follow every build, even with the web dashboard on localhost.</p>
     <p>Prefer a terminal? Try <code>takt panel --demo</code> with sample data{% unless panels %} in the preview build{% endunless %}.</p>
     <a class="tk-link" href="{{ guides }}/herdr-panels/">{% if panels %}Set up Herdr Desktop or TUI{% else %}Preview the Herdr integration{% endif %}</a>
@@ -126,18 +130,18 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
 <section id="machines" class="tk-feature">
   <div class="tk-copyblock">
     <p class="tk-kicker">Distributed builds and tests</p>
-    <h2>Your Mac mini can take the Xcode build.</h2>
+    <h2>Test on Windows without leaving Linux.</h2>
     <p>Keep editing on your laptop. Takt sends a snapshot of your project, including uncommitted changes, to a machine with the right tools. Logs stream back to the terminal where you started.</p>
-    <p>Try the examples. Your agent asks for a capability like Xcode or CUDA. Takt chooses an eligible worker and can even <a href="{{ '/sleep-and-wake/' | relative_url }}">wake a sleeping PC</a> for the job.</p>
+    <p>There’s no need to push a throwaway commit or remember which machine has which tools. Ask for Windows, Xcode or CUDA and Takt finds a worker that fits.</p>
     <a class="tk-link" href="{{ '/add-machines/' | relative_url }}">Add a Mac, Linux box or Windows PC</a>
   </div>
   <div class="tk-visual">
     <fieldset class="tk-routing">
       <legend class="tk-sr">Choose an example job</legend>
       <div class="tk-switch">
-        <label><input type="radio" name="route" value="ios" checked>iOS build</label>
+        <label><input type="radio" name="route" value="ios">iOS build</label>
         <label><input type="radio" name="route" value="gpu">GPU tests</label>
-        <label><input type="radio" name="route" value="windows">Windows</label>
+        <label><input type="radio" name="route" value="windows" checked>Windows</label>
       </div>
       {% for job in site.data.home_jobs %}
       <div class="tk-route tk-route-{{ job.id }}">
@@ -155,7 +159,7 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
 <section id="cleanup" class="tk-feature">
   <div class="tk-copyblock">
     <p class="tk-kicker">Agent sessions{% unless panels %} · Preview{% endunless %}</p>
-    <h2>Let the agents clean up after themselves.</h2>
+    <h2>Keep the unpushed fix. Lose the five-day-old build folder.</h2>
     <p>Give each terminal a private scratch folder for temporary work. Once a session ends and the folder sits idle for three days, Takt can reclaim it. It keeps checkouts with uncommitted changes or unpushed commits.</p>
     <p>Session protection works on Linux, macOS and Windows. Run <code>takt gc --dry-run</code> to check what’s eligible for cleanup. Only Takt’s scratch folders are in scope.</p>
     <a class="tk-link" href="{{ guides }}/hook/#a-scratch-folder-for-each-session">See what Takt keeps</a>
@@ -210,10 +214,10 @@ Keep links to upcoming features explicit until their guides ship in a release.{%
 <section class="tk-end">
   <h2>Start with the computer you’re on.</h2>
   <p><a class="tk-cta" href="#install">Install Takt</a><a href="{{ '/first-job/' | relative_url }}">Run your first job</a></p>
-  {% include github_sponsor_button.html %}
 </section>
 </div>
 <script src="{{ '/assets/js/takt-tabs.js' | relative_url }}" defer></script>
+<script src="{{ '/assets/js/takt-replay.js' | relative_url }}" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
