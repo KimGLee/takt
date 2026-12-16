@@ -1,5 +1,10 @@
 ---
 title: Claude Code usage monitor
+image:
+  path: /assets/images/workspace/accounts-dark.png
+  width: 2680
+  height: 1592
+  alt: "Takt in Herdr showing sample Claude Code and Codex accounts, usage limits and reset times"
 nav_order: 6
 description: "Monitor Claude Code subscription usage and reset times with a status line. Check several profiles in one terminal and diagnose missing or stale limits."
 ---

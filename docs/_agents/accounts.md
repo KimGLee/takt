@@ -1,6 +1,11 @@
 ---
 layout: default
 title: Agent accounts
+image:
+  path: /assets/images/workspace/accounts-dark.png
+  width: 2680
+  height: 1592
+  alt: "Takt in Herdr showing sample Claude Code and Codex accounts, usage limits and reset times"
 nav_order: 3
 seo:
   title: "Claude Code and Codex usage limits and account switching"

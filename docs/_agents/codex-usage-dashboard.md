@@ -1,5 +1,10 @@
 ---
 title: Codex usage dashboard
+image:
+  path: /assets/images/workspace/accounts-dark.png
+  width: 2680
+  height: 1592
+  alt: "Takt in Herdr showing sample Claude Code and Codex accounts, usage limits and reset times"
 nav_order: 5
 description: "Check Codex usage limits and reset times in a terminal or Herdr. See which profile is selected, refresh a stale reading and switch accounts for your next session."
 ---

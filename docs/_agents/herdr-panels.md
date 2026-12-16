@@ -1,6 +1,11 @@
 ---
 layout: default
 title: Takt for Herdr
+image:
+  path: /assets/images/workspace/fleet-dark.png
+  width: 2680
+  height: 1592
+  alt: "Herdr with sample builds on several machines in the shared Takt Fleet sidebar"
 nav_order: 4
 seo:
   title: "Herdr plugin for Claude Code and Codex usage and builds"
