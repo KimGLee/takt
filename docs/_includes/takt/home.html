@@ -3,7 +3,7 @@
   <img class="tk-mark light-only" src="{{ '/assets/images/mark-light.svg' | relative_url }}" alt="" width="72" height="72">
   <img class="tk-mark dark-only" src="{{ '/assets/images/mark-dark.svg' | relative_url }}" alt="" width="72" height="72">
   <h1>Run more coding agents.<br>Keep your laptop&nbsp;fast.</h1>
-  <p class="tk-sub">Takt is a job scheduler for coding agents. It keeps track of the builds and tests Claude Code and Codex start across all your terminals. Run it on one computer or add the other machines you own.</p>
+  <p class="tk-sub">Claude Code and Codex can start more builds and tests in a minute than your laptop can handle. Takt queues them, runs what fits and sends the rest to other computers you own.</p>
 
   {% include takt/install_box.html %}
   <p class="tk-star">{% include github_star_button.html show_count=true %}{% include github_sponsor_button.html %}</p>
@@ -56,10 +56,10 @@
     </div>
     <figcaption>Five agents submit work to four machines. The fifth waits for the Mac and starts when the first iOS run ends. Machine stats follow <a href="https://github.com/crmne/omastats" target="_blank" rel="noreferrer">OmaStats</a>.</figcaption>
   </figure>
-  <h2>Five agents on four machines</h2>
-  <p>The Mac mini is busy running the iOS tests. A second agent submits the UI tests. They’ll need the same Mac, so they wait. The release checks, Rust tests and web benchmark can all run in the meantime.</p>
-  <p>Each agent sees its own command and gets its own output. The queue is shared. If two agents ask for identical tests while a run is in progress, Takt checks the snapshot, environment and job settings and gives both agents the result of that run.</p>
-  <p><a href="#dashboard">See the queue in the dashboard</a></p>
+  <h2>Your agents are overwhelming your computer</h2>
+  <p>You ask Claude Code for a feature. It starts three subagents. By the time you realize they’re all running tests, you’re closing browser tabs to free up memory.</p>
+  <p>Takt gives all your agents one job queue, even when they’re in different terminals. It checks CPU, memory and GPU capacity before starting a job. If Codex asks for the exact test run Claude already started, they share the result.</p>
+  <p>On one laptop, the next job waits for room. With a few more machines, <a href="#dashboard">you can see the work spread out</a>.</p>
 </section>
 
 <section data-scene="os">
@@ -97,10 +97,10 @@
     </div>
     <figcaption><code>takt join</code> installs Takt on the VPS over SSH and keeps a reverse SSH tunnel open to it, so you can use it without opening a port at home. This example uses preconfigured Windows and macOS VMs. The Linux tests run on the new VPS.</figcaption>
   </figure>
-  <h2>Building for a different OS</h2>
-  <p>From a Linux checkout, run <code>takt run --feature xcode -- xcodebuild test</code>. The Mac gets a snapshot of your working tree, including the edits you haven’t committed. The test output comes back to the terminal on Linux.</p>
-  <p>The same checkout can go to a Windows worker for <code>cargo test</code>. For Linux builds, Takt can use your project’s <a href="{{ '/images/' | relative_url }}">devcontainer or Dockerfile</a>.</p>
-  <p><a href="{{ '/windows-and-macos/' | relative_url }}">Mac and Windows setup</a> · <a href="{{ '/add-machines/' | relative_url }}">Add a worker</a></p>
+  <h2>Every computer you own helps</h2>
+  <p>You’re editing an iOS app on Linux. Your Mac mini has Xcode. Run <code>takt run --feature xcode -- xcodebuild test</code> and the Mac tests the code you’re editing, right down to the changes you haven’t committed. The output comes back to your Linux terminal.</p>
+  <p>Ask for Windows and a Windows PC can take the job. For Mac and Windows jobs, Takt tries an eligible offline MXC sandbox first. You can enable a VM when you need one.</p>
+  <p><a href="{{ '/add-machines/' | relative_url }}">Add a machine</a> · <a href="{{ '/windows-and-macos/' | relative_url }}">Set up Mac and Windows builds</a></p>
 </section>
 
 <section data-scene="measure">
@@ -131,11 +131,10 @@
     </div>
     <figcaption>One Linux machine, five jobs. The first three reserve 28 GB, leaving two waiting even with 19.3 GB free. When Takt counts measured use, all five fit.</figcaption>
   </figure>
-  <h2>On a single laptop</h2>
-  <p>Three jobs have asked for 28 GB of RAM between them. They’re using 10.9 GB. Can you start another test suite?</p>
-  <p>On Linux, Takt checks how much memory is available right now and how much the tests used on previous runs. In this example there’s room for the tests and a benchmark.</p>
-  <p>If memory gets tight, the newest job at the lowest priority goes back in the queue. That’s the benchmark here. The release checks keep running.</p>
-  <p><a href="{{ '/scheduling/' | relative_url }}">How the scheduler decides</a></p>
+  <h2>More fits on your laptop than you’d think</h2>
+  <p>Three jobs have asked for 28 GB of RAM between them. They’re using 10.9 GB. If you went by what the agents asked for, two more jobs would have to wait.</p>
+  <p>On Linux, Takt checks how much memory is free and learns what each job uses over time. Here all five can run. If memory gets tight, the benchmark goes back in the queue first because it has the lowest priority.</p>
+  <p><a href="{{ '/scheduling/' | relative_url }}">How Takt decides what fits</a></p>
 </section>
 
 <section data-scene="agent">
@@ -162,10 +161,10 @@
     </div>
     <figcaption>The Go tests ran on build-box. They used 1.2 GB of the 3 GB requested.</figcaption>
   </figure>
-  <h2>Using Claude Code and Codex</h2>
-  <p>After setup, start a fresh session and ask the agent to make a change. The <a href="{{ '/hook/' | relative_url }}">shell hooks</a> catch heavy commands. You can also give an agent the <a href="{{ '/mcp/' | relative_url }}">Takt MCP server</a> or run <code>takt run -- go test ./...</code> yourself.</p>
-  <p>When the tests finish, the agent gets the exit code, logs, peak memory and the name of the machine that ran them. If you’ve asked for build artifacts, Takt brings those back too.</p>
-  <p><a href="{{ '/agents/' | relative_url }}">Set up your agents</a></p>
+  <h2>Your agents learn it on install</h2>
+  <p>Open a fresh terminal and ask Claude Code or Codex to change something. The skill tells the agent when to use Takt. If it forgets and runs the test suite directly, <a href="{{ '/hook/' | relative_url }}">a hook catches the command</a> and puts it in the queue.</p>
+  <p>The agent gets the logs, exit code and peak memory use. Through the <a href="{{ '/mcp/' | relative_url }}">MCP server</a> it can subscribe to the result and work on something else while the tests run.</p>
+  <p><a href="{{ '/agents/' | relative_url }}">See which agents Takt supports</a></p>
 </section>
 
 <section data-scene="wake">
@@ -189,9 +188,9 @@
     </div>
     <figcaption>The only machine with the right GPU is asleep. Takt wakes it with Wake-on-LAN and starts the job there. Then someone sits down at it, and Takt keeps cores and memory free for them.</figcaption>
   </figure>
-  <h2>The gaming PC</h2>
-  <p>It’s the only machine in the house with a CUDA GPU. It’s also asleep most of the day.</p>
-  <p>With Wake-on-LAN configured, Takt can wake it for a GPU job and let it sleep again when the queue clears. If you sit down to use it, turn on Interactive mode to set aside CPU and memory for yourself.</p>
+  <h2>Machines sleep, and wake for work</h2>
+  <p>Your gaming PC is the only computer in the house with a CUDA GPU. You can leave it asleep until an agent needs it.</p>
+  <p>With Wake-on-LAN set up, Takt wakes the PC, runs the job and lets it sleep again when it’s idle. If you sit down to play, turn on Interactive mode to keep CPU and memory free for yourself.</p>
   <p><a href="{{ '/sleep-and-wake/' | relative_url }}">Set up sleep and wake</a></p>
 </section>
 
@@ -199,23 +198,43 @@
 </div>
 </div>
 <section class="tk-more tk-herdr" id="dashboard">
-  <h2>The web dashboard</h2>
-  <p>The integration tests are waiting for GPU memory. Expand a machine to see how much VRAM is free on each card. Open a job to compare what the agent requested with what it’s using. <a href="{{ '/dashboard/' | relative_url }}">Dashboard guide</a></p>
+  <h2>You can see what’s holding up a job</h2>
+  <p>The GPU on atlas is only 16% busy. The integration tests are still waiting because they need more than the 11 GB of GPU memory available. Expand a machine in the web dashboard to check each card, or open a job to see what it’s using. <a href="{{ '/dashboard/' | relative_url }}">Dashboard guide</a></p>
   {% include takt/screenshot.html name="dashboard" format="webp" width="1200" height="680" alt="Takt dashboard with CPU, memory and VRAM bars and integration tests waiting for GPU memory" %}
 </section>
 
 <section class="tk-more tk-herdr" id="herdr">
-  <h2>Takt for Herdr</h2>
-  <p>In Herdr, the same sidebar stays open as you move between terminal tabs. Fleet shows the queue. Accounts shows Claude Code and Codex usage limits, including when you get your next allowance.</p>
+  <h2>Herdr shows your Claude and Codex limits</h2>
+  <p>Open Takt in the Herdr sidebar once and it stays with you across tabs. Fleet shows what’s running. Accounts shows your session and weekly limits and when each one resets. You can use Accounts on a single computer without setting up a fleet.</p>
   {% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="Herdr Fleet and Accounts showing Claude Code, Codex and Antigravity usage limits, reset times and queued work" %}
-  <p>Pick a different account for the next session, or opt into automatic switching between profiles from the same provider. With Herdr Core the selection applies on the remote host where your agents run.</p>
+  <p>If you’re near a limit, pick another profile for the next session. You can also let Takt switch automatically when a limit is reached. With Herdr Core you can switch accounts on your desktop from your laptop.</p>
   <p><a href="{{ '/herdr-panels/' | relative_url }}">Install the Herdr panel</a> · <a href="{{ '/accounts/' | relative_url }}">Manage accounts</a></p>
 </section>
 
 <section class="tk-more tk-herdr" id="cleanup">
-  <h2>Where agent scratch files go</h2>
-  <p>Each protected session gets a directory in <code>$TAKT_SCRATCH</code>. Agents can use it for temporary clones, logs and build output. Three days after a session ends, idle folders become eligible for cleanup. Takt keeps checkouts with uncommitted changes or unpushed commits.</p>
-  <p>Run <code>takt gc --dry-run</code> to see what would go. <a href="{{ '/hook/#a-scratch-folder-for-each-session' | relative_url }}">How scratch cleanup works</a></p>
+  <h2>Takt cleans up after your agents</h2>
+  <p>I found 984 folders in my <code>~/.cache</code>. I’d already told my agents where to put temporary files. They kept making new folders anyway.</p>
+  <p>Now Takt gives each session its own scratch folder. When Claude Code or Codex tries to create a new folder at the top of <code>~/.cache</code>, the hook points it back to <code>$TAKT_SCRATCH</code>.</p>
+  <p>Once the session is over and its folder has been idle for three days, Takt can clear it out. It keeps checkouts with uncommitted changes or unpushed commits. Your existing caches stay untouched.</p>
+  <p><a href="{{ '/hook/#a-scratch-folder-for-each-session' | relative_url }}">See what Takt keeps</a> or run <code>takt gc --dry-run</code>.</p>
+</section>
+
+<section class="tk-more">
+  <h2>Also built in</h2>
+  <dl>
+    <div><dt><a href="{{ '/safety/' | relative_url }}">Session protection</a></dt><dd>On Linux with systemd, Takt puts builds and agent sessions in separate groups so a runaway build goes first when memory runs out.</dd></div>
+    <div><dt><a href="{{ '/images/' | relative_url }}">Project containers</a></dt><dd>Workers build with the devcontainer or Dockerfile already in your repository. Each job gets its own checkout.</dd></div>
+    <div><dt><a href="{{ '/secrets/' | relative_url }}">Encrypted secrets</a></dt><dd>The coordinator can forward your project secrets to the worker running the job without reading them.</dd></div>
+  </dl>
+</section>
+
+<section class="tk-more">
+  <h2>Look at all the things we’re not doing</h2>
+  <dl>
+    <div><dt>A Takt cloud account</dt><dd>Your own computer coordinates the queue. The job history lives in a SQLite file on that machine.</dd></div>
+    <div><dt>Port forwarding</dt><dd>Even a VPS can join through an <a href="{{ '/add-machines/' | relative_url }}">SSH tunnel</a> that Takt opens from home.</dd></div>
+    <div><dt>A VM for every Mac</dt><dd>With Xcode and your dependencies installed, an eligible Mac can build your app in a sandbox without downloading a second copy of macOS.</dd></div>
+  </dl>
 </section>
 
 <section class="tk-more tk-faq" id="faq">

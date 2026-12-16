@@ -220,6 +220,7 @@
 .tk-shot { display: block; margin: 24px 0 10px; border: 1px solid var(--tk-line); border-radius: 10px; overflow: hidden; }
 .tk-shot img { display: block; width: 100%; height: auto; }
 .tk-herdr p { max-width: 46em; color: var(--tk-soft); }
+.tk-herdr p + p { margin-top: 14px; }
 .tk-hero h1, .tk-prose h2, .tk-herdr h2 { text-wrap: balance; }
 
 @media (min-width: 1080px) {
