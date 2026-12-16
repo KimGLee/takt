@@ -215,7 +215,10 @@ func rate(b int64) string {
 	if b < 1024*1024 {
 		return fmt.Sprintf("%.0f K/s", float64(b)/1024)
 	}
-	return fmt.Sprintf("%.1f M/s", float64(b)/(1024*1024))
+	if b < 1024*1024*1024 {
+		return fmt.Sprintf("%.1f M/s", float64(b)/(1024*1024))
+	}
+	return fmt.Sprintf("%.1f G/s", float64(b)/(1024*1024*1024))
 }
 
 // Keep the desktop strip bounded independently of the coordinator's history ring.

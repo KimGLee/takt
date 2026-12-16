@@ -60,6 +60,17 @@ function jobInfo(j) {
       j.exit_code && "exit " + j.exit_code].filter(Boolean).join(" · ")].filter(Boolean);
 }
 
+function queueLabel(j) {
+  return (j.wait_short || j.warning || "").replace(/^(waits for|waiting for) (the )?/i,"");
+}
+
+function liveState(panel, t) {
+  if (panel.demo || panel.data?.demo) return [t.amber,"Demo"];
+  if (panel.problem) return [t.amber,"Refresh failed"];
+  if (!panel.data) return [t.muted,panel.host === undefined ? "No host selected" : "Connecting"];
+  return [t.green,panel.view === "accounts" ? "Live · checks accounts every minute" : "Live · checks Fleet every 10 seconds"];
+}
+
 // Use the row's available width. A wide dashboard can still have a narrow queue.
 function jobColumns(j, width) {
   // Leave room for the title and elapsed time. Shrink long titles on
@@ -81,7 +92,7 @@ function jobCard(j, width, t) {
   if (columns.owner) line.child(label(j.who || "").w(columns.owner).text_size(12).text_color(t.muted));
   if (recent) line.child(label(j.badge).text_size(11).text_color(j.badge === "done" ? t.green : t.amber));
   if (j.kind === "queue") {
-    const why = (j.wait_short || j.warning || "").replace(/^(waits for|waiting for) /i,"");
+    const why = queueLabel(j);
     if (why) line.child(label(why).max_w(Math.min(190,width*.32)).text_size(11).text_color(t.muted));
   } else if (j.warning) line.child(label(width >= 560 ? j.warning : "!").max_w(160).text_color(t.amber));
   else if (columns.size) {
@@ -169,14 +180,14 @@ function vramBar(card, index, count, width, t) {
 function spark(stat, t, compact) {
   const samples = (stat.samples || []).slice(compact ? -11 : -20);
   const scale = ["DSK","NET"].includes(stat.name) ? Math.max(1,...samples.map(([a,b]) => a+b)) : 100;
-  const chart = h_flex().items_end().gap(1).flex_none().h(15);
+  const chart = h_flex().w(compact ? 21 : 39).justify_end().items_end().gap(1).flex_none().h(15);
   const height = n => Math.max(0, Math.min(15, Math.round(15*n/scale)));
   for (const [a,b] of samples) {
     chart.child(v_flex().w(1).flex_none()
       .child(div().h(Math.min(height(b), 15-height(a))).bg("#ff743e"))
       .child(div().h(height(a)).bg(stat.name === "GPU" ? "#31c9bd" : "#66a8f3")));
   }
-  return samples.length ? chart : div().h(1).w(28).bg(t.border);
+  return samples.length ? chart : div().h(1).w(compact ? 21 : 39).bg(t.border);
 }
 
 function statSpace(width, name) {
@@ -185,13 +196,42 @@ function statSpace(width, name) {
 
 function summaryStats(stats, room) {
   const selected = [];
+  // Match the reading slots in dashboard.html. Disk and network values
+  // are longer than percentages even on hosts without GPU telemetry.
+  const limit = {CPU:0,MEM:170,GPU:250,DSK:450,NET:600};
+  if (!stats.some(s => s.name === "GPU")) { limit.DSK -= 100; limit.NET -= 100; }
+  if (!stats.some(s => s.name === "DSK")) limit.NET -= 145;
   for (const name of ["CPU","MEM","GPU","DSK","NET"]) {
     const choices = stats.filter(s => s.name === name);
     if (!choices.length) continue;
-    if (selected.length >= (room < 155 ? 1 : room < 242 ? 2 : room < 440 ? 3 : room < 580 ? 4 : 5)) break;
+    if (room < limit[name]) break;
     selected.push(choices.reduce((a,b) => parseFloat(b.value) > parseFloat(a.value) ? b : a));
   }
   return selected;
+}
+
+// Keep the full set of histories above the bars, including devices
+// that do not fit in the machine heading. Each row has fixed columns.
+function historyStrip(stats, width, t) {
+  const columns = Math.max(1,Math.min(stats.length,width <= 640 ? 2 : 5,Math.floor((width-12)/151)));
+  const strip = v_flex().flex_none().gap(8).py(7).px(9).border_1().border_color(t.border).rounded(8);
+  for (let i=0; i<stats.length; i+=columns) {
+    const row = h_flex().gap(10);
+    for (let k=0; k<columns; k++) {
+      const stat = stats[i+k];
+      if (!stat) { row.child(div().flex_1()); continue; }
+      const text = [stat.name,stat.value,stat.hint].filter(Boolean).join(" · ");
+      const compact = (width-20)/columns < 175;
+      row.child(h_flex().flex_1().min_w(0).gap(5).items_center().tooltip(text)
+        .child(v_flex().text_size(8).text_color(t.muted).children([...stat.name].map(c => div().h(9).child(c))))
+        .child(spark(stat,t,compact))
+        .child(v_flex().flex_1().min_w(0)
+          .child(mono(stat.value).text_size(10).font_semibold())
+          .child(mono(stat.hint || "").text_size(10).text_color(t.muted))));
+    }
+    strip.child(row);
+  }
+  return strip;
 }
 
 function ring(percent, size, t) {
@@ -210,13 +250,13 @@ function ring(percent, size, t) {
 }
 
 function drawer(cards, width, t) {
-  const body = v_flex().flex_none().gap(8).rounded(8).bg(t.raised).p(10).text_size(12);
-  const cols = Math.max(1,Math.floor((width-48)/268));
+  const body = v_flex().flex_none().gap(8).rounded(10).border_1().border_color(t.border).p(10).text_size(12);
+  const cols = width <= 640 ? 1 : Math.max(1,Math.floor((width-16)/270));
   for (let i=0; i<cards.length; i+=cols) {
     const row = h_flex().items_start().gap(10);
     for (const card of cards.slice(i,i+cols)) {
-      const cell = v_flex().flex_1().min_w(0).gap(6).p(9).bg(t.surface).rounded(6)
-        .child(h_flex().items_center().gap(7).child(label(card.title).font_semibold())
+      const cell = v_flex().flex_1().min_w(0).gap(8).p(10).border_1().border_color(t.border).bg(t.surface).rounded(8)
+        .child(h_flex().items_center().gap(7).child(label(card.title.toUpperCase()).text_size(10).font_semibold())
           .child(label(card.hint || "").flex_1().text_right().text_color(t.muted).tooltip(card.hint || "")));
       if (card.cores?.length) cell.child(h_flex().flex_wrap().gap(4).children(card.cores.map((v,k) =>
         ring(v,16,t).tooltip("Core "+k+" · "+Math.round(v)+"%"))));
@@ -237,7 +277,7 @@ function lane(panel, machine, jobs, width, t) {
   const open = panel.drawers.has(machine.title);
   const header = h_flex().items_center().gap(6).h(28)
     .on_hover((over,cx) => { panel.hovered = over ? machine.title : null; cx.notify(); });
-  const title = h_flex().flex_1().min_w(0).items_center().gap(8).id("stats-"+machine.title).cursor_pointer()
+  const title = h_flex().flex_1().min_w(0).items_center().gap(6).id("stats-"+machine.title).cursor_pointer()
     .tooltip([machine.title, h?.os, h?.coordinator && "Coordinator", "Show details"].filter(Boolean).join(" · "))
     .on_click((_,cx) => {
       if (open) panel.drawers.delete(machine.title);
@@ -249,12 +289,12 @@ function lane(panel, machine, jobs, width, t) {
   if (machine.highlight && machine.stats?.length) {
     const room = statSpace(width, machine.title);
     const stats = summaryStats(machine.stats, room);
-    const compact = room < stats.length * 105;
+    const compact = room < 306 && (room < 204 || stats.length > 2);
     for (const stat of stats) {
       const value = stat.value.split(" · ")[0];
       title.child(h_flex().flex_none().gap(4).items_center().tooltip([stat.name,stat.value,stat.hint].filter(Boolean).join(" · "))
         .child(label(stat.name).text_size(10).text_color(t.muted))
-        .when(room >= stats.length * 80, el => el.child(spark(stat,t,compact))).child(mono(value)));
+        .when(room >= 86, el => el.child(spark(stat,t,compact))).child(mono(value).flex_none().w(stat.name === "NET" ? 84 : stat.name === "DSK" ? 74 : 28).text_right()));
     }
   } else {
     title.child(label(machine.highlight ? jobs.length ? "Running" : "Idle" : machine.badge).text_size(12).text_color(h?.readiness?.length ? t.amber : t.muted));
@@ -273,6 +313,7 @@ function lane(panel, machine, jobs, width, t) {
       h.auto_sleep && "Auto-sleep", h.interactive && "Interactive"].filter(Boolean);
     if (info.length) block.child(div().text_color(t.muted).text_size(12).child(info.join(" · ")));
     if (h.online) {
+      if (machine.stats?.length) block.child(historyStrip(machine.stats,width,t));
       if (machine.cores) block.child(allocation("cpu",machine.cores,jobs,h,width,t));
       if (machine.total_mb) block.child(allocation("memory",machine.total_mb,jobs,h,width,t));
       for (const [i,v] of (h.vram || []).entries()) block.child(vramBar(v,i,h.vram.length,width,t));
@@ -671,7 +712,7 @@ export default class Takt extends View {
           .child(button("dismiss-"+j.id,"Dismiss",cx => this.eventAction(j,"dismiss",cx),t)));
         box.child(card);
       }
-      else box.child(this.job(j,t));
+      else box.child(this.job(j,t,this.width - (this.width > 980 ? 56 : this.width < 300 ? 20 : 32) - 22));
     }
     return box;
   }
@@ -724,21 +765,21 @@ export default class Takt extends View {
         .child(div().child("2  Add a machine: takt join <host>"))
         .child(div().child(this.data.taught ? "3  Start a new agent session." : "3  Teach your agents Takt: takt skill install")));
     }
-    const wide = this.width > 980 && queue.length > 0;
+    const wide = this.width > 980;
     const queueWidth = 320;
-    const width = this.width - (this.width > 980 ? 56 : 32) - (wide ? queueWidth + 28 : 0);
+    const width = this.width - (wide ? 56 + queueWidth + 28 : this.width < 300 ? 20 : 32);
     const lanes = v_flex().min_w(0);
     for (const m of hosts) lanes.child(lane(this, m, running.filter(j => j.machine === m.title), width, t));
     for (const j of running) if (!hosts.some(m => m.title === j.machine)) lanes.child(this.job(j,t,width));
-    if (queue.length) {
-      const waiting = v_flex().gap(4).py(10)
-        .child(h_flex().text_color(t.muted).text_size(12)
-          .child(label("QUEUE").flex_1().font_semibold()).child(label(String(queue.length))));
-      for (const j of queue) waiting.child(this.job(j,t,wide ? queueWidth : width));
-      if (wide) content.child(h_flex().flex_none().gap(28).items_start()
-        .child(lanes.flex_1()).child(waiting.w(queueWidth).pl(14).border_l(1).border_color(t.border)));
-      else content.child(lanes.flex_none()).child(waiting.flex_none());
-    } else content.child(lanes.flex_none());
+    // Keep a slot for the first job so neither the lanes nor the log jumps.
+    const waiting = v_flex().gap(4).py(9)
+      .child(h_flex().h(28).items_center().text_color(t.muted).text_size(12)
+        .child(label("QUEUE").flex_1().font_semibold()).child(label(String(queue.length))));
+    if (!queue.length) waiting.child(h_flex().h(32).items_center().text_color(t.muted).text_size(12).child("No jobs waiting"));
+    for (const j of queue) waiting.child(this.job(j,t,wide ? queueWidth - 15 : width));
+    if (wide) content.child(h_flex().flex_none().gap(28).items_start()
+      .child(lanes.flex_1()).child(waiting.w(queueWidth).pl(14).border_l(1).border_color(t.border)));
+    else content.child(lanes.flex_none()).child(waiting.flex_none());
     content.child(this.eventLog(t));
   }
 
@@ -775,8 +816,9 @@ export default class Takt extends View {
       this.fetchData(cx);
     }
     const t = palette(), slim = this.width < 300;
-    const wideFleet = this.width > 980 && this.view === "fleet";
-    const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : wideFleet ? 28 : 16);
+    const wideHeader = this.width > 980;
+    const [dot, status] = liveState(this, t);
+    const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : wideHeader ? 28 : 16);
     if (this.pending) content.child(this.confirmation(t));
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);
     if (!this.pending && message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
@@ -787,7 +829,7 @@ export default class Takt extends View {
     return v_flex().id("takt").size_full().min_h(0).overflow_hidden().bg(t.surface)
       .text_color(t.foreground).text_size(13)
       .on_size_change((s, cx) => { this.width = s.width; cx.notify(); })
-      .child(h_flex().flex_none().pt(wideFleet ? 16 : 8).px(slim ? 8 : wideFleet ? 26 : 14).gap(2).items_center()
+      .child(h_flex().flex_none().pt(wideHeader ? 16 : 8).px(slim ? 8 : wideHeader ? 26 : 14).gap(2).items_center()
         .when(this.docked, el => el.child(div().mr(6).tooltip("Takt").child(image("mods/takt/mark-" + (t.dark ? "dark" : "light") + ".svg").size(24))))
         .children(views.map(view =>
         button(view, view[0].toUpperCase() + view.slice(1), cx => {
@@ -797,9 +839,8 @@ export default class Takt extends View {
           cx.notify();
         }, t).flex_1().h(30).when(this.view === view, e => e.bg(t.raised).font_semibold())
           .when(this.view !== view, e => e.text_color(t.muted))))
-        .when(this.view === "fleet" && !!this.data && !this.pending,
-          el => el.child(div().ml(8).size(7).rounded(4).bg(this.demo ? t.amber : t.green).tooltip(this.demo ? "Demo" : "Live")))
-        .when(this.view === "fleet", el => el.pb(wideFleet ? 16 : 8).border_b(1).border_color(t.border)))
+        .child(div().flex_none().ml(8).size(7).rounded(4).bg(dot).tooltip(status))
+        .pb(wideHeader ? 16 : 8).border_b(1).border_color(t.border))
       .child(div().flex_1().min_h(0).relative().mt(9).child(content))
       .when(this.view === "accounts", root => root.child(h_flex().flex_none().px(15).h(37).items_center().gap(6).border_t(1).border_color(t.border).text_size(12)
         .child(label(this.notice || this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))

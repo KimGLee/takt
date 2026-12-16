@@ -68,7 +68,10 @@ Compare Fleet with `internal/coord/dashboard.html` at the same viewport
 width. Use the Herdr pane width as the viewport. The desktop panel uses
 native controls, compact history graphs and a read-only job summary.
 Keep each collapsed job on one line. Move optional fields to its details
-before truncating the name. Keep the queue hidden when empty. Machine
+before truncating the name. Keep the queue in place when empty, with
+one 32px slot for the first job. Use 6px card corners and a straight
+3px priority stripe. Reserve space for changing telemetry values and
+the status dot on both tabs. Machine
 headers show one status or a single line of readings, with the full
 resource bars behind a click. Count machine events separately from jobs.
 Keep the shared Takt logo and tabs in the header. Use Herdr's surfaces

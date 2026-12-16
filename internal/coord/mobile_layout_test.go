@@ -765,6 +765,26 @@ document.getElementById('f').addEventListener('load', () => {
       res.needs.fix = !!s && s.classList.contains('ny-flash')
         && [...s.querySelectorAll('.ready-item')].some(r => shown(r) && /systemctl enable --now docker/.test(r.textContent));
     }
+    // The first queued job replaces the empty slot without moving the log
+    // or narrowing the lanes. Growing numbers must not push graphs around.
+    if (!isCompact) {
+      const probe = (busy) => {
+        fw.render({machines:[{name:"chalk", state:"ready", online:true, cores:16,
+          cpu_use_pct:busy ? 100 : 1, mem_total_mb:1024, mem_avail_mb:busy ? 0 : 1010,
+          telemetry:{net_known:true,net_rx_bps:busy ? 1073636966 : 1, disk_io_known:true},
+          free_disk_gb:busy ? 12345 : 1, gpus:[{util_known:true,util_pct:busy ? 100 : 1}]}],
+          recent:[{id:"old",state:"done"}], queued:busy ? [{id:"waiting",kind:"Build",wait_short:"Waits for the CPU on chalk"}] : []});
+        const lane = fd.querySelector('.lane[data-machine="chalk"]');
+        const rect = el => el.getBoundingClientRect();
+        const figures = [...lane.querySelectorAll('.fleet-figures .oma-graph')].filter(shown);
+        if (!figures.length || (fw.innerWidth >= 1200 && figures.length !== 5)) outside.push('missing history graphs');
+        const why = q.querySelector('.q-why');
+        if (busy && why?.innerText.trim() !== 'CPU on chalk') outside.push('unexpected wait label: '+why?.innerText);
+        return JSON.stringify([rect(lane).width,rect(fd.getElementById('log-panel')).top,...figures.map(el=>rect(el).left)]);
+      };
+      const empty = probe(false), busy = probe(true);
+      if (empty !== busy) outside.push('Fleet shifted: '+empty+' to '+busy);
+    }
     Object.assign(res, { checkOK, copyOK, dismissOK, retryOK });
     const el = document.createElement('pre');
     el.id = 'overflow-result';

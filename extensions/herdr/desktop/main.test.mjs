@@ -37,7 +37,7 @@ async function setup(props = {}, checking = false) {
     },
   };
   const context = createContext();
-  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, statSpace, jobColumns, sidebarPlan, jobInfo };", { context });
+  const mod = new SourceTextModule(source + "\nexport { priorityColor, shares, logSummary, summaryStats, statSpace, jobColumns, sidebarPlan, queueLabel, liveState, jobInfo };", { context });
   await mod.link(name => new SyntheticModule(Object.keys(imports[name]), function() {
     for (const [key, fn] of Object.entries(imports[name])) this.setExport(key, fn);
   }, { context }));
@@ -241,6 +241,8 @@ test("Fleet keeps one reading per resource and the busiest GPU", async () => {
   const { helpers } = await setup();
   const stats = ["CPU","MEM","GPU","GPU","DSK","NET"].map((name,i) => ({name,value:i+"%"}));
   assert.deepEqual(Array.from(helpers.summaryStats(stats, helpers.statSpace(360,"flow")), s => s.value), ["0%","1%","3%"]);
+  assert.deepEqual(Array.from(helpers.summaryStats(stats, 604), s => s.name), ["CPU","MEM","GPU","DSK","NET"]);
+  assert.deepEqual(Array.from(helpers.summaryStats(stats.filter(s=>s.name!=="GPU"), 270), s => s.name), ["CPU","MEM"]);
   assert.deepEqual(Array.from(helpers.summaryStats(stats, 980), s => s.name), ["CPU","MEM","GPU","DSK","NET"]);
 });
 
@@ -276,4 +278,19 @@ test("sidebar round trips personal layouts and rejects collisions",async () => {
   }
   assert.throws(()=>sidebarPlan({type:"row",children:[{id:"takt"}]}),/Another/);
   assert.throws(()=>sidebarPlan({type:"row",children:[{id:"mine",content:{mod:"takt"}}]}),/already/);
+});
+
+test("both tabs have a connection indicator while loading and after refresh", async () => {
+  const {helpers: h} = await setup();
+  const t = {green:"ready", muted:"pending", amber:"warning"};
+  for (const view of ["accounts","fleet"]) {
+    const panel = {view,host:"chalk"};
+    assert.equal(h.liveState(panel,t)[0],"pending");
+    panel.data = {rows:[]};
+    assert.equal(h.liveState(panel,t)[0],"ready");
+    panel.problem = "offline";
+    assert.equal(h.liveState(panel,t)[0],"warning");
+  }
+  assert.equal(h.queueLabel({wait_short:"Waits for the CPU on chalk"}),"CPU on chalk");
+  assert.equal(h.queueLabel({warning:"Waiting for GPU memory"}),"GPU memory");
 });

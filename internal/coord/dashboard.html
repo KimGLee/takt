@@ -213,7 +213,7 @@ header {
   align-items: start;
   position: relative;
 }
-@media (max-width: 980px) { .board { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+@media (max-width: 980px) { .board { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .lanes { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .lane {
   padding-bottom: 18px;
@@ -679,19 +679,22 @@ header {
 .prio.p3 { background: var(--prio-3); color: var(--prio-on); }
 .queue-col {
   border-left: 1px solid var(--line);
-  padding-left: 22px;
+  padding-left: 14px;
+  padding-block: 9px;
 }
-@media (max-width: 980px) { .queue-col { border-left: none; padding-left: 0; border-top: 1px solid var(--line); padding-top: 18px; } }
+@media (max-width: 980px) { .queue-col { border-left: none; padding-left: 0; border-top: 1px solid var(--line); } }
 .q-head {
   font: 700 13px/1.15 "Space Grotesk", sans-serif;
   text-transform: uppercase;
   letter-spacing: .05em;
   color: var(--muted);
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin: 0 0 12px;
+  height: 28px;
+  margin: 0 0 4px;
 }
+.queue-empty { height: 32px; display: flex; align-items: center; color: var(--muted); font-size: 12px; }
 .q-list { display: flex; flex-direction: column; gap: 4px; }
 .q-item.q-line {
   border-radius: 7px;
@@ -760,9 +763,9 @@ header {
 /* Room for the reason on a compact queue line. */
 @media (min-width: 981px) { [data-view="compact"] .board { grid-template-columns: minmax(0, 1fr) 400px; } }
 .log-panel {
-  margin-top: 26px;
+  margin-top: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface);
 }
 .log-panel > summary {
@@ -770,20 +773,22 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 11px 16px;
+  padding: 10px;
   cursor: pointer;
   font: 600 13px/1.2 "Space Grotesk", sans-serif;
   color: var(--text);
   user-select: none;
 }
+.log-panel > summary::before { content: '▸'; margin-right: 5px; }
+.log-panel[open] > summary::before { content: '▾'; }
 .log-panel > summary::-webkit-details-marker { display: none; }
 .log-panel > summary .log-hint {
+  margin-left: auto;
   font: 500 11.5px/1 "JetBrains Mono", monospace;
   color: var(--muted);
 }
 .log-body {
-  border-top: 1px solid var(--line);
-  padding: 12px 16px 14px;
+  padding: 0 10px 10px;
 }
 .log-controls {
   display: flex;
@@ -820,8 +825,6 @@ header {
 .compact { display: none; min-width: 0; }
 [data-view="compact"] #lanes { display: none; }
 [data-view="compact"] .compact { display: flex; flex-direction: column; gap: 16px; }
-[data-view="compact"] .board.no-queue { grid-template-columns: minmax(0, 1fr); }
-[data-view="compact"] .board.no-queue .queue-col { display: none; }
 .c-machines { display: flex; flex-direction: column; min-width: 0; }
 .c-mrow {
   display: grid;
@@ -906,8 +909,7 @@ header {
   .alloc { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 6px; }
   .jrow { gap: 3px 10px; padding: 7px 9px 7px 10px; }
   .jrow-main { flex-basis: 100%; }
-  .log-panel > summary { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
-  .log-body { padding: 10px 12px 12px; }
+  .log-panel > summary { flex-wrap: wrap; }
   .log-search { min-width: 0; width: 100%; }
   .log-filters { flex-wrap: wrap; }
 }
@@ -979,8 +981,6 @@ header {
   height: 100%;
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 45%, transparent) 0 2px, transparent 2px 5px);
 }
-/* The queue in the full view: job rows like the running ones. */
-.q-list .jrow.q-item { padding: 7px 10px 7px 12px; }
 .log-list { display: flex; flex-direction: column; gap: 4px; }
 .c-jobs { grid-column: 1 / -1; margin: 2px 0 2px; }
 @media (max-width: 640px) {
@@ -1076,12 +1076,12 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
 .fr-text { min-width: 0; overflow-wrap: anywhere; }
 .fr-text code { font: 500 12px/1.4 "JetBrains Mono", monospace; background: var(--track); padding: 1px 5px; border-radius: 4px; }
 .fr-text .wake-btn { margin-left: 6px; vertical-align: 1px; }
+@media (min-width: 641px) and (max-width: 980px) { .wrap { padding-inline: 16px; } }
+.summary-line { padding-bottom: 0; }
 /* The lane, not the browser, determines which columns have room. */
-.board.no-queue { grid-template-columns: minmax(0, 1fr); }
-.board.no-queue .queue-col { display: none; }
 .lanes { gap: 0; }
 .lane, .queue-col, #log-list, #compact { container-type: inline-size; }
-.lane { padding: 10px 0; }
+.lane { padding: 9px 0; }
 .lane-head { flex-wrap: nowrap; gap: 8px; margin: 0; min-height: 28px; }
 .lane-id { flex: 0 1 auto; max-width: 36%; align-items: center; }
 .lane-head:not(:has(.fleet-figures[data-stats])) .lane-id { max-width: 100%; }
@@ -1098,44 +1098,54 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
   .lane-head:not(:hover):not(:focus-within) [data-wake] { opacity: 0; }
 }
 .fleet-figures {
-  display: flex; gap: 16px; align-items: center; cursor: pointer;
+  display: flex; gap: 6px; align-items: center; margin-left: auto; cursor: pointer;
   font: 500 11px/1.4 "JetBrains Mono", monospace; color: var(--muted);
 }
-.fleet-figures { margin-left: auto; }
 .fleet-figures[data-stats] { container: readings / inline-size; flex: 1; justify-content: flex-end; }
 .fleet-figures:hover { color: var(--text); }
-.fleet-figures span { display: flex; gap: 5px; align-items: center; white-space: nowrap; }
-.fleet-figures b { color: var(--text); font-weight: 500; }
+.fleet-figures span { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+/* Fixed slots keep every graph still as values change digit count or units. */
+.fleet-figures b { width: 28px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+.fleet-figures .disk b { width: 74px; }
+.fleet-figures .net b { width: 84px; }
 .fleet-figures .alert { color: var(--amber); }
-.fleet-figures .oma-graph { width: 36px; height: 15px; }
+.fleet-figures .history { display: flex; width: 39px; justify-content: flex-end; overflow: hidden; }
+.fleet-figures .oma-graph { width: 39px; height: 15px; max-width: none; }
 .lane-stats { margin-top: 8px; }
 .lane .jobrows, .q-list { gap: 4px; }
-.lane .jobrows:not(:empty) { margin-top: 6px; }
+.lane .jobrows:not(:empty) { margin-top: 4px; }
 .fleet-line {
   align-items: center; gap: 10px; min-height: 32px; border: 0;
-  border-left: 3px solid var(--prio-c); border-radius: 6px;
+  position: relative; border-radius: 6px;
   padding: 6px 10px; background: color-mix(in srgb, var(--text) 4%, var(--bg));
 }
+/* A straight overlay keeps the priority mark independent of the card corners. */
+.fleet-line::before {
+  content: ""; position: absolute; inset: 0 auto auto 0;
+  width: 3px; height: 32px; border-radius: 2px; background: var(--prio-c);
+}
 .fleet-line:is(:hover, :focus-visible, .expanded, .hl) { background: var(--track); }
-.fleet-line:not(.expanded) { flex-wrap: nowrap; }
+.fleet-line:not(.expanded) { flex-wrap: nowrap; height: 32px; }
+.fleet-line.q-item { overflow: visible; }
+.fleet-line.q-item:not(.expanded) .jsize { display: none; }
+.fleet-line.log-row:not(.expanded) .st-badge { background: none; padding: 0; }
 .fleet-line:not(.expanded) .jrow-main { flex: 1 1 0; flex-wrap: nowrap; }
 .fleet-line:not(.expanded) .jrow-name { flex: 1; }
 .fleet-line:not(.expanded) .jrow-who { flex: 0 0 140px; }
 .fleet-line:not(.expanded) .jrow-meta { flex: none; gap: 10px; flex-wrap: nowrap; }
-.fleet-line:not(.expanded) .jsize { min-width: 118px; text-align: right; }
-.fleet-line:not(.expanded) .elapsed { min-width: 48px; text-align: right; }
+.fleet-line:not(.expanded) .jsize { min-width: 115px; text-align: right; }
+.fleet-line:not(.expanded) .jsize strong:last-child { display: inline-block; min-width: 43px; }
+.fleet-line:not(.expanded) .elapsed { min-width: 51px; text-align: right; }
 .fleet-line:not(.expanded) :is(.wait-prefix, .prio, .pill, .q-noimage, .log-extra) { display: none; }
 .fleet-line:not(.expanded) :is(.jrow-why,.q-why,.jrow-stall) {
   flex: none; max-width: 155px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-size: 11px; color: var(--muted);
 }
 .fleet-line.expanded :is(.jrow-name,.jrow-who) { overflow-wrap: anywhere; }
-@container (max-width: 799px) {
-  .fleet-figures { gap: 8px; }
-}
+
 @container (max-width: 659px) {
   .fleet-line:not(.expanded) .jrow-who { flex-basis: min(112px, 22cqi); }
-  .fleet-line:not(.expanded) .jsize { min-width: 0; font-size: 11px; }
+  .fleet-line:not(.expanded) .jsize { font-size: 11px; }
   .fleet-line:not(.expanded) .jrow-meta { gap: 6px; }
   .fleet-line:not(.expanded) :is(.jrow-why,.q-why,.jrow-stall) { display: none; }
   .fleet-line:not(.expanded,.log-row,.q-item) .jrow-meta:has(.jrow-why,.jrow-stall)::before { content: "!"; color: var(--amber); }
@@ -1148,18 +1158,28 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
 @container (max-width: 399px) {
   .fleet-line:not(.expanded,.short-title) .jsize { display: none; }
 }
+@container (max-width: 369px) {
+  .fleet-line.log-row:not(.expanded) .jsize { display: none; }
+  .fleet-line:not(.expanded) .jsize { min-width: 0; }
+}
 @container (max-width: 329px) {
   .fleet-line:not(.expanded) .jrow-who { display: none; }
 }
 @container (max-width: 269px) {
   .fleet-line:not(.expanded) .jsize { display: none; }
 }
-@container readings (max-width: 559px) { .fleet-figures .optional:last-child { display: none; } }
-@container readings (max-width: 439px) { .fleet-figures .optional { display: none; } }
-@container readings (max-width: 309px) { .fleet-figures .oma-graph { width: 21px; } }
-@container readings (max-width: 254px) { .fleet-figures .gpu { display: none; } }
+/* Missing devices leave their space for the next reading. Match summaryStats in Herdr. */
+@container readings (max-width: 599px) { .fleet-figures .gpu ~ .disk ~ .net { display: none; } }
+@container readings (max-width: 499px) { .fleet-figures .disk ~ .net { display: none; } }
+@container readings (max-width: 454px) { .fleet-figures .gpu ~ .net { display: none; } }
+@container readings (max-width: 449px) { .fleet-figures .gpu ~ .disk { display: none; } }
+@container readings (max-width: 354px) { .fleet-figures .net { display: none; } }
+@container readings (max-width: 349px) { .fleet-figures .disk { display: none; } }
+@container readings (min-width: 250px) and (max-width: 305px) { .fleet-figures:has(.gpu) .history { width: 21px; } }
+@container readings (max-width: 203px) { .fleet-figures .history { width: 21px; } }
+@container readings (max-width: 249px) { .fleet-figures .gpu { display: none; } }
 @container readings (max-width: 169px) { .fleet-figures .mem { display: none; } }
-@container readings (max-width: 85px) { .fleet-figures .oma-graph { display: none; } }
+@container readings (max-width: 85px) { .fleet-figures .history { display: none; } }
 </style>
 </head>
 <body>
@@ -1199,7 +1219,7 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
     <div class="compact" id="compact"></div>
     <aside class="queue-col">
       <h2 class="q-head"><span>Queue</span><span id="q-count">0</span></h2>
-      <div class="q-list" id="q-list"><div class="tl-empty">Queue empty</div></div>
+      <div class="q-list" id="q-list"><div class="queue-empty">No jobs waiting</div></div>
     </aside>
   </div>
 
@@ -2167,8 +2187,9 @@ function fleetFigures(m) {
   const live = m.online && !status;
   const h = m.history || [], t = m.telemetry || {};
   function metric(cls, name, value, samples, colors) {
-    const graph = samples ? svgHistoryGraph(samples, colors, {ceiling:100,width:36,height:15}) : '';
-    return `<span class="${cls}">${name}${graph}<b>${esc(value)}</b></span>`;
+    const scale = cls === 'disk' || cls === 'net' ? 0 : 100;
+    const graph = svgHistoryGraph(samples || [], colors, {ceiling:scale,width:39,height:15,barWidth:1});
+    return `<span class="${cls}">${name}<i class="history">${graph}</i><b>${esc(value)}</b></span>`;
   }
   let body = paused ? notUsedTag(m) : `<span class="${st === 'needs setup' || st === 'getting ready' ? 'alert' : ''}">${esc(status)}</span>`;
   if (asleep && m.lid_closed) {
@@ -2180,8 +2201,8 @@ function fleetFigures(m) {
     if (m.mem_total_mb) body += metric('mem','MEM',Math.round(100-100*(m.mem_avail_mb||0)/m.mem_total_mb)+'%', [h.map(p=>p.mem_pct)], ['var(--oma-s2)']);
     const gpu = (m.gpus || []).filter(g => g.util_known || g.util_pct > 0).sort((a,b)=>(b.util_pct||0)-(a.util_pct||0))[0];
     if (gpu) body += metric('gpu','GPU',(gpu.util_pct||0)+'%',gpu === m.gpus[0] ? [h.map(p=>p.gpu_util)] : null,['var(--oma-s3)']);
-    if (m.free_disk_gb) body += metric('optional','DSK',m.free_disk_gb+'G free');
-    if (netKnown(t)) body += metric('optional','NET','↓ '+fmtRate(t.net_rx_bps));
+    if (m.free_disk_gb || diskKnown(t)) body += metric('disk','DSK',(m.free_disk_gb||0)+'G free', [h.map(p=>p.disk_r),h.map(p=>p.disk_w)], ['var(--oma-s2)','var(--oma-s1)']);
+    if (netKnown(t)) body += metric('net','NET','↓ '+fmtRate(t.net_rx_bps), [h.map(p=>p.net_rx),h.map(p=>p.net_tx)], ['var(--oma-s2)','var(--oma-s1)']);
   }
   const action = m.online ? `data-stats="${esc(m.name)}" role="button" tabindex="0" aria-expanded="${expandedStats.has(m.name)}" aria-label="Statistics for ${esc(m.name)}"` : '';
   return `<span class="fleet-figures" ${action} title="${esc(title.filter(Boolean).join(' · '))}">${body}</span>`;
@@ -2963,7 +2984,7 @@ function renderQueue(queued, nowMs) {
     const mem = j.reserved_mem_mb || (j.needs && j.needs.mem_mb) || 512;
     const waited = j.created_at ? Math.max(0, (nowMs - Date.parse(j.created_at)) / 1000) : 0;
     const why = j.wait_short || j.wait_reason || 'Waits';
-    const terse = why.replace(/^(waits for|waiting for) /i,'');
+    const terse = why.replace(/^(waits for|waiting for) (the )?/i,'');
     const whyHTML = `<span class="q-why" title="${esc(j.wait_reason || why)}">${!compact && terse !== why ? '<span class="wait-prefix">'+esc(why.slice(0,why.length-terse.length))+'</span>' : ''}${esc(compact ? why : terse)}</span>`;
     if (compact) {
       const exp = expandedJobs.has(j.id);
@@ -3491,10 +3512,9 @@ function render(st) {
   moveSmoothly(laneRects, lanesEl.children);
   newlyExited.forEach(x => spawnExitChip(x.machine, x.label, x.state));
   if (view === 'compact') renderCompact(running, machines, nowMs);
-  document.getElementById('board').classList.toggle('no-queue', !queued.length);
 
   const qEl = document.getElementById('q-list');
-  setHTML(qEl, queued.length ? renderQueue(queued, nowMs) : `<div class="tl-empty">Queue empty</div>`);
+  setHTML(qEl, queued.length ? renderQueue(queued, nowMs) : `<div class="queue-empty">No jobs waiting</div>`);
 
   renderEventLog(st);
   if (pinnedJob && !curRunSet.has(pinnedJob)) pinnedJob = '';

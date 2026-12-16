@@ -62,7 +62,10 @@ Open **Takt Sidebar** in the command palette on the layout you use.
 - Open **Takt Sidebar** again to toggle visibility or remove the pane
   from that layout. You can reopen this menu while the pane is hidden.
 
-The sidebar opens on Fleet and follows the selected space. CPU and memory
+The sidebar opens on Fleet and follows the selected space. Both tabs
+show connection status in the same spot. Fleet checks for updates about
+every 10 seconds and Accounts about once a minute while the window is
+visible. Individual usage readings can be older. CPU and memory
 history stay visible on narrow panes when space permits. Shorter machine
 and job names leave more room for charts and resource details.
 
@@ -111,8 +114,9 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   `takt gc --dry-run` to preview cleanup.
 - **Fleet** groups running jobs under their machines in Herdr desktop.
   Each job takes one line. The colored edge shows priority. Select the job
-  for its full name, requester, resources and any wait reason. A nonempty
-  queue sits alongside the machines above 980 px and below them otherwise.
+  for its full name, requester, resources and any wait reason. The queue
+  sits alongside the machines above 980 px and below them otherwise.
+  Its first row stays in place even when no jobs are waiting.
   Select a machine to see CPU, memory and dedicated GPU memory (VRAM)
   bars, per-core activity, swap, disk and network readings. Measured VRAM
   shows what is in use, with stripes for memory kept free or held for
