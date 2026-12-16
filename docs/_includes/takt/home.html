@@ -20,12 +20,14 @@
 
 <section id="protection" data-scene="measure">
   <figure class="tk-scene" data-title="Memory use">
-    <figcaption>If this Linux laptop runs low on memory, the web benchmark goes back in the queue first. It has the lowest priority.</figcaption>
+    <figcaption>Five jobs asked for 39 GB on a 32 GB laptop. They’re using just 15.2 GB. If memory gets tight, the web benchmark goes back in the queue first.</figcaption>
   </figure>
   <h2>Your agents are overwhelming your computer</h2>
   <p>Claude Code starts three test suites. Codex is halfway through a build. You’re closing browser tabs to free up memory.</p>
-  <p>Takt limits how much memory each agent session can use. Builds and tests run separately, each with its own limit. If a test runs out of memory, you can still ask the agent what went wrong.</p>
-  <p>Every terminal shares one queue. Takt checks CPU, memory and GPU capacity before starting a job. It learns from past runs and uses live measurements when available. Here, five jobs asked for 39 GB on a 32 GB laptop. They’re using just 15.2 GB, so all five can run.</p>
+  <p><strong>Takt protects your computer.</strong></p>
+  <p>Each agent session gets its own memory limit. Takt uses systemd slices on Linux, a memory watcher on macOS and Job Objects on Windows.</p>
+  <p>Builds and tests run separately from the agent, each with its own memory limit. Takt can isolate each job in a container, a sandbox or a virtual machine. If a test runs out of memory, you can still ask the agent what went wrong.</p>
+  <p>All your agents share one queue. Takt learns what each job uses and checks available CPU, memory and GPU capacity before starting it. If there’s no room, the job waits. You can leave your tabs open.</p>
   <p><a href="{{ '/scheduling/' | relative_url }}">How Takt decides what fits</a> · <a href="{{ '/safety/' | relative_url }}">How isolation works</a></p>
 </section>
 
