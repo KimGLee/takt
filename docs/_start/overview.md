@@ -10,11 +10,11 @@ description: "Takt is an open source job scheduler for coding agents: it runs th
 
 # What's Takt
 
-Takt is a job scheduler for coding agents. Claude Code, Codex and their subagents hand it their builds and tests, and it runs them on whichever of your computers has room.
+Takt is open-source infrastructure for coding agents. It gives Claude Code, Codex and other agents a shared job queue, memory protection and a place to put temporary work.
 
-Agents working in parallel start more than one computer can take. Takt queues it, measures what each machine has free, and spreads the work over every machine you own, so the one you're using stays fast.
+On one computer, Takt checks what fits before starting builds and tests. Add a second machine and Takt can send it work, including your uncommitted changes. Your agent gets the result in the same terminal.
 
-[Install Takt](/installing/) to get started.
+[Install Takt]({{ '/installing/' | relative_url }}) and start a fresh agent session. Open the [job dashboard]({{ '/dashboard/' | relative_url }}) to see what’s running. Use the [Herdr sidebar]({{ '/herdr-panels/' | relative_url }}) or `takt panel` to check subscription limits and switch accounts.
 
 ## What Takt does
 

@@ -2,19 +2,16 @@
 layout: default
 title: Takt for Herdr
 nav_order: 4
-description: See accounts and fleet activity in Herdr or any terminal. Use your existing Herdr Core connection to switch accounts on the host running your agents.
+seo:
+  title: "Herdr sidebar for agent usage and build monitoring"
+description: "Add Takt to Herdr Desktop or TUI. Check Claude Code and Codex limits, switch accounts and watch jobs on a remote agent host through Herdr Core."
 ---
 
 # Takt for Herdr
 
-Open one pane beside your code, then choose **Accounts** or
-**Fleet**. Open a second copy to keep two views side by side. Accounts
-works on a single computer without a coordinator.
+Keep the [job dashboard]({{ '/dashboard/' | relative_url }}) and [agent usage limits]({{ '/accounts/' | relative_url }}) beside your code. In Herdr Desktop, choose **Takt Sidebar** to share one pane across tabs. Open separate Fleet and Accounts splits to see both at once. Accounts works on a single computer without a coordinator.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="{{ '/assets/images/herdr-dark.png' | relative_url }}">
-  <img src="{{ '/assets/images/herdr-light.png' | relative_url }}" alt="Two Takt panes in Herdr with sample account limits and fleet activity">
-</picture>
+{% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="Takt Fleet and Accounts in Herdr showing sample builds, subscription usage and reset times" %}
 
 Try the terminal version with sample data. This preview reads no accounts,
 sessions or fleet information and disables switching.

@@ -35,6 +35,8 @@ description: Install Takt on each machine; the first starts your fleet, the next
 
 4. Start a new Claude Code or Codex session. Open ones don't know about Takt yet. In Codex, open `/hooks` and trust Takt's hooks; the installer reminds you while they aren't trusted.
 
+You can stop here with one machine. Open the [dashboard]({{ '/dashboard/' | relative_url }}) to watch your first build or try `takt panel --demo` to explore Fleet and Accounts with sample data.
+
 To add another machine, run the same installer there, or `takt join <host>` from here. See [Add machines](/add-machines/). Your own first job: [Your first job](/first-job/).
 
 Each project needs an image, a `.devcontainer/` or a `Dockerfile`, for its jobs to run on any of your machines. Your agent adds one when a project has none: see [Project images](/images/).

@@ -100,6 +100,8 @@ A macOS or Windows machine running measured native jobs checks host CPU load plu
 
 ### GPU memory
 
+The [dashboard’s VRAM bars]({{ '/dashboard/#why-is-a-job-waiting-for-gpu-memory-when-the-gpu-is-idle' | relative_url }}) show each card’s usage and, where measured, how much room is left for new jobs.
+
 A GPU's memory can't be taken back from a job. A job that asks a full card for more fails, or goes on and writes garbage. So on NVIDIA cards under Linux, Takt starts GPU jobs by what the card really has free. Its worker reads what each process holds on the card (`nvidia-smi`), and tells jobs apart by their cgroups.
 
 Every job that passes `--gpu-mem` or asks for a GPU capability the card offers (`cuda`, `nvenc`, `vulkan`, `opengl`) has a **forecast**, the GPU memory it is expected to take:

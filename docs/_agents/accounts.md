@@ -2,7 +2,9 @@
 layout: default
 title: Agent accounts
 nav_order: 3
-description: See subscription limits, choose a profile for new launches and switch accounts on the machine that runs your agents.
+seo:
+  title: "Claude Code and Codex usage limits and account switching"
+description: "Check usage and reset times in a terminal or Herdr. Switch Claude Code or Codex profiles for new sessions and opt into automatic switching per provider."
 ---
 
 # Agent accounts

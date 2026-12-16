@@ -1,7 +1,7 @@
 ---
 layout: default
 title: When something goes wrong
-nav_order: 5
+nav_order: 6
 description: The usual problems with Takt, one per heading, each with the command that finds the cause and the fix.
 ---
 
@@ -11,7 +11,7 @@ Start with `takt doctor`. It checks this machine, its coding agents and the proj
 
 ## A job stays queued
 
-`takt status` says why each job waits. `takt capabilities` says which machines could run it and what the others lack, with the command or setting that would change it.
+Select the job in the [dashboard queue]({{ '/dashboard/#why-is-my-job-waiting' | relative_url }}) or run `takt status` to see why it waits. If a GPU looks idle, [check its available memory]({{ '/dashboard/#why-is-a-job-waiting-for-gpu-memory-when-the-gpu-is-idle' | relative_url }}). `takt capabilities` says which machines could run it and what the others lack, with the command or setting that would change it.
 
 ## My other machines sit idle
 

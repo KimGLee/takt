@@ -1,7 +1,7 @@
 ---
 layout: default
 title: How Takt works
-nav_order: 4
+nav_order: 5
 description: "How Takt runs coding agents' jobs on your own machines: one coordinator, a worker on each machine, agents that submit. What one machine gets alone, and which setups work."
 ---
 

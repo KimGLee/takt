@@ -1,5 +1,5 @@
 title: Takt
-description: "Build your software factory on every computer you own. Takt runs the builds and tests your Claude Code and Codex agents start on whichever of your machines has room, so the one you're using stays fast."
+description: "Takt is open-source infrastructure for coding agents. Schedule builds and tests, protect sessions and monitor agent usage on one computer or across your fleet."
 url: https://takt.now
 lang: en-US
 timezone: Europe/Berlin
@@ -77,11 +77,13 @@ jekyll_vitepress:
       caps, learned sizing, priorities, auto-sleep and wake, and an MCP server.
     full: true
     details: >-
-      Start with the overview, installing Takt and your first job. Then: using
-      Takt with coding agents and its hooks; adding machines, Windows and macOS
-      jobs, sleep and wake, and running Takt safely; projects (images, takt.yml,
-      secrets); and the CLI, MCP, scheduling, network and privacy, and FAQ
-      references.
+      Start with the overview, installation and your first job. See the job
+      dashboard for queue reasons and GPU memory, Herdr panels for remote
+      monitoring, and agent accounts for usage limits and profile switching.
+      Other guides cover agent hooks, adding machines, Windows and macOS jobs,
+      sleep and wake, and running Takt safely. Project guides cover images,
+      takt.yml and secrets. Reference pages cover the CLI, MCP, scheduling,
+      networking, privacy and frequently asked questions.
       Source is on [GitHub](https://github.com/crmne/takt).
   branding:
     site_title: false
@@ -157,9 +159,10 @@ jekyll_vitepress:
   versions:
     next: true
     # Files every release is built with, whatever its own copy holds, so
-    # the released docs at / get the current link preview, analytics and
+    # the released docs at / get the current homepage hero, link preview, analytics and
     # the privacy page that describes them.
     overlay:
+      - index.md
       - _plugins/social_image.rb
       - assets/images/og.png
       - _includes/jekyll_vitepress/head_end.html

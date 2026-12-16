@@ -6,9 +6,9 @@
   </picture>
 </p>
 
-**The job scheduler for coding agents, across every computer you own.**
+**Run more coding agents. Keep your laptop fast.**
 
-You start Claude Code or Codex. It starts subagents. Each runs a build or a test suite, all at once, and your machine runs out of memory while the Mac mini in the next room sits idle. Takt fixes both: agents hand it their jobs, and it runs each one in a container or VM on whichever of your machines has room, without ever taking down the one you are using.
+Your fifth agent has no idea what the first four are doing. Takt gives Claude Code, Codex and other coding agents one queue for builds and tests. It checks CPU, memory and GPU capacity before starting work, on one computer or across every machine you own.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/dashboard-dark.webp">
@@ -16,7 +16,8 @@ You start Claude Code or Codex. It starts subagents. Each runs a build or a test
 </picture>
 
 - **Protects agent sessions.** Launch [agents through Takt](docs/_agents/agents.md) for per-session memory protection on Linux with systemd, macOS and Windows, plus a private scratch directory. Takt cleans up old scratch and keeps checkouts with unsaved work.
-- **Tracks accounts.** Open `takt panel` to check subscription limits, choose an account for the next launch and see active sessions. Try `takt panel --demo` without signing in.
+- **Shows why jobs wait.** Open the [dashboard](docs/_start/dashboard.md) or keep [Fleet in the Herdr sidebar](docs/_agents/herdr-panels.md) to see which agent started a job and what it needs.
+- **Tracks accounts.** Open `takt panel` to check subscription limits, select an account for the next launch and see when usage resets. Try `takt panel --demo` without signing in.
 - **Protects your machine.** On Linux, jobs share one memory budget the kernel enforces and start by measured memory and CPU. Under pressure the newest job goes back to the queue, before your sessions are touched.
 - **Uses all your machines.** Linux, macOS and Windows join with one line. Jobs spread to the machine with the most room.
 - **Choose how jobs run.** Portable jobs use the project image or an offline Linux MXC sandbox. Automatic macOS and Windows jobs use MXC or a configured VM. On a Windows machine, Linux containers run in WSL2.
