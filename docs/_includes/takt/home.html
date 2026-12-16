@@ -64,7 +64,8 @@
   </figure>
   <h2>More fits on your laptop than you’d think</h2>
   <p>Three jobs have asked for 28 GB of RAM between them. They’re using 10.9 GB. If you went by what the agents asked for, two more jobs would have to wait.</p>
-  <p>On Linux, Takt checks how much memory is free and learns what each job uses over time. Here all five can run. If memory gets tight, the benchmark goes back in the queue first because it has the lowest priority.</p>
+  <p>Takt learns how much memory each job needs from past runs. On Linux, macOS and Windows, it uses live memory readings when available to decide what else can start.</p>
+  <p>On this Linux laptop, all five jobs fit. If memory gets tight, Takt puts the benchmark back in the queue first because it has the lowest priority.</p>
   <p><a href="{{ '/scheduling/' | relative_url }}">How Takt decides what fits</a></p>
 </section>
 
