@@ -1,4 +1,4 @@
-<div class="tk">
+<div class="tk" data-dashboard="{{ '/assets/dashboard-demo.html' | relative_url }}?v={{ site.data.tour_version }}">
 <header class="tk-hero" id="install">
   <img class="tk-mark light-only" src="{{ '/assets/images/mark-light.svg' | relative_url }}" alt="" width="72" height="72">
   <img class="tk-mark dark-only" src="{{ '/assets/images/mark-dark.svg' | relative_url }}" alt="" width="72" height="72">
@@ -14,7 +14,7 @@
   {%- endif %}
 </header>
 
-<div class="tk-story" data-dashboard="{{ '/assets/dashboard-demo.html' | relative_url }}?v={{ site.data.tour_version }}">
+<div class="tk-story">
 <div class="tk-pin"><div class="tk-panel"></div></div>
 <div class="tk-prose">
 
@@ -57,6 +57,22 @@
   <p>After the session ends and the folder sits idle for three days, Takt clears it out the next time you start a session. It keeps checkouts with uncommitted changes or unpushed commits. Your existing caches stay untouched.</p>
   <p><a href="{{ '/hook/#a-scratch-folder-for-each-session' | relative_url }}">See what Takt keeps</a> or run <code>takt gc --dry-run</code>.</p>
 </section>
+
+</div>
+</div>
+
+<section class="tk-more tk-herdr" id="herdr">
+  <h2>Make Herdr the ultimate cockpit for your agents</h2>
+  <p>Start Claude Code or Codex in Herdr and Takt protects the session from the moment it opens. In Herdr Desktop, one Takt sidebar stays beside your terminals as you switch tabs.</p>
+  <p><strong>Fleet</strong> shows what’s running on your computer, what’s waiting and why. <strong>Accounts</strong> shows how much Claude Code and Codex usage you have left and when your limits reset. Choose a profile for your next session or turn on automatic switching between accounts with the same provider.</p>
+  {% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="The Takt Fleet and Accounts panels in Herdr Desktop, showing a queued job, usage limits and reset times" %}
+  <p>Want to close your laptop and keep your agents working? Install Takt and <a href="https://herdr.dev/">Herdr Core</a> on a computer you leave on. Connect to it from your laptop, then pick up the same terminal in <a href="https://herdr.dev/mobile/">Herdr on your phone</a>. Takt can send builds to other computers through that one agent host.</p>
+  <p><a href="{{ '/agents/#shell-and-herdr-setup' | relative_url }}">Set up protected sessions</a> · <a href="{{ '/herdr-panels/' | relative_url }}">Add the panels to Herdr Desktop or TUI</a> · <a href="{{ '/accounts/' | relative_url }}">Manage accounts</a></p>
+</section>
+
+<div class="tk-story">
+<div class="tk-pin"><div class="tk-panel"></div></div>
+<div class="tk-prose">
 
 <section id="fleet" data-scene="fleet">
   <figure class="tk-scene" data-title="5 agents, 4 hosts">
@@ -113,26 +129,15 @@
   <p>Your gaming PC is the only computer in the house with a CUDA GPU. You can leave it asleep until an agent needs it.</p>
   <p>With Wake-on-LAN set up, Takt wakes the PC, runs the job and lets it sleep again when it’s idle. If you sit down to play, turn on Interactive mode to keep CPU and memory free for yourself.</p>
   <p><a href="{{ '/sleep-and-wake/' | relative_url }}">Set up sleep and wake</a></p>
-</section>
 
-
-</div>
-</div>
-<section class="tk-more tk-herdr" id="dashboard">
-  <h2>You can see what’s holding up a job</h2>
+  <h2 id="dashboard">You can see what’s holding up a job</h2>
   <p>The GPU on atlas is only 16% busy. The integration tests are still waiting because they need more than the 11 GB of GPU memory available. Expand a machine in the web dashboard to check each card, or open a job to see what it’s using. <a href="{{ '/dashboard/' | relative_url }}">Dashboard guide</a></p>
+</section>
+</div>
+</div>
+<div class="tk-dashboard-shot">
   {% include takt/screenshot.html name="dashboard" format="webp" width="1200" height="680" alt="Takt dashboard with CPU, memory and VRAM bars and integration tests waiting for GPU memory" %}
-</section>
-
-<section class="tk-more tk-herdr" id="herdr">
-  <h2>Your agents keep working when you close your laptop</h2>
-  <p>Install Takt and <a href="https://herdr.dev/">Herdr Core</a> on the computer you leave on. Connect to it from Herdr on your laptop. Start Claude Code or Codex the way you always do. Takt protects the session and gives it a private scratch folder.</p>
-  <p>Ask the agent to fix a bug and run the tests. Takt runs the tests in a separate job with its own memory limit. If the tests run out of memory, you still have your terminal. If you’ve added other computers, Takt can send the iOS tests to your Mac mini and the Windows build to your PC. Herdr only needs a connection to the computer running the agent.</p>
-  <p>Close your laptop. When the agent needs an answer, open the same terminal in <a href="https://herdr.dev/mobile/">Herdr on your phone</a> and reply.</p>
-  {% include takt/screenshot.html name="herdr" format="png" width="1130" height="710" alt="The Takt Fleet and Accounts panels in Herdr Desktop, showing a queued job, usage limits and reset times" %}
-  <p>On a single computer or a remote host, you can keep Takt beside your terminals in Herdr Desktop as you switch tabs. Fleet shows where each job is running. Accounts shows your Claude Code and Codex limits and when they reset. Pick a profile for your next session or turn on automatic switching.</p>
-  <p><a href="{{ '/agents/#shell-and-herdr-setup' | relative_url }}">Set up protected sessions</a> · <a href="{{ '/herdr-panels/' | relative_url }}">Add the panels to Herdr Desktop or TUI</a> · <a href="{{ '/accounts/' | relative_url }}">Manage accounts</a></p>
-</section>
+</div>
 
 <section class="tk-more">
   <h2>Also built in</h2>

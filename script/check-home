@@ -31,7 +31,7 @@ def check(root):
         assert scenes[:2] == ["measure", "agent"], "Show local jobs and setup before adding machines"
         assert "cleanup" in ids and "fleet" in ids
         order = [a.get("id") for _, a in tags]
-        assert order.index("cleanup") < order.index("fleet"), "Explain scratch cleanup before fleet setup"
+        assert order.index("cleanup") < order.index("herdr") < order.index("fleet"), "Show cleanup and Herdr before fleet setup"
         guide = base + "herdr-panels/"
         assert any(a.get("href") == guide for _, a in tags), guide
     dashboard = [a["data-dashboard"] for _, a in tags if "data-dashboard" in a]
