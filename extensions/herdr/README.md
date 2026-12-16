@@ -53,14 +53,12 @@ This stages `desktop/` with the recipe, preview and mod, and `tui/`
 with the manifest and user guide. It refuses to overwrite an existing
 output directory. Review each directory separately.
 
-Publishing is manual and requires maintainer approval. Adding a discovery
-topic to a public repository can list it automatically. After approval,
-use the staged desktop folder for the
-[Herdr gallery](https://herdr.dev/gallery/?type=mods) with the
-`herdr-mod` topic. The [TUI marketplace](https://herdr.dev/tui/plugins/)
-uses the `herdr-plugin` topic and can discover the manifest in its
-subdirectory. Keep the two topics off public repositories until the
-corresponding listings are approved.
+The [Herdr gallery](https://herdr.dev/gallery/?type=mods) discovers
+`desktop/RECIPE.md`, `desktop/preview.png` and `desktop/mods/takt/` via
+the repository's `herdr-mod` topic. The [TUI marketplace](https://herdr.dev/tui/plugins/)
+uses the `herdr-plugin` topic and `tui/herdr-plugin.toml`. Both index
+the public default branch. Review changes here before pushing, including
+the contents of any replacement preview.
 
 ## Visual references
 

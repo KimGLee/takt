@@ -3,9 +3,10 @@
 Watch provider limits and reset times, switch accounts
 and see what your fleet is running. Works with one computer.
 
-Install Takt on the machine that runs Herdr TUI 0.9.5 or later. Try
+[Install Takt](https://takt.now/installing/) 0.2 or later on the machine that runs Herdr TUI 0.9.5 or later. Try
 `takt panel --demo` for a read-only preview using synthetic data.
-For the bundled version run `takt panel install tui`. For a checkout of
+For the bundled version run `takt panel install tui`. For the marketplace version, run
+`herdr plugin install crmne/takt/extensions/herdr/tui`. For a checkout of
 this plugin, use `herdr plugin link /absolute/path/to/plugin --enabled`.
 Use only one installation method.
 

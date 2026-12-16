@@ -16,7 +16,7 @@ fi
 mkdir "$out"
 mkdir -p "$out/desktop/mods/takt" "$out/tui"
 cp "$preview" "$out/desktop/preview.png"
-sed 's/^<!-- The release packager .* -->$/![Takt](preview.png)/' "$src/desktop/RECIPE.md" > "$out/desktop/RECIPE.md"
+cp "$src/desktop/RECIPE.md" "$out/desktop/"
 mod="$src/desktop/mods/takt"
 cp "$mod/main.js" "$mod/mod.json" "$mod"/mark-*.svg "$out/desktop/mods/takt/"
 cp "$src/tui/herdr-plugin.toml" "$src/tui/README.md" "$out/tui/"

@@ -1,10 +1,11 @@
 # Takt
 
-Check the time left on a subscription, choose another account and see what
-your jobs are doing on the selected Herdr machine. Use one pane
-with two tabs or several panes side by side.
+Watch builds and tests, see why a job is waiting, and switch between
+Claude Code or Codex accounts without leaving Herdr. Start with one
+computer or follow jobs across your fleet. Keep a shared sidebar next
+to every terminal or open Fleet and Accounts side by side.
 
-<!-- The release packager places the synthetic preview here. -->
+![Takt Fleet and Accounts in Herdr with sample jobs and subscription limits](preview.png)
 
 ## What you see
 
@@ -55,8 +56,12 @@ The coordinator advertises support for ordering and machine event actions.
 
 ## Watch out
 
-Install a Takt build with the panel command on each agent host. Takt reads
-local profile data, may query provider usage sources and
+[Install Takt](https://takt.now/installing/) 0.2 or later on each agent host.
+For the bundled mod, run `takt panel install desktop` on the computer running
+Herdr Desktop. If you already added the mod from the gallery, skip that step.
+Open **Takt Sidebar** in the command palette. [Setup and permissions](https://takt.now/herdr-panels/).
+
+Takt reads local profile data, may query provider usage sources and
 contacts the coordinator for Fleet. The desktop mod runs commands with
 your local or remote user's permissions. Never pass shell strings, read
 credentials in the mod, show raw command errors or fall back from a remote
