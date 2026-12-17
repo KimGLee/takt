@@ -361,6 +361,77 @@ func TestEditMCPJSONPreservesConcurrentSave(t *testing.T) {
 	}
 }
 
+func TestEditMCPJSONRejectsChangedParent(t *testing.T) {
+	home, _ := agentsHome(t)
+	link := filepath.Join(home, ".cursor")
+	for _, dir := range []string{"old", "new"} {
+		write(t, filepath.Join(home, dir, "mcp.json"), "{}")
+	}
+	if err := os.Symlink("old", link); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := editMCPJSON(filepath.Join(link, "mcp.json"), func(servers map[string]any) bool {
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("new", link); err != nil {
+			t.Fatal(err)
+		}
+		servers["takt"] = map[string]any{"command": "takt"}
+		return true
+	})
+	if changed || err == nil {
+		t.Fatalf("accepted a changed directory: %v, %v", changed, err)
+	}
+	for _, dir := range []string{"old", "new"} {
+		if b, err := os.ReadFile(filepath.Join(home, dir, "mcp.json")); err != nil || string(b) != "{}" {
+			t.Errorf("%s: %s, %v", dir, b, err)
+		}
+	}
+}
+
+func TestRemoveAgentsRetriesFailedMCP(t *testing.T) {
+	home, state := agentsHome(t, "codex")
+	config := filepath.Join(home, ".cursor", "mcp.json")
+	write(t, config, "{}")
+	takt := fakeTakt(t, home)
+	if _, err := InstallAgents(home, takt, AgentInstall{NoHook: true}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, config, "{")
+	cli := filepath.Join(state, "bin", "codex")
+	write(t, cli, "#!/bin/sh\nexit 1\n")
+	if _, notes := RemoveAgents(home); len(notes) != 2 {
+		t.Fatalf("expected both removals to fail: %v", notes)
+	}
+	rec := loadAgentRecord(home)
+	if len(rec.MCP) != 2 || rec.MCPCommands["codex"] != takt || rec.MCPCommands["cursor"] != takt {
+		t.Fatalf("lost receipts: %+v", rec)
+	}
+	// The user might have replaced a registration before the retry.
+	write(t, cli, fakeAgentCLI)
+	mine := `{"mcpServers":{"takt":{"command":"mine","args":["mcp"]}}}`
+	write(t, config, mine)
+	codex := filepath.Join(home, ".codex", "config.toml")
+	write(t, codex, "[mcp_servers.takt]\ncommand = 'mine'\nargs = ['mcp']\n")
+	RemoveAgents(home)
+	if got, err := os.ReadFile(config); err != nil || string(got) != mine || !fileExists(filepath.Join(state, "codex", "takt")) {
+		t.Fatalf("removed a replacement: %s, %v", got, err)
+	}
+	write(t, config, string(b))
+	write(t, codex, "[mcp_servers.takt]\ncommand = '"+takt+"'\nargs = ['mcp']\n")
+	if _, notes := RemoveAgents(home); len(notes) != 0 {
+		t.Fatalf("retry: %v", notes)
+	}
+	if server, err := jsonMCPServer(config); err != nil || server != nil || fileExists(filepath.Join(state, "codex", "takt")) || fileExists(agentRecordPath(home)) {
+		t.Errorf("removal incomplete: %v, %v", server, err)
+	}
+}
+
 // An install from before the session hook has only the pre-tool hook: an
 // update adds the session hook, running the same takt.
 func TestRefreshAddsTheSessionHook(t *testing.T) {

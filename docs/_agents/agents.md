@@ -138,6 +138,9 @@ With `CODEX_HOME` or `CLAUDE_CONFIG_DIR` set to another profile, installation
 asks the CLI to add a missing server there and leaves existing entries alone.
 Status and doctor check the default user files.
 
+If `takt skill remove` can't remove an MCP server, Takt keeps its installation
+record. Fix the reported problem and run the command again in the same profile.
+
 ### Trusting the hook in Codex
 
 Codex runs a hook from `~/.codex/hooks.json` only once you trust it, and skips it until then. Takt can't record that trust for you.

@@ -400,30 +400,39 @@ func missingMCPCommand(server map[string]any) string {
 // without removing the registration.
 func (a codingAgent) staleMCP(home string, server map[string]any) string {
 	cmd := missingMCPCommand(server)
-	args, _ := server["args"].([]any)
-	if cellarPrefix(cmd) == "" || len(args) != 1 || args[0] != "mcp" {
+	if cellarPrefix(cmd) == "" {
 		return ""
+	}
+	rec := loadAgentRecord(home)
+	if slices.Contains(rec.MCP, a.key) && matchesMCP(server, rec.MCPCommands[a.key]) {
+		return cmd
+	}
+	return ""
+}
+
+// Only repair or remove the unmodified registration Takt recorded. The
+// user may have replaced it since installation or a failed removal.
+func matchesMCP(server map[string]any, command string) bool {
+	args, _ := server["args"].([]any)
+	if command == "" || server["command"] != command || len(args) != 1 || args[0] != "mcp" {
+		return false
 	}
 	for key, value := range server {
 		switch key {
 		case "command", "args":
 		case "type":
 			if value != "stdio" {
-				return ""
+				return false
 			}
 		case "env":
 			if env, ok := value.(map[string]any); !ok || len(env) != 0 {
-				return ""
+				return false
 			}
 		default:
-			return ""
+			return false
 		}
 	}
-	rec := loadAgentRecord(home)
-	if slices.Contains(rec.MCP, a.key) && rec.MCPCommands[a.key] == cmd {
-		return cmd
-	}
-	return ""
+	return true
 }
 
 func runAgentCLI(bin string, args ...string) error {
@@ -446,6 +455,22 @@ func runAgentCLI(bin string, args ...string) error {
 // Follow a dotfile link even on first install, when only its parent
 // directory exists. Rename the staged file over the target, not the link.
 func mcpJSONTarget(path string) (string, error) {
+	// Bind the temporary file and its cleanup to the same directory even
+	// if ~/.cursor is a link that changes during the edit. On first install
+	// leave any missing directories for MkdirAll to create.
+	dir, name := filepath.Dir(path), filepath.Base(path)
+	for {
+		parent, err := filepath.EvalSymlinks(dir)
+		if err == nil {
+			path = filepath.Join(parent, name)
+			break
+		}
+		if !os.IsNotExist(err) || filepath.Dir(dir) == dir {
+			return "", err
+		}
+		name = filepath.Join(filepath.Base(dir), name)
+		dir = filepath.Dir(dir)
+	}
 	for hops := 0; ; hops++ {
 		info, err := os.Lstat(path)
 		if os.IsNotExist(err) {
@@ -489,7 +514,7 @@ func editMCPJSON(config string, change func(servers map[string]any) bool) (bool,
 	exists := err == nil
 	if err == nil {
 		if err := json.Unmarshal(original, &doc); err != nil || doc == nil {
-			return false, errors.New(path + " isn't JSON Takt can read; add takt mcp there yourself")
+			return false, errors.New(path + " isn't JSON Takt can read; fix the file and try again")
 		}
 	} else if !os.IsNotExist(err) {
 		return false, err
@@ -540,7 +565,7 @@ func editMCPJSON(config string, change func(servers map[string]any) bool) (bool,
 		return false, linkErr
 	}
 	if target != path || exists != (err == nil) || !bytes.Equal(current, original) {
-		return false, errors.New(path + " changed during install; try again")
+		return false, errors.New(path + " changed during the edit; try again")
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return false, err
@@ -592,25 +617,60 @@ func RemoveAgents(home string) (removed, notes []string) {
 			}
 			continue
 		}
-		rec.MCP = slices.DeleteFunc(rec.MCP, func(k string) bool { return k == key })
-		delete(rec.MCPCommands, key)
+		changed := a.name + "'s MCP server takt stays: its settings have changed"
 		switch {
 		case a.mcpCLI != "":
 			if _, err := exec.LookPath(a.mcpCLI); err != nil {
 				notes = append(notes, a.name+" isn't here any more to remove Takt's MCP server from")
-			} else if err := runAgentCLI(a.mcpCLI, a.mcpRemove...); err != nil {
-				notes = append(notes, a.name+": couldn't remove Takt's MCP server ("+err.Error()+"): "+a.mcpCLI+" "+strings.Join(a.mcpRemove, " "))
-			} else {
-				removed = append(removed, a.name+"'s MCP server takt")
+				continue
 			}
+			if key == a.key {
+				_, server, err := a.mcpEntry(home)
+				if err != nil {
+					notes = append(notes, a.name+": "+err.Error())
+					continue
+				}
+				if server != nil && !matchesMCP(server, rec.MCPCommands[key]) {
+					notes = append(notes, changed)
+					continue
+				}
+			}
+			if err := runAgentCLI(a.mcpCLI, a.mcpRemove...); err != nil {
+				notes = append(notes, a.name+": couldn't remove Takt's MCP server ("+err.Error()+"): "+a.mcpCLI+" "+strings.Join(a.mcpRemove, " "))
+				continue
+			}
+			removed = append(removed, a.name+"'s MCP server takt")
 		case a.mcpJSON != "":
 			p := filepath.Join(home, a.mcpJSON)
-			if ok, err := editMCPJSON(p, func(s map[string]any) bool { _, had := s["takt"]; delete(s, "takt"); return had }); err != nil {
+			var replaced bool
+			ok, err := editMCPJSON(p, func(s map[string]any) bool {
+				entry, had := s["takt"]
+				if !had {
+					return false
+				}
+				if server, _ := entry.(map[string]any); !matchesMCP(server, rec.MCPCommands[key]) {
+					replaced = true
+					return false
+				}
+				delete(s, "takt")
+				return true
+			})
+			if err != nil {
 				notes = append(notes, err.Error())
-			} else if ok {
+				continue
+			}
+			if replaced {
+				notes = append(notes, changed)
+				continue
+			}
+			if ok {
 				removed = append(removed, p+": takt")
 			}
+		default:
+			continue
 		}
+		rec.MCP = slices.DeleteFunc(rec.MCP, func(k string) bool { return k == key })
+		delete(rec.MCPCommands, key)
 	}
 	for _, f := range skills {
 		switch skillStatus(f).State {
@@ -627,7 +687,7 @@ func RemoveAgents(home string) (removed, notes []string) {
 	if len(rec.MCP) == 0 {
 		_ = os.Remove(agentRecordPath(home))
 	} else {
-		// Keep receipts for other profiles until removal in those profiles.
+		// Keep receipts for other profiles and for removals to retry.
 		rec.Skills, rec.Hooks = nil, nil
 		if err := saveAgentRecord(home, rec); err != nil {
 			notes = append(notes, err.Error())
