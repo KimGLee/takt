@@ -317,6 +317,33 @@ func TestMCPRepairMatchesRecordedCommand(t *testing.T) {
 	}
 }
 
+func TestInstallCursorThroughDanglingSymlink(t *testing.T) {
+	home, _ := agentsHome(t)
+	link := filepath.Join(home, ".cursor", "mcp.json")
+	target := filepath.Join(home, "dotfiles", "cursor.json")
+	for _, dir := range []string{filepath.Dir(link), filepath.Dir(target)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("../dotfiles/cursor.json", link); err != nil {
+		t.Fatal(err)
+	}
+	takt := fakeTakt(t, home)
+	for range 2 {
+		res, err := InstallAgents(home, takt, AgentInstall{})
+		if err != nil || len(res.Notes) != 0 {
+			t.Fatalf("install: %v, %v", res.Notes, err)
+		}
+		if got, err := os.Readlink(link); err != nil || got != "../dotfiles/cursor.json" {
+			t.Fatalf("config link changed: %q, %v", got, err)
+		}
+		if server, err := jsonMCPServer(target); err != nil || server["command"] != takt {
+			t.Fatalf("MCP target: %v, %v", server, err)
+		}
+	}
+}
+
 func TestEditMCPJSONPreservesConcurrentSave(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "mcp.json")
 	write(t, file, `{"mcpServers":{}}`)

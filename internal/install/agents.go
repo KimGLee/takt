@@ -443,16 +443,48 @@ func runAgentCLI(bin string, args ...string) error {
 	return nil
 }
 
+// Follow a dotfile link even on first install, when only its parent
+// directory exists. Rename the staged file over the target, not the link.
+func mcpJSONTarget(path string) (string, error) {
+	for hops := 0; ; hops++ {
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			return path, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return path, nil
+		}
+		if hops >= 40 {
+			return "", errors.New("too many symbolic links in " + path)
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(target) {
+			dir, _ := filepath.Split(path)
+			target = dir + target
+		}
+		dir, file := filepath.Split(target)
+		parent, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return "", err
+		}
+		path = filepath.Join(parent, file)
+	}
+}
+
 // editMCPJSON changes the mcpServers of an mcp.json (Cursor's format),
 // keeping everything else in it; it writes only when change says so.
-func editMCPJSON(path string, change func(servers map[string]any) bool) (bool, error) {
-	doc := map[string]any{}
-	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		path, err = filepath.EvalSymlinks(path)
-		if err != nil {
-			return false, err
-		}
+func editMCPJSON(config string, change func(servers map[string]any) bool) (bool, error) {
+	path, err := mcpJSONTarget(config)
+	if err != nil {
+		return false, err
 	}
+	doc := map[string]any{}
 	original, err := os.ReadFile(path)
 	exists := err == nil
 	if err == nil {
@@ -503,7 +535,11 @@ func editMCPJSON(path string, change func(servers map[string]any) bool) (bool, e
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
-	if exists != (err == nil) || !bytes.Equal(current, original) {
+	target, linkErr := mcpJSONTarget(config)
+	if linkErr != nil {
+		return false, linkErr
+	}
+	if target != path || exists != (err == nil) || !bytes.Equal(current, original) {
 		return false, errors.New(path + " changed during install; try again")
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
