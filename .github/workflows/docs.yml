@@ -6,6 +6,7 @@ on:
     tags: ['v*', '!v*-*'] # a prerelease (v0.1.0-rc.1) changes no site
     paths:
       - docs/**
+      - .github/scripts/indexnow.rb
       - install.sh
       - install.ps1
       - .github/workflows/docs.yml
