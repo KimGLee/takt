@@ -2,7 +2,7 @@
 layout: default
 title: How Takt works
 nav_order: 5
-description: "How Takt runs coding agents' jobs on your own machines: one coordinator, a worker on each machine, agents that submit. What one machine gets alone, and which setups work."
+description: "How Takt queues builds on one computer and runs remote jobs with uncommitted changes. Learn which files travel, what comes back and where the agent stays."
 ---
 
 # How Takt works
@@ -11,9 +11,19 @@ description: "How Takt runs coding agents' jobs on your own machines: one coordi
 
 You have one computer where your coding agents run: your desktop, say. It runs the fleet's **coordinator**, which holds the queue, places jobs, serves the dashboard and keeps the image registry. It also runs a **worker**, so it takes jobs itself.
 
-Agents type `takt run` (or call the MCP server) instead of running a build or a test suite in their session. The coordinator queues the job and gives it to a worker with room. The worker runs it in a container or a VM, inside a memory limit, and streams the log back.
+When an agent calls `takt run` or the MCP server, the coordinator queues the job and gives it to a worker with room. The worker runs it with a memory limit and streams the log back. The agent stays in its original checkout.
 
 You can then connect other computers, a Mac mini, a home server, a Windows laptop or a rented VPS, to run more at once and to run jobs your desktop can't (macOS, Windows, a GPU). Each one runs a worker that dials out to the coordinator and keeps one connection open. A fleet has exactly one coordinator.
+
+## Can I run a remote build with uncommitted changes?
+
+Yes. Suppose your agent edits a file on Linux and starts an Xcode build on a Mac. It can keep editing while the Mac builds the version it received. You don't need to push a branch or clone the project on the Mac first.
+
+1. **At submission**, Takt uses a temporary Git index to snapshot the working tree. That includes uncommitted edits and new files that Git doesn't ignore. Your branch and staging area stay untouched.
+2. **On the worker**, Git fetches only the objects the worker lacks. Each shipped job gets its own checkout. If your app depends on an unpublished change in a neighboring repository, add `--with ../lib` to ship that checkout alongside it.
+3. **When the job finishes**, you get the exit code and any requested [artifacts]({{ '/cli/' | relative_url }}#takt-artifacts). For example, `--artifact 'out/*.zip'` brings back the archives. Other edits the build made to source files stay in the job's checkout.
+
+Use `--here` when you want a command to change your working files directly, such as a formatter. It runs in the live checkout on the submitting computer.
 
 ## One machine already helps
 

@@ -9,7 +9,11 @@ description: "How Takt compares with agent orchestrators, CI runners and Nomad, 
 
 ## Is Takt an agent orchestrator?
 
-No. An orchestrator, such as Claude Code's subagents and agent teams or a tool that runs agents in git worktrees, decides which agent does what. Takt runs what those agents start: tests, builds, browsers and renders. Use it under any of them. The more agents you run in parallel, the more their work needs a queue.
+An orchestrator decides which agent works on a task. Takt decides where and when each build, test or render runs. A single agent can start a build on a Mac and GPU tests on a Linux workstation while it keeps editing files locally.
+
+## Does a remote job share the agent's filesystem?
+
+Each shipped job gets a [snapshot of the working tree]({{ '/how-it-works/' | relative_url }}#can-i-run-a-remote-build-with-uncommitted-changes), including edits you haven't committed yet. Later edits won't change a running build. You can request specific output files back with `--artifact`.
 
 ## Why not HashiCorp Nomad?
 

@@ -162,6 +162,8 @@ jekyll_vitepress:
     overlay:
       - _includes/jekyll_vitepress/head_end.html
       - _reference/network-and-privacy.md
+      - _reference/faq.md
+      - _start/how-it-works.md
       - _includes/takt/screenshot.html
       - _includes/takt/figure.html
       - _includes/takt/home.html
