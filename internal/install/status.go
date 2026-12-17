@@ -142,32 +142,37 @@ func skillStatus(p string) StatusItem {
 	return it
 }
 
+func (a codingAgent) mcpEntry(home string) (path string, server map[string]any, err error) {
+	switch a.key {
+	case "claude":
+		path = filepath.Join(home, ".claude.json")
+		server, err = jsonMCPServer(path)
+	case "codex":
+		path = filepath.Join(home, ".codex", "config.toml")
+		server, err = codexMCPServer(path)
+	default:
+		if a.mcpJSON != "" {
+			path = filepath.Join(home, a.mcpJSON)
+			server, err = jsonMCPServer(path)
+		}
+	}
+	return path, server, err
+}
+
 // mcpStatus is the state of Takt's MCP server in a's user-wide MCP
 // configuration.
 func (a codingAgent) mcpStatus(home string) StatusItem {
-	it := StatusItem{Kind: "mcp"}
-	var server map[string]any
-	var err error
-	switch a.key {
-	case "claude":
-		it.Path = filepath.Join(home, ".claude.json")
-		server, err = jsonMCPServer(it.Path)
-	case "codex":
-		it.Path = filepath.Join(home, ".codex", "config.toml")
-		server, err = codexMCPServer(it.Path)
-	default:
-		if a.mcpJSON == "" {
-			it.State, it.Detail = StateUnsupported, "Takt can't register its MCP server with "+a.name+"; the skill works without it"
-			return it
-		}
-		it.Path = filepath.Join(home, a.mcpJSON)
-		server, err = jsonMCPServer(it.Path)
-	}
+	path, server, err := a.mcpEntry(home)
+	it := StatusItem{Kind: "mcp", Path: path}
 	switch {
+	case path == "":
+		it.State, it.Detail = StateUnsupported, "Takt can't register its MCP server with "+a.name+"; the skill works without it"
 	case err != nil:
 		it.State, it.Detail = StateUnreadable, err.Error()
 	case server == nil:
 		it.State = StateMissing
+	case a.staleMCP(home, server) != "":
+		it.State, it.Detail = StateOutdated, "the Homebrew version it runs is gone"
 	case isTaktMCP(server):
 		it.State = StateRegistered
 	default:

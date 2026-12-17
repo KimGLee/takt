@@ -127,6 +127,11 @@ Start a new agent session afterwards. Sessions that were already open don't have
 
 Agents on any joined machine submit to the whole fleet. See [How Takt works]({{ '/how-it-works/#agents-on-more-than-one-machine' | relative_url }}).
 
+On Homebrew, Takt uses the stable link for its MCP server and hooks so they
+keep working after an upgrade. If `takt skill status` shows an outdated MCP
+server after `brew cleanup`, run `takt skill install`. It repairs registrations
+Takt added and leaves custom entries alone.
+
 ### Trusting the hook in Codex
 
 Codex runs a hook from `~/.codex/hooks.json` only once you trust it, and skips it until then. Takt can't record that trust for you.

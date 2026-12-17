@@ -140,6 +140,117 @@ func TestSetupAgentsAndRemoveThem(t *testing.T) {
 	}
 }
 
+func TestAgentPathSurvivesHomebrewUpgrade(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Homebrew links")
+	}
+	prefix, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(prefix, "bin/takt")
+	if err := os.Mkdir(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keg := func(version string) string {
+		exe := filepath.Join(prefix, "Cellar/takt", version, "bin/takt")
+		write(t, exe, version)
+		if err := os.Symlink("../Cellar/takt/"+version+"/bin/takt", link); err != nil {
+			t.Fatal(err)
+		}
+		return exe
+	}
+	old := keg("1.0")
+	saved := AgentPath(old)
+	if saved != link || AgentPath(link) != link {
+		t.Fatalf("agent command %q, want %q", saved, link)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	keg("2.0")
+	if got := AgentPath(old); got != old {
+		t.Fatalf("picked another version: %s", got)
+	}
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(saved); err != nil || string(b) != "2.0" {
+		t.Fatalf("saved command after cleanup: %s, %v", b, err)
+	}
+}
+
+func TestInstallRepairsMissingCellarMCP(t *testing.T) {
+	home, state := agentsHome(t, "claude", "codex")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	old := filepath.Join(home, "Cellar/takt/1.0/bin/takt")
+	current := filepath.Join(home, "bin/takt")
+	write(t, old, "")
+	write(t, current, "")
+	cursor := filepath.Join(home, ".cursor/mcp.json")
+	write(t, cursor, `{"mcpServers":{}}`)
+	if _, err := InstallAgents(home, old, AgentInstall{NoHook: true}); err != nil {
+		t.Fatal(err)
+	}
+	// The fake CLIs keep their state separately. Supply their user configs for status.
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"takt":{"type":"stdio","command":"`+old+`","args":["mcp"],"env":{}}}}`)
+	write(t, filepath.Join(home, ".codex/config.toml"), "[mcp_servers.takt]\ncommand = '"+old+"'\nargs = ['mcp']\n")
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	report := CheckAgents(home, "")
+	for _, a := range report.Agents {
+		for _, item := range a.Items {
+			if item.Kind == "mcp" && item.State != StateOutdated {
+				t.Errorf("%s: %+v", a.Name, item)
+			}
+		}
+	}
+	if _, err := InstallAgents(home, current, AgentInstall{NoHook: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, cli := range []string{"claude", "codex"} {
+		b, err := os.ReadFile(filepath.Join(state, cli, "takt"))
+		if err != nil || !strings.Contains(string(b), "-- "+current+" mcp") {
+			t.Errorf("%s: %s, %v", cli, b, err)
+		}
+	}
+	if server, err := jsonMCPServer(cursor); err != nil || server["command"] != current {
+		t.Errorf("cursor: %v, %v", server, err)
+	}
+}
+
+func TestInstallLeavesCustomCellarMCP(t *testing.T) {
+	home, _ := agentsHome(t)
+	file := filepath.Join(home, ".cursor/mcp.json")
+	old := filepath.Join(home, "Cellar/takt/1.0/bin/takt")
+	config := `{"mcpServers":{"takt":{"command":"` + old + `","args":["mcp"]}}}`
+	for _, tc := range []struct {
+		name, body string
+		owned      bool
+	}{
+		{"not installed by Takt", config, false},
+		{"custom args", strings.Replace(config, `["mcp"]`, `["mcp","--custom"]`, 1), true},
+		{"custom env", strings.Replace(config, `"args"`, `"env":{"FOO":"bar"},"args"`, 1), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(t, file, tc.body)
+			if tc.owned {
+				if err := saveAgentRecord(home, agentRecord{MCP: []string{"cursor"}, Takt: old}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := InstallAgents(home, "/opt/bin/takt", AgentInstall{}); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(file); err != nil || string(b) != tc.body {
+				t.Errorf("custom entry changed: %s, %v", b, err)
+			}
+		})
+	}
+}
+
 // An install from before the session hook has only the pre-tool hook: an
 // update adds the session hook, running the same takt.
 func TestRefreshAddsTheSessionHook(t *testing.T) {

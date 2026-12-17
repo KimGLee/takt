@@ -278,31 +278,94 @@ func InstallHooks(home, takt string, agents []string) (written, notes []string) 
 	return written, notes
 }
 
-// addMCP registers takt mcp with a; added is false when it can't take one,
-// or has a server named takt already.
+// addMCP leaves existing servers alone except for Takt's own registrations
+// still pointing into a keg Homebrew has removed.
 func (a codingAgent) addMCP(home, takt string) (added bool, err error) {
 	switch {
 	case a.mcpCLI != "":
 		if _, err := exec.LookPath(a.mcpCLI); err != nil {
 			return false, nil
 		}
-		if runAgentCLI(a.mcpCLI, a.mcpGet...) == nil {
-			return false, nil // one named takt is there: the person's, or ours from before
+		// A failed "mcp get" doesn't mean the user config is empty.
+		// Check it first, but never remove a server from another profile.
+		_, server, err := a.mcpEntry(home)
+		if err != nil {
+			return false, err
+		}
+		var old string
+		if server != nil {
+			old = a.staleMCP(home, server)
+			if old == "" || !a.defaultProfile(home) {
+				return false, nil
+			}
+			if err := runAgentCLI(a.mcpCLI, a.mcpRemove...); err != nil {
+				return false, err
+			}
+		} else if runAgentCLI(a.mcpCLI, a.mcpGet...) == nil {
+			return false, nil
 		}
 		if err := runAgentCLI(a.mcpCLI, a.mcpAdd(takt)...); err != nil {
+			if old != "" {
+				return false, errors.Join(err, runAgentCLI(a.mcpCLI, a.mcpAdd(old)...))
+			}
 			return false, err
 		}
 		return true, nil
 	case a.mcpJSON != "":
 		return editMCPJSON(filepath.Join(home, a.mcpJSON), func(servers map[string]any) bool {
-			if _, ok := servers["takt"]; ok {
-				return false
+			if entry, ok := servers["takt"]; ok {
+				server, _ := entry.(map[string]any)
+				if a.staleMCP(home, server) == "" {
+					return false
+				}
+				server["command"] = takt
+				return true
 			}
 			servers["takt"] = map[string]any{"command": takt, "args": []string{"mcp"}}
 			return true
 		})
 	}
 	return false, nil
+}
+
+func (a codingAgent) defaultProfile(home string) bool {
+	if !samePath(home, mustHome()) {
+		return false
+	}
+	if a.key == "claude" {
+		return os.Getenv("CLAUDE_CONFIG_DIR") == ""
+	}
+	dir := os.Getenv("CODEX_HOME")
+	return dir == "" || samePath(dir, filepath.Join(home, ".codex"))
+}
+
+// staleMCP returns the command to replace only for an unmodified registration
+// Takt added. A lookup failure other than a missing file is not a removal.
+func (a codingAgent) staleMCP(home string, server map[string]any) string {
+	cmd, _ := server["command"].(string)
+	args, _ := server["args"].([]any)
+	if cellarPrefix(cmd) == "" || len(args) != 1 || args[0] != "mcp" {
+		return ""
+	}
+	for key, value := range server {
+		switch key {
+		case "command", "args":
+		case "type":
+			if value != "stdio" {
+				return ""
+			}
+		case "env":
+			if env, ok := value.(map[string]any); !ok || len(env) != 0 {
+				return ""
+			}
+		default:
+			return ""
+		}
+	}
+	if _, err := os.Stat(cmd); os.IsNotExist(err) && slices.Contains(loadAgentRecord(home).MCP, a.key) {
+		return cmd
+	}
+	return ""
 }
 
 func runAgentCLI(bin string, args ...string) error {
@@ -494,14 +557,41 @@ func refreshHooks(home string) {
 // runningTakt is the path of the takt running now, or "" when it can't be
 // told; a variable so tests can stand in for it.
 var runningTakt = func() string {
-	exe, err := os.Executable()
-	if err != nil {
+	exe, _ := os.Executable()
+	return AgentPath(exe)
+}
+
+// AgentPath keeps the link Homebrew updates across upgrades, but only
+// when it actually names this executable. Don't pick another takt on PATH.
+func AgentPath(exe string) string {
+	if exe == "" {
 		return ""
 	}
-	if r, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = r
+	real, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		return exe
 	}
-	return exe
+	if prefix := cellarPrefix(real); prefix != "" {
+		for _, name := range []string{"bin/takt", "opt/takt/bin/takt"} {
+			link := filepath.Join(prefix, name)
+			if samePath(link, real) {
+				return link
+			}
+		}
+	}
+	return real
+}
+
+func cellarPrefix(exe string) string {
+	prefix, keg, ok := strings.Cut(filepath.ToSlash(exe), "/Cellar/takt/")
+	if !ok || !filepath.IsAbs(prefix) {
+		return ""
+	}
+	version, name, _ := strings.Cut(keg, "/")
+	if version == "" || name != "bin/takt" {
+		return ""
+	}
+	return prefix
 }
 
 func fileExists(p string) bool {

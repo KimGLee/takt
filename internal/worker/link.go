@@ -919,9 +919,7 @@ func collectArtifacts(repoID, jobID, workDir string, patterns []string, out io.W
 // updates keep in place.
 func AgentProgram() string {
 	exe, _ := os.Executable()
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
-	}
+	exe = install.AgentPath(exe)
 	if dir, base := filepath.Split(exe); strings.EqualFold(base, "takt-worker.exe") {
 		exe = filepath.Join(dir, "takt.exe") // the windowless build runs the tasks; agents run takt.exe
 	}
