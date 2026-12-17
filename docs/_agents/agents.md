@@ -127,8 +127,9 @@ Start a new agent session afterwards. Sessions that were already open don't have
 
 Agents on any joined machine submit to the whole fleet. See [How Takt works]({{ '/how-it-works/#agents-on-more-than-one-machine' | relative_url }}).
 
-On Homebrew, Takt uses the stable link for its MCP server and hooks so they
-keep working after an upgrade. If `takt skill status` shows an outdated MCP
+On Homebrew, automatic setup uses the stable link for the MCP server and hooks
+so they keep working after an upgrade. An explicit `takt agents setup --takt`
+path stays as supplied. If `takt skill status` shows an outdated MCP
 server after `brew cleanup`, run `takt skill install` in your default profile.
 It repairs the command Takt recorded for that agent. If the server shows
 `broken`, update its command in the listed file to point to a working
@@ -139,7 +140,12 @@ asks the CLI to add a missing server there and leaves existing entries alone.
 Status and doctor check the default user files.
 
 If `takt skill remove` can't remove an MCP server, Takt keeps its installation
-record. Fix the reported problem and run the command again in the same profile.
+record. Fix the reported problem and retry in the same profile. Removal checks
+the selected profile and leaves changed entries alone. Older records don't
+identify separate profiles. If an old entry remains there, or a repair stopped
+before saving its record, verify the command first. To remove just that entry,
+use `claude mcp remove --scope user takt` or `codex mcp remove takt` in that
+profile. In Cursor, remove only the `takt` entry under `mcpServers`.
 
 ### Trusting the hook in Codex
 

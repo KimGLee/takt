@@ -101,12 +101,10 @@ func loadAgentRecord(home string) agentRecord {
 }
 
 func saveAgentRecord(home string, r agentRecord) error {
-	p := agentRecordPath(home)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return err
-	}
-	b, _ := json.MarshalIndent(r, "", "  ")
-	return os.WriteFile(p, b, 0o644)
+	_, err := editAgentJSON(agentRecordPath(home), func([]byte) ([]byte, error) {
+		return json.MarshalIndent(r, "", "  ")
+	})
+	return err
 }
 
 func (a codingAgent) installed(home string) bool {
@@ -160,7 +158,16 @@ func (s AgentSetup) Summary() string {
 // the skill, leaves an MCP server named takt that is there already, and
 // adds the hooks once.
 func SetupAgents(home, takt string) (AgentSetup, error) {
-	res, err := InstallAgents(home, takt, AgentInstall{})
+	return setupAgents(home, takt, AgentPath(takt))
+}
+
+// SetupAgentsWithProgram honors the explicit program from agents setup --takt.
+func SetupAgentsWithProgram(home, takt string) (AgentSetup, error) {
+	return setupAgents(home, takt, takt)
+}
+
+func setupAgents(home, takt, program string) (AgentSetup, error) {
+	res, err := installAgents(home, program, AgentInstall{})
 	if panelErr := desktop.Ensure(home); panelErr != nil {
 		res.Notes = append(res.Notes, "Herdr desktop: "+panelErr.Error())
 	}
@@ -190,8 +197,11 @@ type AgentInstall struct {
 // RemoveAgents. A skill folder holding a skill that isn't Takt's stays as
 // it is.
 func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
+	return installAgents(home, AgentPath(takt), opts)
+}
+
+func installAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 	var out AgentSetup
-	takt = AgentPath(takt)
 	rec := loadAgentRecord(home)
 	rec.Takt = takt
 	for _, a := range codingAgents {
@@ -383,6 +393,27 @@ func (a codingAgent) mcpKey(home string) string {
 	return a.key + ":" + dir
 }
 
+// Check the same user scope the CLI will remove from. Status still
+// reports on the default files, regardless of the selected profile.
+func (a codingAgent) removalEntry() (map[string]any, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	if a.key == "codex" {
+		dir := os.Getenv("CODEX_HOME")
+		if dir == "" {
+			dir = filepath.Join(home, ".codex")
+		}
+		return codexMCPServer(filepath.Join(dir, "config.toml"))
+	}
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		dir = home
+	}
+	return jsonMCPServer(filepath.Join(dir, ".claude.json"))
+}
+
 // Bare commands depend on the agent's PATH. Only diagnose a missing
 // absolute executable, not a permission error or a different MCP server.
 func missingMCPCommand(server map[string]any) string {
@@ -454,7 +485,7 @@ func runAgentCLI(bin string, args ...string) error {
 
 // Follow a dotfile link even on first install, when only its parent
 // directory exists. Rename the staged file over the target, not the link.
-func mcpJSONTarget(path string) (string, error) {
+func agentJSONTarget(path string) (string, error) {
 	// Bind the temporary file and its cleanup to the same directory even
 	// if ~/.cursor is a link that changes during the edit. On first install
 	// leave any missing directories for MkdirAll to create.
@@ -505,30 +536,42 @@ func mcpJSONTarget(path string) (string, error) {
 // editMCPJSON changes the mcpServers of an mcp.json (Cursor's format),
 // keeping everything else in it; it writes only when change says so.
 func editMCPJSON(config string, change func(servers map[string]any) bool) (bool, error) {
-	path, err := mcpJSONTarget(config)
+	return editAgentJSON(config, func(original []byte) ([]byte, error) {
+		doc := map[string]any{}
+		if original != nil {
+			if err := json.Unmarshal(original, &doc); err != nil || doc == nil {
+				return nil, errors.New(config + " isn't JSON Takt can read; fix the file and try again")
+			}
+		}
+		servers, ok := doc["mcpServers"].(map[string]any)
+		if !ok && doc["mcpServers"] != nil {
+			return nil, errors.New(config + " has invalid mcpServers; fix the file and try again")
+		}
+		if servers == nil {
+			servers = map[string]any{}
+		}
+		if !change(servers) {
+			return nil, nil
+		}
+		doc["mcpServers"] = servers
+		return json.MarshalIndent(doc, "", "  ")
+	})
+}
+
+// editAgentJSON stages the complete file before replacing either a
+// registration or its receipt. A nil result from edit leaves it alone.
+func editAgentJSON(config string, edit func([]byte) ([]byte, error)) (bool, error) {
+	path, err := agentJSONTarget(config)
 	if err != nil {
 		return false, err
 	}
-	doc := map[string]any{}
 	original, err := os.ReadFile(path)
 	exists := err == nil
-	if err == nil {
-		if err := json.Unmarshal(original, &doc); err != nil || doc == nil {
-			return false, errors.New(path + " isn't JSON Takt can read; fix the file and try again")
-		}
-	} else if !os.IsNotExist(err) {
+	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
-	servers, _ := doc["mcpServers"].(map[string]any)
-	if servers == nil {
-		servers = map[string]any{}
-	}
-	if !change(servers) {
-		return false, nil
-	}
-	doc["mcpServers"] = servers
-	b, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
+	b, err := edit(original)
+	if err != nil || b == nil {
 		return false, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -536,7 +579,7 @@ func editMCPJSON(config string, change func(servers map[string]any) bool) (bool,
 	}
 	// Stage beside the config so an interrupted write leaves the old file
 	// intact. Don't commit our snapshot over a concurrent save.
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".mcp-*.json")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".takt-*.tmp")
 	if err != nil {
 		return false, err
 	}
@@ -560,7 +603,7 @@ func editMCPJSON(config string, change func(servers map[string]any) bool) (bool,
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
-	target, linkErr := mcpJSONTarget(config)
+	target, linkErr := agentJSONTarget(config)
 	if linkErr != nil {
 		return false, linkErr
 	}
@@ -620,20 +663,21 @@ func RemoveAgents(home string) (removed, notes []string) {
 		changed := a.name + "'s MCP server takt stays: its settings have changed"
 		switch {
 		case a.mcpCLI != "":
+			server, err := a.removalEntry()
+			if err != nil {
+				notes = append(notes, a.name+": "+err.Error())
+				continue
+			}
+			if server == nil {
+				break // already removed, drop the receipt
+			}
+			if !matchesMCP(server, rec.MCPCommands[key]) {
+				notes = append(notes, changed)
+				continue
+			}
 			if _, err := exec.LookPath(a.mcpCLI); err != nil {
 				notes = append(notes, a.name+" isn't here any more to remove Takt's MCP server from")
 				continue
-			}
-			if key == a.key {
-				_, server, err := a.mcpEntry(home)
-				if err != nil {
-					notes = append(notes, a.name+": "+err.Error())
-					continue
-				}
-				if server != nil && !matchesMCP(server, rec.MCPCommands[key]) {
-					notes = append(notes, changed)
-					continue
-				}
 			}
 			if err := runAgentCLI(a.mcpCLI, a.mcpRemove...); err != nil {
 				notes = append(notes, a.name+": couldn't remove Takt's MCP server ("+err.Error()+"): "+a.mcpCLI+" "+strings.Join(a.mcpRemove, " "))

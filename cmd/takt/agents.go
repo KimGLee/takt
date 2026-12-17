@@ -40,7 +40,7 @@ func runAgents(args []string) {
 			worker.TeachAgents(os.Stdout)
 			return
 		}
-		res, err := install.SetupAgents(home, *prog)
+		res, err := install.SetupAgentsWithProgram(home, *prog)
 		if err != nil {
 			fatal(err)
 		}

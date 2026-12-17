@@ -116,6 +116,9 @@ func TestSetupAgentsAndRemoveThem(t *testing.T) {
 		t.Errorf("refreshed %d", n)
 	}
 
+	// The fake CLIs keep state separately. Mirror the user files for removal.
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"takt":{"command":"/opt/takt","args":["mcp"]}}}`)
+	write(t, filepath.Join(home, ".codex/config.toml"), "[mcp_servers.takt]\ncommand = '/opt/takt'\nargs = ['mcp']\n")
 	removed, notes := RemoveAgents(home)
 	if len(notes) != 0 {
 		t.Errorf("notes: %v", notes)
@@ -166,6 +169,20 @@ func TestAgentPathSurvivesHomebrewUpgrade(t *testing.T) {
 	saved := AgentPath(old)
 	if saved != link || AgentPath(link) != link {
 		t.Fatalf("agent command %q, want %q", saved, link)
+	}
+	for _, tc := range []struct {
+		setup func(string, string) (AgentSetup, error)
+		want  string
+	}{{SetupAgents, link}, {SetupAgentsWithProgram, old}} {
+		home, _ := agentsHome(t)
+		file := filepath.Join(home, ".cursor/mcp.json")
+		write(t, file, "{}")
+		if _, err := tc.setup(home, old); err != nil {
+			t.Fatal(err)
+		}
+		if server, err := jsonMCPServer(file); err != nil || server["command"] != tc.want {
+			t.Fatalf("got %v, %v, want %s", server, err, tc.want)
+		}
 	}
 	if err := os.Remove(link); err != nil {
 		t.Fatal(err)
@@ -292,11 +309,52 @@ func TestInstallMCPInSelectedProfile(t *testing.T) {
 			t.Errorf("default profile removed %s from another profile", cli)
 		}
 	}
+	claude := filepath.Join(home, "work-claude", ".claude.json")
+	codex := filepath.Join(home, "work-codex", "config.toml")
+	write(t, claude, `{"mcpServers":{"takt":{"command":"mine","args":["mcp"]}}}`)
+	write(t, codex, "[mcp_servers.takt]\ncommand = 'mine'\nargs = ['mcp']\n")
+	RemoveAgents(home)
+	for _, cli := range []string{"claude", "codex"} {
+		if !fileExists(filepath.Join(state, cli, "takt")) {
+			t.Errorf("removed a replacement in the selected %s profile", cli)
+		}
+	}
+	write(t, claude, `{"mcpServers":{"takt":{"command":"/opt/bin/takt","args":["mcp"]}}}`)
+	write(t, codex, "[mcp_servers.takt]\ncommand = '/opt/bin/takt'\nargs = ['mcp']\n")
 	RemoveAgents(home)
 	for _, cli := range []string{"claude", "codex"} {
 		if fileExists(filepath.Join(state, cli, "takt")) {
 			t.Errorf("did not remove %s from the selected profile", cli)
 		}
+	}
+}
+
+func TestRemoveAgentsAlreadyRemoved(t *testing.T) {
+	home, state := agentsHome(t, "claude")
+	if err := saveAgentRecord(home, agentRecord{MCP: []string{"claude"}, Takt: "/opt/takt"}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{}}`)
+	_, notes := RemoveAgents(home)
+	if len(notes) != 0 || fileExists(filepath.Join(state, "claude", "log")) || fileExists(agentRecordPath(home)) {
+		t.Fatalf("retried an absent registration: %v", notes)
+	}
+}
+
+func TestSaveAgentRecordReplacesCompleteFile(t *testing.T) {
+	home, _ := agentsHome(t)
+	p := agentRecordPath(home)
+	write(t, p, `{"takt":"old"}`)
+	old, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveAgentRecord(home, agentRecord{Takt: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := os.Stat(p)
+	if err != nil || os.SameFile(old, current) || old.Mode() != current.Mode() || loadAgentRecord(home).Takt != "new" {
+		t.Fatalf("expected a replacement with the original mode: %v", err)
 	}
 }
 
@@ -403,6 +461,8 @@ func TestRemoveAgentsRetriesFailedMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, config, "{")
+	codex := filepath.Join(home, ".codex", "config.toml")
+	write(t, codex, "[mcp_servers.takt]\ncommand = '"+takt+"'\nargs = ['mcp']\n")
 	cli := filepath.Join(state, "bin", "codex")
 	write(t, cli, "#!/bin/sh\nexit 1\n")
 	if _, notes := RemoveAgents(home); len(notes) != 2 {
@@ -416,7 +476,6 @@ func TestRemoveAgentsRetriesFailedMCP(t *testing.T) {
 	write(t, cli, fakeAgentCLI)
 	mine := `{"mcpServers":{"takt":{"command":"mine","args":["mcp"]}}}`
 	write(t, config, mine)
-	codex := filepath.Join(home, ".codex", "config.toml")
 	write(t, codex, "[mcp_servers.takt]\ncommand = 'mine'\nargs = ['mcp']\n")
 	RemoveAgents(home)
 	if got, err := os.ReadFile(config); err != nil || string(got) != mine || !fileExists(filepath.Join(state, "codex", "takt")) {
