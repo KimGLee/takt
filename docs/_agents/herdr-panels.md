@@ -48,6 +48,9 @@ takt panel --demo
 
 ## Herdr desktop
 
+The [Takt mod in Herdr's gallery](https://herdr.dev/mods/crmne/takt--extensions--herdr--desktop/)
+adds a sidebar to the layout you use. You keep your terminal tabs and splits.
+
 Takt’s agent setup installs the extension when it finds a local Herdr
 Desktop profile. It leaves the layout alone. If you installed Herdr later,
 run this on the computer with the Herdr window.
@@ -97,6 +100,9 @@ Takt remembers that choice during setup and upgrades. To enable the
 extension again, run `takt panel install desktop`.
 
 ## Herdr TUI
+
+Find **crmne/takt** in the [Herdr TUI marketplace](https://herdr.dev/tui/plugins/)
+or [preview both terminal panes](https://github.com/crmne/takt/tree/main/extensions/herdr/tui).
 
 Run the following on the computer running the Herdr TUI server.
 The plugin requires Herdr TUI 0.9.5 or later.

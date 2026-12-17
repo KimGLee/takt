@@ -53,6 +53,11 @@ This stages `desktop/` with the recipe, preview and mod, and `tui/`
 with the manifest and user guide. It refuses to overwrite an existing
 output directory. Review each directory separately.
 
+The [Takt mod page](https://herdr.dev/mods/crmne/takt--extensions--herdr--desktop/)
+uses the Fleet workspace capture from `docs/assets/images/workspace/fleet-dark.png`.
+Keep `desktop/preview.png` in sync with it. For `tui/preview.png`, capture
+both views of `takt panel --demo` side by side in a terminal.
+
 The [Herdr gallery](https://herdr.dev/gallery/?type=mods) discovers
 `desktop/RECIPE.md`, `desktop/preview.png` and `desktop/mods/takt/` via
 the repository's `herdr-mod` topic. The [TUI marketplace](https://herdr.dev/tui/plugins/)

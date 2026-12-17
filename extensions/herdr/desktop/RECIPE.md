@@ -5,7 +5,9 @@ Claude Code or Codex accounts without leaving Herdr. Start with one
 computer or follow jobs across your fleet. Keep a shared sidebar next
 to every terminal or open Fleet and Accounts side by side.
 
-![Takt Fleet and Accounts in Herdr with sample jobs and subscription limits](preview.png)
+![Herdr with Claude Code testing an iPhone app and Takt Fleet showing the Xcode build on a Mac mini](preview.png)
+
+![Takt Accounts in the same Herdr sidebar with sample usage limits and reset times](https://takt.now/assets/images/workspace/accounts-dark.png)
 
 ## What you see
 
