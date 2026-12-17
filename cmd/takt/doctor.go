@@ -417,6 +417,8 @@ func agentItemCheck(it install.StatusItem) (part, status string, needsInstall bo
 			return "MCP server", checkOK, false
 		case install.StateOutdated:
 			return "outdated MCP server", checkWarning, true
+		case install.StateBroken:
+			return "MCP executable missing (update the command in " + it.Path + ")", checkWarning, false
 		case install.StateMissing:
 			return "no MCP server", checkWarning, true
 		case install.StateForeign:

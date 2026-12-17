@@ -1,12 +1,14 @@
 package install
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -66,10 +68,11 @@ var SkillTargets = func() map[string]string {
 
 // agentRecord is what Takt added for the agents here.
 type agentRecord struct {
-	Skills []string `json:"skills,omitempty"` // skill files written
-	MCP    []string `json:"mcp,omitempty"`    // agents whose MCP server Takt registered
-	Hooks  []string `json:"hooks,omitempty"`  // settings files Takt added its hook to
-	Takt   string   `json:"takt,omitempty"`   // the takt they run
+	Skills      []string          `json:"skills,omitempty"`      // skill files written
+	MCP         []string          `json:"mcp,omitempty"`         // agents whose MCP server Takt registered
+	MCPCommands map[string]string `json:"mcpCommands,omitempty"` // command registered for each agent
+	Hooks       []string          `json:"hooks,omitempty"`       // settings files Takt added its hook to
+	Takt        string            `json:"takt,omitempty"`        // the takt they run
 }
 
 func agentRecordPath(home string) string {
@@ -85,6 +88,14 @@ func loadAgentRecord(home string) agentRecord {
 	var r agentRecord
 	if b, err := os.ReadFile(agentRecordPath(home)); err == nil {
 		_ = json.Unmarshal(b, &r)
+	}
+	// Older receipts had one command. Keep it for agents not being
+	// installed this time, even when another agent moves to a new path.
+	if r.MCPCommands == nil {
+		r.MCPCommands = make(map[string]string)
+		for _, key := range r.MCP {
+			r.MCPCommands[key] = r.Takt
+		}
 	}
 	return r
 }
@@ -180,6 +191,7 @@ type AgentInstall struct {
 // it is.
 func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 	var out AgentSetup
+	takt = AgentPath(takt)
 	rec := loadAgentRecord(home)
 	rec.Takt = takt
 	for _, a := range codingAgents {
@@ -207,14 +219,18 @@ func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 			continue
 		}
 		if !opts.NoMCP {
+			key := a.mcpKey(home)
 			added, err := a.addMCP(home, takt)
 			switch {
 			case err != nil:
 				out.Notes = append(out.Notes, a.name+": couldn't add Takt's MCP server ("+err.Error()+")")
-			case added || slices.Contains(rec.MCP, a.key):
+			case added || slices.Contains(rec.MCP, key):
 				out.MCP = append(out.MCP, a.name)
-				if added && !slices.Contains(rec.MCP, a.key) {
-					rec.MCP = append(rec.MCP, a.key)
+				if added {
+					rec.MCPCommands[key] = takt
+					if !slices.Contains(rec.MCP, key) {
+						rec.MCP = append(rec.MCP, key)
+					}
 				}
 			}
 		}
@@ -255,6 +271,7 @@ func addAgentHook(home, takt string, a codingAgent, rec *agentRecord) (note stri
 // takes them) that are installed under home and run hooks, and records it
 // for uninstall. It returns the files it added the hook to.
 func InstallHooks(home, takt string, agents []string) (written, notes []string) {
+	takt = AgentPath(takt)
 	rec := loadAgentRecord(home)
 	for _, a := range codingAgents {
 		if a.hooks == "" || !slices.Contains(agents, a.key) || !a.installed(home) {
@@ -286,17 +303,29 @@ func (a codingAgent) addMCP(home, takt string) (added bool, err error) {
 		if _, err := exec.LookPath(a.mcpCLI); err != nil {
 			return false, nil
 		}
-		// A failed "mcp get" doesn't mean the user config is empty.
-		// Check it first, but never remove a server from another profile.
-		_, server, err := a.mcpEntry(home)
-		if err != nil {
-			return false, err
+		// The CLI honors CODEX_HOME and CLAUDE_CONFIG_DIR. Only inspect
+		// the default file when it actually belongs to the selected profile.
+		var server map[string]any
+		if a.mcpKey(home) == a.key {
+			_, server, err = a.mcpEntry(home)
+			if err != nil {
+				return false, err
+			}
 		}
 		var old string
 		if server != nil {
 			old = a.staleMCP(home, server)
-			if old == "" || !a.defaultProfile(home) {
+			if old == "" {
 				return false, nil
+			}
+			// The CLI can only remove by name. Recheck the entry just
+			// before removal in case the user has edited it.
+			_, current, err := a.mcpEntry(home)
+			if err != nil {
+				return false, err
+			}
+			if !reflect.DeepEqual(current, server) {
+				return false, errors.New("MCP configuration changed during install; try again")
 			}
 			if err := runAgentCLI(a.mcpCLI, a.mcpRemove...); err != nil {
 				return false, err
@@ -328,21 +357,49 @@ func (a codingAgent) addMCP(home, takt string) (added bool, err error) {
 	return false, nil
 }
 
-func (a codingAgent) defaultProfile(home string) bool {
-	if !samePath(home, mustHome()) {
-		return false
+// A registration in a selected CLI profile doesn't confer ownership of
+// the server in the default profile. Keep the old key for default installs.
+func (a codingAgent) mcpKey(home string) string {
+	if a.mcpCLI == "" {
+		return a.key
 	}
-	if a.key == "claude" {
-		return os.Getenv("CLAUDE_CONFIG_DIR") == ""
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if a.key == "codex" {
+		dir = os.Getenv("CODEX_HOME")
+		if dir != "" && samePath(dir, filepath.Join(home, ".codex")) {
+			dir = ""
+		}
 	}
-	dir := os.Getenv("CODEX_HOME")
-	return dir == "" || samePath(dir, filepath.Join(home, ".codex"))
+	if dir == "" && samePath(home, mustHome()) {
+		return a.key
+	}
+	if dir == "" {
+		dir = mustHome()
+	}
+	abs, err := filepath.Abs(dir)
+	if err == nil {
+		dir = abs
+	}
+	return a.key + ":" + dir
+}
+
+// Bare commands depend on the agent's PATH. Only diagnose a missing
+// absolute executable, not a permission error or a different MCP server.
+func missingMCPCommand(server map[string]any) string {
+	cmd, _ := server["command"].(string)
+	if filepath.IsAbs(cmd) && isTaktMCP(server) {
+		if _, err := os.Stat(cmd); os.IsNotExist(err) {
+			return cmd
+		}
+	}
+	return ""
 }
 
 // staleMCP returns the command to replace only for an unmodified registration
-// Takt added. A lookup failure other than a missing file is not a removal.
+// Takt added in a versioned Homebrew keg. A lost link can be restored
+// without removing the registration.
 func (a codingAgent) staleMCP(home string, server map[string]any) string {
-	cmd, _ := server["command"].(string)
+	cmd := missingMCPCommand(server)
 	args, _ := server["args"].([]any)
 	if cellarPrefix(cmd) == "" || len(args) != 1 || args[0] != "mcp" {
 		return ""
@@ -362,7 +419,8 @@ func (a codingAgent) staleMCP(home string, server map[string]any) string {
 			return ""
 		}
 	}
-	if _, err := os.Stat(cmd); os.IsNotExist(err) && slices.Contains(loadAgentRecord(home).MCP, a.key) {
+	rec := loadAgentRecord(home)
+	if slices.Contains(rec.MCP, a.key) && rec.MCPCommands[a.key] == cmd {
 		return cmd
 	}
 	return ""
@@ -389,8 +447,16 @@ func runAgentCLI(bin string, args ...string) error {
 // keeping everything else in it; it writes only when change says so.
 func editMCPJSON(path string, change func(servers map[string]any) bool) (bool, error) {
 	doc := map[string]any{}
-	if b, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(b, &doc); err != nil {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		path, err = filepath.EvalSymlinks(path)
+		if err != nil {
+			return false, err
+		}
+	}
+	original, err := os.ReadFile(path)
+	exists := err == nil
+	if err == nil {
+		if err := json.Unmarshal(original, &doc); err != nil || doc == nil {
 			return false, errors.New(path + " isn't JSON Takt can read; add takt mcp there yourself")
 		}
 	} else if !os.IsNotExist(err) {
@@ -411,7 +477,39 @@ func editMCPJSON(path string, change func(servers map[string]any) bool) (bool, e
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err
 	}
-	return true, os.WriteFile(path, append(b, '\n'), 0o644)
+	// Stage beside the config so an interrupted write leaves the old file
+	// intact. Don't commit our snapshot over a concurrent save.
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".mcp-*.json")
+	if err != nil {
+		return false, err
+	}
+	defer os.Remove(tmp.Name())
+	if exists {
+		info, err := os.Stat(path)
+		if err != nil {
+			tmp.Close()
+			return false, err
+		}
+		if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+			tmp.Close()
+			return false, err
+		}
+	}
+	_, err = tmp.Write(append(b, '\n'))
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return false, err
+	}
+	current, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	if exists != (err == nil) || !bytes.Equal(current, original) {
+		return false, errors.New(path + " changed during install; try again")
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // RemoveUserIntegrations also removes the legacy timer on uninstall.
@@ -451,12 +549,15 @@ func RemoveAgents(home string) (removed, notes []string) {
 		}
 	}
 	for _, a := range codingAgents {
-		if !slices.Contains(rec.MCP, a.key) {
+		key := a.mcpKey(home)
+		if !slices.Contains(rec.MCP, key) {
 			if a.installed(home) && a.mcpStatus(home).State == StateRegistered {
 				notes = append(notes, a.name+"'s MCP server takt stays: Takt didn't register it ("+a.mcpRemoveHow(home)+" removes it)")
 			}
 			continue
 		}
+		rec.MCP = slices.DeleteFunc(rec.MCP, func(k string) bool { return k == key })
+		delete(rec.MCPCommands, key)
 		switch {
 		case a.mcpCLI != "":
 			if _, err := exec.LookPath(a.mcpCLI); err != nil {
@@ -487,7 +588,15 @@ func RemoveAgents(home string) (removed, notes []string) {
 		_ = os.Remove(filepath.Dir(f))               // .../skills/takt
 		_ = os.Remove(filepath.Dir(filepath.Dir(f))) // .../skills, if it held only Takt's
 	}
-	_ = os.Remove(agentRecordPath(home))
+	if len(rec.MCP) == 0 {
+		_ = os.Remove(agentRecordPath(home))
+	} else {
+		// Keep receipts for other profiles until removal in those profiles.
+		rec.Skills, rec.Hooks = nil, nil
+		if err := saveAgentRecord(home, rec); err != nil {
+			notes = append(notes, err.Error())
+		}
+	}
 	return removed, notes
 }
 
@@ -579,7 +688,7 @@ func AgentPath(exe string) string {
 			}
 		}
 	}
-	return real
+	return exe
 }
 
 func cellarPrefix(exe string) string {

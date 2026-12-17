@@ -39,6 +39,8 @@ func agentsHome(t *testing.T, bins ...string) (home, state string) {
 		}
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", binDir) // only the fakes: never a real agent on this machine
 	t.Setenv("FAKE_AGENTS", state)
@@ -178,12 +180,20 @@ func TestAgentPathSurvivesHomebrewUpgrade(t *testing.T) {
 	if b, err := os.ReadFile(saved); err != nil || string(b) != "2.0" {
 		t.Fatalf("saved command after cleanup: %s, %v", b, err)
 	}
+	// Keep a caller's stable symlink outside of Homebrew, too.
+	other := filepath.Join(prefix, "releases/1.0/takt")
+	write(t, other, "")
+	custom := filepath.Join(prefix, "custom")
+	if err := os.Symlink(other, custom); err != nil {
+		t.Fatal(err)
+	}
+	if got := AgentPath(custom); got != custom {
+		t.Fatalf("expanded explicit symlink to %s", got)
+	}
 }
 
 func TestInstallRepairsMissingCellarMCP(t *testing.T) {
 	home, state := agentsHome(t, "claude", "codex")
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	t.Setenv("CODEX_HOME", "")
 	old := filepath.Join(home, "Cellar/takt/1.0/bin/takt")
 	current := filepath.Join(home, "bin/takt")
 	write(t, old, "")
@@ -247,7 +257,80 @@ func TestInstallLeavesCustomCellarMCP(t *testing.T) {
 			if b, err := os.ReadFile(file); err != nil || string(b) != tc.body {
 				t.Errorf("custom entry changed: %s, %v", b, err)
 			}
+			report := CheckAgents(home, "")
+			if report.OK || !strings.Contains(report.Format(home), "update the MCP command") || strings.Contains(report.Format(home), "Run takt skill install") {
+				t.Errorf("expected a manual fix for the missing executable:\n%s", report.Format(home))
+			}
 		})
+	}
+}
+
+func TestInstallMCPInSelectedProfile(t *testing.T) {
+	home, state := agentsHome(t, "claude", "codex")
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "work-claude"))
+	t.Setenv("CODEX_HOME", filepath.Join(home, "work-codex"))
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"takt":{"command":"takt","args":["mcp"]}}}`)
+	write(t, filepath.Join(home, ".codex/config.toml"), "[mcp_servers.takt]\ncommand = 'takt'\nargs = ['mcp']\n")
+	for range 2 {
+		if _, err := InstallAgents(home, "/opt/bin/takt", AgentInstall{NoHook: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cli := range []string{"claude", "codex"} {
+		log, err := os.ReadFile(filepath.Join(state, cli, "log"))
+		if err != nil || strings.Count(string(log), "mcp get takt") != 2 || strings.Count(string(log), "mcp add") != 1 || strings.Contains(string(log), "remove") {
+			t.Errorf("%s: %s, %v", cli, log, err)
+		}
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	RemoveAgents(home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "work-claude"))
+	t.Setenv("CODEX_HOME", filepath.Join(home, "work-codex"))
+	for _, cli := range []string{"claude", "codex"} {
+		if !fileExists(filepath.Join(state, cli, "takt")) {
+			t.Errorf("default profile removed %s from another profile", cli)
+		}
+	}
+	RemoveAgents(home)
+	for _, cli := range []string{"claude", "codex"} {
+		if fileExists(filepath.Join(state, cli, "takt")) {
+			t.Errorf("did not remove %s from the selected profile", cli)
+		}
+	}
+}
+
+func TestMCPRepairMatchesRecordedCommand(t *testing.T) {
+	home, _ := agentsHome(t)
+	file := filepath.Join(home, ".cursor/mcp.json")
+	old := filepath.Join(home, "Cellar/takt/1.0/bin/takt")
+	mine := filepath.Join(home, "Cellar/takt/2.0/bin/takt")
+	write(t, file, `{"mcpServers":{"takt":{"command":"`+mine+`","args":["mcp"]}}}`)
+	if err := saveAgentRecord(home, agentRecord{MCP: []string{"cursor"}, Takt: old}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallAgents(home, "/opt/bin/takt", AgentInstall{}); err != nil {
+		t.Fatal(err)
+	}
+	if server, err := jsonMCPServer(file); err != nil || server["command"] != mine {
+		t.Errorf("replaced a different command: %v, %v", server, err)
+	}
+}
+
+func TestEditMCPJSONPreservesConcurrentSave(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "mcp.json")
+	write(t, file, `{"mcpServers":{}}`)
+	newer := `{"mcpServers":{"mine":{"command":"other"}}}`
+	changed, err := editMCPJSON(file, func(servers map[string]any) bool {
+		write(t, file, newer)
+		servers["takt"] = map[string]any{"command": "takt"}
+		return true
+	})
+	if changed || err == nil {
+		t.Errorf("did not report concurrent edit: %v, %v", changed, err)
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != newer {
+		t.Errorf("lost concurrent edit: %s, %v", b, err)
 	}
 }
 
